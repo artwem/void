@@ -2996,6 +2996,71 @@ suite(390, 'перевод в инвестсчёт ждёт снимка бан�
   });
 }, { demo: true });
 
+suite(390, 'связь доходов с инвестсчетами', () => {
+  const reset = p => p.evaluate(() => {
+    DB.incomes = [];
+    DB.incomeTags = ['Купон'];
+    DB.incomeTagOrder = ['Купон'];
+    DB.investments = [
+      {id:'inv-test',name:'Тестовый счёт',snapshots:{[today()]:1000.55},contributions:[],updatedAt:1},
+      {id:'inv-second',name:'Второй счёт',snapshots:{[today()]:2000},contributions:[],updatedAt:1},
+      {id:'inv-deleted',name:'Удалённый счёт',snapshots:{[today()]:0},contributions:[],_deleted:true,updatedAt:1}
+    ];
+  });
+
+  check('доход можно связать с текущим или архивным инвестсчётом', async p => {
+    await reset(p);
+    const r = await p.evaluate(() => {
+      openAddIncome();
+      const sel = document.getElementById('inc-investment');
+      const options = [...sel.options].map(o=>o.value).join('|');
+      document.getElementById('inc-source').value = 'Купон ОФЗ';
+      setMoneyInput('inc-amount',50.25);
+      sel.value = 'inv-test';
+      saveIncome();
+      return {options,count:DB.incomes.length,invId:DB.incomes[0].invId,amount:DB.incomes[0].amount};
+    });
+    eq(r.options,'|inv-second|inv-test','пустой вариант и два неудалённых счёта по имени');
+    eq(r.count,1,'создан один доход'); eq(r.invId,'inv-test','связь сохранена'); near(r.amount,50.25,'копейки сохранены',0.001);
+  });
+
+  check('редактирование меняет и очищает связь без новой записи', async p => {
+    await reset(p);
+    const r = await p.evaluate(() => {
+      DB.incomes = [{id:'inc-test',source:'Купон',amount:50.25,date:today(),comment:'',tag:'Купон',invId:'inv-test',_deleted:false,updatedAt:1}];
+      editIncome('inc-test');
+      const initial = document.getElementById('inc-investment').value;
+      document.getElementById('inc-investment').value = 'inv-second';
+      saveIncome();
+      const changed = {...DB.incomes[0]};
+      editIncome('inc-test');
+      document.getElementById('inc-investment').value = '';
+      saveIncome();
+      return {initial,changed,count:DB.incomes.length,cleared:DB.incomes[0].invId};
+    });
+    eq(r.initial,'inv-test','существующая связь подставлена');
+    eq(r.changed.invId,'inv-second','связь изменена'); eq(r.changed.updatedAt>1,true,'updatedAt обновлён');
+    eq(r.count,1,'запись не продублирована'); eq(!r.cleared,true,'пустой выбор очищает связь');
+  });
+
+  check('обычный доход остаётся без связи, недоступный выбранный счёт сохраняется', async p => {
+    await reset(p);
+    const r = await p.evaluate(() => {
+      openAddIncome();
+      document.getElementById('inc-source').value = 'Зарплата';
+      setMoneyInput('inc-amount',1000);
+      saveIncome();
+      const ordinary = DB.incomes[0].invId;
+      DB.incomes[0].invId = 'inv-deleted';
+      editIncome(DB.incomes[0].id);
+      const sel = document.getElementById('inc-investment');
+      return {ordinary,selected:sel.value,label:sel.selectedOptions[0].textContent};
+    });
+    eq(!r.ordinary,true,'обычный доход без invId'); eq(r.selected,'inv-deleted','выбранный удалённый счёт сохранён');
+    eq(r.label.includes('Удалённый счёт'),true,'недоступный счёт подписан');
+  });
+});
+
 suite(390, 'вывод инвестиций и исправление сумм', () => {
   const reset = (p, direct = false) => p.evaluate(direct => {
     const td = today();
@@ -3037,13 +3102,14 @@ suite(390, 'вывод инвестиций и исправление сумм',
   check('полный вывод создаёт доход с прибылью и тегом Инвестиции', async p => {
     await reset(p,true);
     const r = await p.evaluate(() => {
+      DB.incomes = [];
       const before = DB.incomes.length;
       openInvContribution('inv-test',-1); setInvWithdrawMode('all');
       const shown = getComputedStyle(document.getElementById('inv-close-income-grp')).display !== 'none';
       const checked = document.getElementById('inv-close-to-income').checked;
       saveInvContribution();
       const added = DB.incomes.slice(before), inc = added[0] || {};
-      return {shown,checked,count:added.length,amount:inc.amount,date:inc.date,source:inc.source,tag:inc.tag,
+      return {shown,checked,count:added.length,amount:inc.amount,date:inc.date,source:inc.source,tag:inc.tag,invId:inc.invId,
         tags:DB.incomeTags.filter(t=>t==='Инвестиции').length,
         order:DB.incomeTagOrder.filter(t=>t==='Инвестиции').length,
         meta:!!(DB.listsMeta.incomeTags && DB.listsMeta.incomeTagOrder)};
@@ -3051,8 +3117,68 @@ suite(390, 'вывод инвестиций и исправление сумм',
     eq(r.shown,true,'галочка показана'); eq(r.checked,true,'галочка включена по умолчанию');
     eq(r.count,1,'добавлен один доход'); near(r.amount,200.30,'прибыль до копеек',0.001);
     eq(r.date,await p.evaluate(()=>today()),'дата вывода');
-    eq(r.source,'Прибыль по инвестициям Тестовый счёт','источник'); eq(r.tag,'Инвестиции','тег дохода');
+    eq(r.source,'Прибыль по инвестициям Тестовый счёт','источник'); eq(r.tag,'Инвестиции','тег дохода'); eq(r.invId,'inv-test','доход связан со счётом');
     eq(r.tags,1,'тег добавлен один раз'); eq(r.order,1,'тег добавлен в порядок списания'); eq(r.meta,true,'списки помечены для синка');
+  });
+  check('связанный купон вычитается из прибыли при полном выводе', async p => {
+    await reset(p,true);
+    const r = await p.evaluate(() => {
+      DB.incomes = [{id:'coupon',source:'Купон ОФЗ',amount:50.25,date:today(),comment:'',tag:'Купон',invId:'inv-test',_deleted:false,updatedAt:1}];
+      openInvContribution('inv-test',-1); setInvWithdrawMode('all');
+      const preview = document.getElementById('inv-close-profit').textContent;
+      saveInvContribution();
+      return {preview,count:DB.incomes.length,amount:DB.incomes[1].amount,invId:DB.incomes[1].invId};
+    });
+    eq(r.preview.includes('200,3') && r.preview.includes('50,25') && r.preview.includes('150,05'),true,'показаны прибыль, вычет и остаток');
+    eq(r.count,2,'добавлен только остаток'); near(r.amount,150.05,'неучтённая прибыль',0.001); eq(r.invId,'inv-test','остаток тоже связан со счётом');
+  });
+  check('полностью и избыточно учтённая прибыль не создаёт доход или тег', async p => {
+    const run = async amount => {
+      await reset(p,true);
+      return p.evaluate(amount => {
+        DB.incomes = [{id:'coupon',source:'Купон',amount,date:today(),comment:'',tag:'Купон',invId:'inv-test',_deleted:false,updatedAt:1}];
+        DB.incomeTags = ['Купон']; DB.incomeTagOrder = ['Купон'];
+        openInvContribution('inv-test',-1); setInvWithdrawMode('all');
+        const disabled = document.getElementById('inv-close-to-income').disabled;
+        const tagHidden = document.getElementById('inv-close-tag-grp').style.display === 'none';
+        saveInvContribution();
+        return {disabled,tagHidden,count:DB.incomes.length,tags:DB.incomeTags.join('|'),order:DB.incomeTagOrder.join('|')};
+      }, amount);
+    };
+    for(const amount of [200.30,250]){
+      const r = await run(amount);
+      eq(r.disabled,true,'галочка недоступна'); eq(r.tagHidden,true,'тег скрыт'); eq(r.count,1,'новый доход не создан');
+      eq(r.tags,'Купон','справочник тегов не изменён'); eq(r.order,'Купон','порядок тегов не изменён');
+    }
+  });
+  check('при закрытии вычитаются только подходящие связанные доходы', async p => {
+    for(const kind of ['unlinked','other','deleted','future']){
+      await reset(p,true);
+      const r = await p.evaluate(kind => {
+        const inc = {id:'inc-'+kind,source:'Купон',amount:50,date:today(),comment:'',tag:'Купон',invId:'inv-test',_deleted:false,updatedAt:1};
+        if(kind==='unlinked') delete inc.invId;
+        if(kind==='other') inc.invId = 'inv-other';
+        if(kind==='deleted'){ inc._deleted = true; inc.amount = 0; }
+        if(kind==='future') inc.date = '2999-01-01';
+        DB.incomes = [inc];
+        openInvContribution('inv-test',-1); setInvWithdrawMode('all'); saveInvContribution();
+        return {count:DB.incomes.length,amount:DB.incomes[1].amount};
+      }, kind);
+      eq(r.count,2,kind+': добавлена полная прибыль'); near(r.amount,200.30,kind+': посторонний доход не вычтен',0.001);
+    }
+  });
+  check('повторное закрытие записывает только новую прибыль', async p => {
+    await reset(p,true);
+    const r = await p.evaluate(() => {
+      DB.incomes = [];
+      openInvContribution('inv-test',-1); setInvWithdrawMode('all'); saveInvContribution();
+      openInvContribution('inv-test',1); setMoneyInput('inv-contrib-amount',1000); saveInvContribution();
+      openInvSnapshot('inv-test'); setMoneyInput('inv-snap-value',1200); saveInvSnapshot();
+      openInvContribution('inv-test',-1); setInvWithdrawMode('all'); saveInvContribution();
+      return {amounts:DB.incomes.map(i=>i.amount),invIds:DB.incomes.map(i=>i.invId)};
+    });
+    eq(r.amounts.length,2,'два дохода за два цикла'); near(r.amounts[0],200.30,'первый результат',0.001); near(r.amounts[1],200,'только новый остаток',0.001);
+    eq(r.invIds.join('|'),'inv-test|inv-test','обе записи связаны со счётом');
   });
   check('частичный вывод и неположительный результат не создают доход', async p => {
     await reset(p,true);
