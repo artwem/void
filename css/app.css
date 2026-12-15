@@ -407,7 +407,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--text)}
 body.sync-ready #sync-help-toggle{display:block}
 body.sync-ready #sync-help:not(.open){display:none}
 .info-box code{background:rgba(26,95,168,.12);padding:1px 4px;border-radius:3px;font-family:monospace;font-size:11px}
-.sync-widget{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:20px;border:0.5px solid var(--border);background:var(--card);cursor:pointer;transition:background .12s;flex-shrink:0}
+.sync-widget{position:fixed;top:12px;right:12px;z-index:99;display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:20px;border:0.5px solid var(--border);background:var(--card);cursor:pointer;transition:background .12s;flex-shrink:0}
 .sync-widget:active{background:var(--bg)}
 .sync-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
 .sync-dot.ok{background:#2d7a4f}
@@ -450,7 +450,9 @@ body.sync-ready #sync-help:not(.open){display:none}
    суммы последних категорий. На «Дне» FAB снят (v1.86.0) — там строка ввода. */
 #page-budget .page-end{height:max(156px,calc(140px + var(--safe-bottom)))}
 
-.calendar-link{min-height:44px;margin:-8px 0;padding:0 2px;border:0;background:transparent;color:var(--blue);font:500 13px var(--font-text);cursor:pointer}
+#page-budget .hdr-row{gap:8px;flex-wrap:wrap}
+#page-budget .sync-widget{position:static}
+.calendar-link{min-height:44px;margin:-8px 0 -8px auto;padding:0 2px;border:0;background:transparent;color:var(--blue);font:500 13px var(--font-text);cursor:pointer}
 .calendar-back{width:40px;height:40px;flex-shrink:0;border:none;border-radius:var(--r-sm);background:none;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;font:inherit}
 .calendar-back{font-size:26px;line-height:1;color:var(--text)}
 .calendar-link:active,.calendar-back:active{background:var(--bg)}

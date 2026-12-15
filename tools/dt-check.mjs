@@ -6375,6 +6375,28 @@ suite(390, 'календарь — внесение факта', () => {
 });
 
 suite(390, 'календарь — мобильный экран', () => {
+  check('календарь доступен при расширенном статусе синхронизации', async p => {
+    await p.evaluate(() => {
+      showPage('budget');
+      DB.syncUrl = 'http://sync.test/x';
+      setSyncStatus('ok', new Date(2025,10,28,23,59).toISOString());
+    });
+    try {
+      const hit = await p.evaluate(() => {
+        const button = document.getElementById('open-calendar-btn');
+        const rect = button.getBoundingClientRect();
+        const widget = document.getElementById('sync-widget').getBoundingClientRect();
+        return widget.width > 0 && rect.right <= widget.left &&
+          document.elementFromPoint(rect.right - 2, rect.top + rect.height / 2) === button;
+      });
+      eq(hit, true, 'правый край кнопки доступен для нажатия');
+      await p.click('#open-calendar-btn');
+      eq(await p.evaluate(() => getComputedStyle(document.getElementById('sync-widget')).position), 'fixed', 'на календаре виджет снова закреплён');
+    } finally {
+      await p.evaluate(() => { DB.syncUrl = ''; setSyncStatus('none'); });
+    }
+  });
+
   check('кнопка бюджета открывает подстраницу без седьмого пункта навигации', async p => {
     const got = await p.evaluate(() => {
       showPage('budget', document.getElementById('nav-budget'));
