@@ -40,7 +40,11 @@ const MODALS = await (async () => {
 await withPage([390, 1280, 1600], async (page, { width }) => {
   for (const id of MODALS) {
     await page.evaluate(i => {
-      if(i === 'modal-calendar-plan') window.openCalendarPlanModal();
+      if(i === 'modal-purchase-price'){
+        window.openPurchasePrice();
+        window.setMoneyInput('pp-amount',20000);
+        window.renderPurchasePrice();
+      } else if(i === 'modal-calendar-plan') window.openCalendarPlanModal();
       else if(i === 'modal-calendar-event'){
         const plan = DB.plannedEvents.find(p => p.id === 'demo-plan-salary');
         window.openCalendarEvent(plan.id, plan.startDate);

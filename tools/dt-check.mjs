@@ -1096,10 +1096,10 @@ suite(390, 'лимиты: подтверждение и отмена', () => {
 suite(390, 'значки интерфейса — иконки, а не символы шрифта', () => {
   const GLYPHS = '✕✓✎⚠↻';
 
-  check('спрайт объявлен и содержит все шесть знаков', async p => {
+  check('спрайт объявлен и содержит все семь знаков', async p => {
     const ids = await p.evaluate(() =>
       [...document.querySelectorAll('#ico-sprite symbol')].map(s => s.id).sort().join(','));
-    eq(ids, 'i-calendar,i-check,i-close,i-edit,i-refresh,i-warn', 'символы спрайта');
+    eq(ids, 'i-calendar,i-check,i-close,i-edit,i-purchase,i-refresh,i-warn', 'символы спрайта');
     // Спрайт обязан стоять раньше первой ссылки, иначе Safari рисует пустоту
     const ok = await p.evaluate(() => {
       const sp = document.getElementById('ico-sprite');
@@ -6364,6 +6364,438 @@ suite(1280, 'календарь — широкий экран', () => {
     eq(got.page.left >= 208 && got.page.right <= 1280 && got.page.width <= 1040, true, 'страница в рабочей колонке после сайдбара');
     eq(Math.abs(got.grid.top - got.list.top) < 2 && got.list.left >= got.grid.right, true, 'сетка и список в двух колонках');
     eq(got.grid.left >= got.page.left && got.list.right <= got.page.right && !got.overflow, true, 'колонки не выходят за страницу');
+  });
+});
+
+suite(390, 'цена покупки — трудовой доход', () => {
+  const laborFixture = () => [
+    { id:'nov-salary', date:'2026-11-05', source:'Зарплата', amount:100000, tag:'Оплата труда' },
+    { id:'nov-advance', date:'2026-11-20', source:'Аванс', amount:20000, tag:'Оплата труда' },
+    { id:'oct-interest', date:'2026-10-10', source:'Вклад', amount:60000, tag:'Проценты' },
+    { id:'sep-salary', date:'2026-09-05', source:'Зарплата', amount:60000, tag:'Оплата труда' },
+    { id:'jun-salary', date:'2026-06-05', source:'Зарплата', amount:30000, tag:'Оплата труда' },
+    { id:'dec-salary', date:'2026-12-05', source:'Зарплата', amount:500000, tag:'Оплата труда' },
+    { id:'nov-deleted', date:'2026-11-06', source:'Старый доход', amount:900000, tag:'Оплата труда', _deleted:true },
+  ];
+
+  check('три завершённых месяца берут только живой трудовой доход без текущего месяца', async p => {
+    const got = await p.evaluate(fixture => {
+      DB.incomes = fixture;
+      const before = _canonJSON(DB.incomes);
+      const rate = _purchaseLaborRate(3, 160, new Date('2026-12-15T12:00:00'));
+      return {...rate, unchanged:before === _canonJSON(DB.incomes)};
+    }, laborFixture());
+    eq(got.totalIncome, 180000, 'сумма двух ноябрьских и одной сентябрьской записи');
+    eq(got.monthsUsed, 2, 'октябрь без трудового дохода не входит в знаменатель');
+    eq(got.averageIncome, 90000, 'средний доход по месяцам с тегом');
+    eq(got.hourlyRate, 562.5, 'ставка при 160 часах');
+    eq(got.unchanged, true, 'расчёт не меняет доходы');
+  });
+
+  check('шесть месяцев расширяют окно, но не достраивают его более ранней историей', async p => {
+    const got = await p.evaluate(fixture => {
+      DB.incomes = fixture;
+      return _purchaseLaborRate(6, 160, new Date('2026-12-15T12:00:00'));
+    }, laborFixture());
+    eq(got.totalIncome, 210000, 'июнь входит в окно шести завершённых месяцев');
+    eq(got.monthsUsed, 3, 'только три месяца окна содержат трудовой доход');
+    eq(got.averageIncome, 70000, 'среднее не делится на пустые месяцы');
+    eq(got.hourlyRate, 437.5, 'ставка пересчитана по окну');
+  });
+
+  check('пустая история и невалидные рабочие часы не дают ставку', async p => {
+    const got = await p.evaluate(() => {
+      DB.incomes = [{ id:'interest', date:'2026-11-01', source:'Вклад', amount:10000, tag:'Проценты' }];
+      const empty = _purchaseLaborRate(6, 160, new Date('2026-12-15T12:00:00'));
+      DB.incomes = [{ id:'salary', date:'2026-11-01', source:'Зарплата', amount:10000, tag:'Оплата труда' }];
+      return {empty, invalid:[0, -1, 745, NaN].map(h => _purchaseLaborRate(6, h, new Date('2026-12-15T12:00:00')))};
+    });
+    eq(got.empty, null, 'нет трудового дохода — нет ставки');
+    eq(got.invalid.every(v => v === null), true, '0, отрицательные, более 744 и NaN отклонены');
+  });
+});
+
+suite(390, 'цена покупки — бюджет и прогноз', () => {
+  check('дни бюджета делятся на cap, а не на left, с безопасными пустыми состояниями', async p => {
+    const got = await p.evaluate(() => ({
+      normal:_purchaseEnvelopeDays(9000, {cap:3000,left:-500}),
+      missing:_purchaseEnvelopeDays(9000, null),
+      zero:_purchaseEnvelopeDays(9000, {cap:0,left:0}),
+      negative:_purchaseEnvelopeDays(9000, {cap:-10,left:-100}),
+      invalid:_purchaseEnvelopeDays(0, {cap:3000,left:0}),
+    }));
+    eq(got.normal, 3, '9000 / 3000 = 3 независимо от left');
+    eq(got.missing, null, 'нет конверта');
+    eq(got.zero, null, 'нулевой cap');
+    eq(got.negative, null, 'отрицательный cap');
+    eq(got.invalid, null, 'неположительная сумма');
+  });
+
+  check('пустой extraExps сохраняет прогноз, разовая покупка не меняет pace и не пишет DB', async p => {
+    const got = await p.evaluate(() => {
+      const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+      const before = _monthForecast(y,m);
+      const empty = _monthForecast(y,m,[]);
+      const dbBefore = _canonJSON(DB), length = DB.expenses.length;
+      const virtual = {id:'virtual-oneoff',cat:1,catId:DB.catIds[1],amount:1000,date:today(),comment:'',oneoff:true};
+      const after = _monthForecast(y,m,[virtual]);
+      return {
+        same:_canonJSON(before) === _canonJSON(empty),
+        delta:after.total - before.total,
+        factDelta:after.fact - before.fact,
+        paceSame:after.pace === before.pace,
+        unchanged:dbBefore === _canonJSON(DB) && length === DB.expenses.length,
+      };
+    });
+    eq(got.same, true, '[] не меняет существующий движок');
+    eq(got.delta, 1000, 'разовая добавляет ровно свою сумму');
+    eq(got.factDelta, 1000, 'разовая попала в факт виртуального вызова');
+    eq(got.paceSame, true, 'разовая не меняет темп');
+    eq(got.unchanged, true, 'DB и массив расходов не изменены');
+  });
+
+  check('обычная покупка меняет pace, обязательная меняет только факт и резерв', async p => {
+    const got = await p.evaluate(() => {
+      const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+      const dbBefore = _canonJSON(DB), length = DB.expenses.length;
+      const base = _monthForecast(y,m);
+      const ordinary = _monthForecast(y,m,[{id:'virtual-regular',cat:1,catId:DB.catIds[1],amount:1000,date:today(),comment:'',oneoff:null}]);
+      const obligatory = _monthForecast(y,m,[{id:'virtual-obligatory',cat:0,catId:DB.catIds[0],amount:1000,date:today(),comment:'',oneoff:null}]);
+      const remaining = base.daysInMonth - base.cD;
+      return {
+        regularFact:ordinary.fact-base.fact,
+        regularPace:remaining > 0 ? ordinary.pace > base.pace : ordinary.pace === base.pace,
+        regularDelta:ordinary.total-base.total,
+        remaining,
+        obligatoryFact:obligatory.fact-base.fact,
+        obligatoryPace:obligatory.pace === base.pace,
+        reserveSafe:obligatory.specRemain <= base.specRemain,
+        unchanged:dbBefore === _canonJSON(DB) && length === DB.expenses.length,
+      };
+    });
+    eq(got.regularFact, 1000, 'обычная попала в факт');
+    eq(got.regularPace, true, 'обычная меняет pace только при оставшихся днях');
+    eq(got.regularDelta > 1000, got.remaining > 0, 'при будущих днях эффект темпа превышает цену');
+    eq(got.obligatoryFact, 1000, 'обязательная попала в факт');
+    eq(got.obligatoryPace, true, 'обязательная не меняет pace');
+    eq(got.reserveSafe, true, 'обязательная не увеличивает резерв');
+    eq(got.unchanged, true, 'виртуальные записи не сохранились');
+  });
+
+  check('пустой месяц и объединённые метрики сохраняют независимые fallback-состояния', async p => {
+    const got = await p.evaluate(() => {
+      const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+      const originalEnvelope = _dayEnvelope;
+      try {
+        DB.expenses = [];
+        DB.incomes = [];
+        const dbBefore = _canonJSON(DB), length = DB.expenses.length;
+        const virtual = {id:'virtual-empty',cat:1,catId:DB.catIds[1],amount:500,date:today(),comment:'',oneoff:true};
+        const before = _monthForecast(y,m), after = _monthForecast(y,m,[virtual]);
+        _dayEnvelope = () => null;
+        const fallback = _purchasePriceMetrics({amount:500,cat:1,oneoff:true,workMonths:6,workHours:160});
+        const invalidAmount = _purchasePriceMetrics({amount:0,cat:1,oneoff:false});
+        const invalidCat = _purchasePriceMetrics({amount:500,cat:999,oneoff:false});
+        return {before:before === null,after:after.total,fallback,invalidAmount,invalidCat,unchanged:dbBefore === _canonJSON(DB) && length === DB.expenses.length};
+      } finally { _dayEnvelope = originalEnvelope; }
+    });
+    eq(got.before, true, 'без трат исходного прогноза нет');
+    eq(got.after, 500, 'виртуальная разовая формирует прогноз пустого месяца');
+    eq(got.fallback.labor, null, 'без дохода часы недоступны');
+    eq(got.fallback.envelopeDays, null, 'без конверта дни недоступны');
+    eq(got.fallback.forecastAfter, 500, 'прогноз продолжает работать');
+    eq(got.fallback.forecastDelta, 500, 'дельта от пустого before');
+    eq(got.invalidAmount, null, 'нулевая сумма отклонена');
+    eq(got.invalidCat, null, 'неизвестная категория отклонена');
+    eq(got.unchanged, true, 'весь DB и длина расходов не изменились, включая вызов метрик');
+  });
+
+  check('обязательная покупка в пустом месяце не мутирует DB и остаётся в виртуальном факте', async p => {
+    const got = await p.evaluate(() => {
+      DB.expenses = []; DB.incomes = [];
+      const beforeDb = _canonJSON(DB), length = DB.expenses.length;
+      const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+      const before = _monthForecast(y,m);
+      const after = _monthForecast(y,m,[{id:'virtual-empty-obligatory',cat:0,catId:DB.catIds[0],amount:500,date:today(),comment:'',oneoff:null}]);
+      return {before:before === null,fact:after.fact,total:after.total,unchanged:beforeDb === _canonJSON(DB) && length === DB.expenses.length};
+    });
+    eq(got.before, true, 'исходный пустой месяц не имеет прогноза');
+    eq(got.fact, 500, 'обязательная виртуальная сумма попала в факт');
+    eq(got.total, 500, 'без истории резерва итог равен виртуальной сумме');
+    eq(got.unchanged, true, 'полный DB и массив расходов не изменились');
+  });
+});
+
+suite(390, 'цена покупки — экран', () => {
+  check('быстрый ввод предзаполняет оценку, не очищается и не меняет дату симуляции на прошлый день', async p => {
+    const got = await p.evaluate(() => {
+      showPage('day');
+      currentDay = '2020-01-05'; renderDay();
+      document.getElementById('qa-amount').value = '1 234,56';
+      document.getElementById('qa-cat').value = '1';
+      document.getElementById('qa-comment').value = 'Наушники';
+      const originalForecast = _monthForecast, dates = [], count = DB.expenses.length;
+      try {
+        _monthForecast = function(y,m,extra){ (extra || []).forEach(e => dates.push(e.date)); return originalForecast(y,m,extra); };
+        openPurchasePrice();
+        return {
+          amount:parseMoney(document.getElementById('pp-amount').value),
+          cat:document.getElementById('pp-cat').value,
+          name:document.getElementById('pp-name').value,
+          quickAmount:document.getElementById('qa-amount').value,
+          quickComment:document.getElementById('qa-comment').value,
+          dates,
+          expectedToday:today(),
+          noFacts:count === DB.expenses.length,
+        };
+      } finally { _monthForecast = originalForecast; }
+    });
+    eq(got.amount, 1234.56, 'сумма быстрого ввода сохранена с копейками');
+    eq(got.cat, '1', 'категория перенесена');
+    eq(got.name, 'Наушники', 'комментарий стал названием');
+    eq(got.quickAmount, '1 234,56', 'быстрая сумма не очищена');
+    eq(got.quickComment, 'Наушники', 'быстрый комментарий не очищен');
+    eq(got.dates.every(d => d === got.expectedToday), true, 'оценка всегда моделирует сегодня');
+    eq(got.noFacts, true, 'фактические расходы не созданы');
+  });
+
+  check('вход из бюджета пустой и не меняет шесть пунктов навигации', async p => {
+    const got = await p.evaluate(() => {
+      showPage('budget'); openPurchasePrice();
+      return {amount:document.getElementById('pp-amount').value,name:document.getElementById('pp-name').value,nav:[...document.querySelectorAll('nav.nav .nav-btn')].filter(b => b.offsetParent !== null).length};
+    });
+    eq(got.amount, '', 'сумма пустая');
+    eq(got.name, '', 'название пустое');
+    eq(got.nav, 6, 'нижняя навигация не изменилась');
+  });
+
+  check('live-результат и настройки 3/6/12 и часов переживают повторное открытие', async p => {
+    const got = await p.evaluate(() => {
+      const now = new Date();
+      const labor = k => {
+        const d = new Date(now.getFullYear(), now.getMonth()-k, 1);
+        return monthKey(d.getFullYear(),d.getMonth())+'-05';
+      };
+      DB.incomes = [
+        {id:'pp-labor-1',date:labor(1),source:'Зарплата',amount:100000,tag:'Оплата труда'},
+        {id:'pp-labor-2',date:labor(2),source:'Зарплата',amount:80000,tag:'Оплата труда'},
+      ];
+      const highLimits = {}; DB.catIds.forEach(id => { highLimits[id] = 1000000; });
+      DB.limits[monthKey(now.getFullYear(),now.getMonth())] = highLimits;
+      localStorage.removeItem('purchasePriceIncomePeriod'); localStorage.removeItem('purchasePriceWorkHours');
+      showPage('budget'); openPurchasePrice();
+      document.getElementById('pp-amount').value = '15 000';
+      document.getElementById('pp-cat').value = '1';
+      renderPurchasePrice();
+      const cap = _dayEnvelope().cap;
+      const initial = {
+        cards:document.querySelectorAll('#pp-result .pp-metric').length,
+        labor:document.getElementById('pp-labor-value').textContent,
+        days:document.getElementById('pp-envelope-value').textContent,
+        expectedDays:(15000/cap).toLocaleString('ru-RU',{maximumFractionDigits:1}),
+        forecast:document.getElementById('pp-forecast-value').textContent,
+        period:uiGet('purchasePriceIncomePeriod',''),hours:uiGet('purchasePriceWorkHours',''),
+      };
+      setPurchasePricePeriod(3);
+      const hours = document.getElementById('pp-work-hours'); hours.value = '120'; renderPurchasePrice();
+      closeModal('modal-purchase-price'); openPurchasePrice();
+      return {...initial,reopenPeriod:document.getElementById('pp-period-3').getAttribute('aria-pressed'),reopenHours:document.getElementById('pp-work-hours').value};
+    });
+    eq(got.cards, 3, 'три карточки последствий');
+    eq(got.labor.includes('26,7'), true, '15000 / (90000/160) = 26,7 часа');
+    eq(got.days.includes(got.expectedDays), true, `дни соответствуют cap: ожидалось ${got.expectedDays}, получено ${got.days}`);
+    eq(got.forecast.includes('→'), true, 'прогноз показывает было → станет');
+    eq(got.period, '6', 'период по умолчанию');
+    eq(got.hours, '160', 'часы по умолчанию');
+    eq(got.reopenPeriod, 'true', 'выбранные 3 месяца сохранены');
+    eq(got.reopenHours, '120', 'рабочие часы сохранены');
+  });
+
+  check('fallback-состояния независимы, а вид траты следует обязательности категории', async p => {
+    const got = await p.evaluate(() => {
+      const originalEnvelope = _dayEnvelope;
+      try {
+        DB.incomes = []; _dayEnvelope = () => null;
+        showPage('budget'); openPurchasePrice();
+        document.getElementById('pp-amount').value = '500'; renderPurchasePrice();
+        const fallback = {
+          labor:document.getElementById('pp-labor-value').textContent,
+          days:document.getElementById('pp-envelope-value').textContent,
+          forecast:document.getElementById('pp-forecast-value').textContent,
+        };
+        document.getElementById('pp-cat').value = '0'; setPurchasePriceKind('');
+        const obligatory = document.getElementById('pp-kind-normal').textContent;
+        document.getElementById('pp-cat').value = '1'; setPurchasePriceKind(''); setPurchasePriceKind('1');
+        return {...fallback,obligatory,ordinary:document.getElementById('pp-kind-normal').textContent,oneoff:document.getElementById('pp-kind-oneoff').getAttribute('aria-pressed')};
+      } finally { _dayEnvelope = originalEnvelope; }
+    });
+    eq(got.labor.includes('Нет дохода'), true, 'объяснено отсутствие трудового дохода');
+    eq(got.days.includes('недоступ'), true, 'объяснён недоступный конверт');
+    eq(got.forecast.includes('→'), true, 'прогноз не заблокирован другими fallback');
+    eq(got.obligatory, 'Обязательная', 'подпись обязательной категории');
+    eq(got.ordinary, 'Обычная', 'подпись обычной категории');
+    eq(got.oneoff, 'true', 'разовость выбрана');
+  });
+
+  check('результат экранирует HTML, скрывает деньги в privacy и не создаёт overflow', async p => {
+    const got = await p.evaluate(() => {
+      showPage('budget'); openPurchasePrice();
+      document.getElementById('pp-name').value = '<img src=x onerror=alert(1)>';
+      document.getElementById('pp-amount').value = '1000'; renderPurchasePrice();
+      document.body.classList.add('privacy-mode');
+      const amounts = [...document.querySelectorAll('#pp-result .prv')];
+      return {
+        images:document.querySelectorAll('#pp-result img').length,
+        text:document.getElementById('pp-result').textContent.includes('<img'),
+        amounts:amounts.length,
+        hidden:amounts.every(el => getComputedStyle(el).color === 'rgba(0, 0, 0, 0)'),
+        overflow:document.documentElement.scrollWidth > innerWidth,
+      };
+    });
+    eq(got.images, 0, 'HTML не выполнен');
+    eq(got.text, true, 'название выведено текстом');
+    eq(got.amounts > 0, true, 'деньги используют .prv');
+    eq(got.hidden, true, 'privacy скрывает суммы');
+    eq(got.overflow, false, 'нет горизонтального переполнения');
+  });
+});
+
+suite(1280, 'цена покупки — десктоп', () => {
+  check('оценка открывается inspector-панелью и спрайт содержит семь значков', async p => {
+    const got = await p.evaluate(() => {
+      showPage('budget'); openPurchasePrice();
+      const overlay = document.getElementById('modal-purchase-price');
+      const sheet = overlay.querySelector('.sheet').getBoundingClientRect();
+      return {open:overlay.dataset.dt === 'insp',display:getComputedStyle(overlay).display,right:sheet.right,width:sheet.width,icons:document.querySelectorAll('#ico-sprite symbol').length,overflow:document.documentElement.scrollWidth > innerWidth};
+    });
+    eq(got.open, true, 'режим data-dt=insp');
+    eq(got.display, 'flex', 'оверлей виден');
+    eq(Math.abs(got.right-1280) < 2 && got.width <= 400, true, 'панель у правого края');
+    eq(got.icons, 7, 'семь SVG-значков');
+    eq(got.overflow, false, 'нет переполнения');
+  });
+});
+
+suite(390, 'цена покупки — добавление расхода', () => {
+  check('кнопка заполняет обычную форму сегодняшней датой и разовостью, отмена нейтральна', async p => {
+    const got = await p.evaluate(() => {
+      showPage('day'); currentDay = '2020-01-05'; renderDay();
+      document.getElementById('qa-amount').value = '1 234,56'; document.getElementById('qa-cat').value = '1'; document.getElementById('qa-comment').value = 'Наушники';
+      openPurchasePrice(); setPurchasePriceKind('1');
+      const count = DB.expenses.length, expectedCat = DB.catIds[1];
+      document.getElementById('pp-add-btn').click();
+      const beforeCancel = {
+        purchaseClosed:!document.getElementById('modal-purchase-price').classList.contains('open'),
+        expenseOpen:document.getElementById('modal-expense').classList.contains('open'),
+        amount:parseMoney(document.getElementById('exp-amount').value),
+        catId:DB.catIds[Number(document.getElementById('exp-cat').value)],
+        comment:document.getElementById('exp-comment').value,
+        date:document.getElementById('exp-date').value,
+        expectedToday:today(),
+        oneoff:_selectedExpSpecial,
+        count:DB.expenses.length,
+      };
+      [...document.querySelectorAll('#modal-expense .btn-row button')].find(b => b.textContent === 'Отмена').click();
+      return {...beforeCancel,expectedCat,afterCancel:DB.expenses.length,quickAmount:document.getElementById('qa-amount').value,quickComment:document.getElementById('qa-comment').value};
+    });
+    eq(got.purchaseClosed, true, 'оценка закрыта');
+    eq(got.expenseOpen, true, 'открыта обычная форма');
+    eq(got.amount, 1234.56, 'копейки сохранены');
+    eq(got.catId, got.expectedCat, 'catId сохранён');
+    eq(got.comment, 'Наушники', 'название стало комментарием');
+    eq(got.date, got.expectedToday, 'используется сегодня, не прошлый просматриваемый день');
+    eq(got.oneoff, '1', 'разовость перенесена');
+    eq(got.count, got.afterCancel, 'отмена не создала факт');
+    eq(got.quickAmount, '1 234,56', 'быстрый ввод не изменён');
+    eq(got.quickComment, 'Наушники', 'быстрый комментарий не изменён');
+  });
+
+  check('сохранение создаёт один независимый расход, повторная оценка не дублирует его', async p => {
+    const got = await p.evaluate(() => {
+      showPage('budget'); openPurchasePrice();
+      document.getElementById('pp-name').value = 'Куртка'; document.getElementById('pp-amount').value = '1 234,56'; document.getElementById('pp-cat').value = '1';
+      setPurchasePriceKind('1');
+      const count = DB.expenses.length, expectedCat = DB.catIds[1];
+      document.getElementById('pp-add-btn').click(); document.querySelector('#modal-expense .btn.primary').click();
+      const rec = DB.expenses[DB.expenses.length-1];
+      openPurchasePrice(); closeModal('modal-purchase-price');
+      return {added:DB.expenses.length-count,rec,expectedCat,afterRepeat:DB.expenses.length-count};
+    });
+    eq(got.added, 1, 'ровно один расход');
+    eq(got.rec.amount, 1234.56, 'сумма с копейками');
+    eq(got.rec.catId, got.expectedCat, 'правильный catId');
+    eq(got.rec.oneoff, true, 'разовая запись');
+    eq(got.rec.planId, undefined, 'нет связи с календарным планом');
+    eq(got.afterRepeat, 1, 'повторная оценка не создала дубль');
+  });
+
+  check('исчезнувшая категория не подменяется, старые prefill-вызовы сохраняют поведение', async p => {
+    const got = await p.evaluate(async () => {
+      showPage('budget'); openPurchasePrice();
+      document.getElementById('pp-amount').value = '100'; document.getElementById('pp-cat').value = '1'; renderPurchasePrice();
+      const orphan = DB.catIds[1];
+      DB.categories.splice(1,1); DB.catIds.splice(1,1);
+      const count = DB.expenses.length;
+      document.getElementById('pp-add-btn').click();
+      const select = document.getElementById('exp-cat');
+      const missing = {value:select.value,unavailable:[...select.options].some(o => !o.value && o.textContent.includes('недоступна')),orphanKept:!DB.catIds.includes(orphan)};
+      document.querySelector('#modal-expense .btn.primary').click();
+      missing.noFact = DB.expenses.length === count;
+      closeModal('modal-expense');
+      openAddExpense(undefined,{catId:DB.catIds[0],amount:10,date:'2026-01-01',comment:'Календарь'});
+      const calendarOrdinary = _selectedExpSpecial === '';
+      closeModal('modal-expense'); openAddExpense(0); await new Promise(r => setTimeout(r,60));
+      return {...missing,calendarOrdinary,categoryOrdinary:_selectedExpSpecial === '',category:document.getElementById('exp-cat').value};
+    });
+    eq(got.value, '', 'форма требует явный выбор');
+    eq(got.unavailable, true, 'показана недоступная категория');
+    eq(got.orphanKept, true, 'старый catId не подменён существующим');
+    eq(got.noFact, true, 'сохранение с сиротой отклонено');
+    eq(got.calendarOrdinary, true, 'календарный prefill остаётся обычным по умолчанию');
+    eq(got.categoryOrdinary, true, 'добавление по категории остаётся обычным');
+    eq(got.category, '0', 'старый позиционный prefill работает');
+  });
+});
+
+suite(390, 'календарь — форма плана', () => {
+  check('тип плана — ровный широкий переключатель с видимым активным состоянием', async p => {
+    const got = await p.evaluate(() => {
+      openCalendarPlanModal(); setCalendarPlanType('income');
+      const wrap = document.getElementById('calendar-plan-type');
+      const expense = document.getElementById('calendar-plan-type-expense');
+      const income = document.getElementById('calendar-plan-type-income');
+      const a = expense.getBoundingClientRect(), b = income.getBoundingClientRect();
+      return {wide:wrap.classList.contains('spec-seg'),expenseOn:expense.classList.contains('on'),incomeOn:income.classList.contains('on'),incomePressed:income.getAttribute('aria-pressed'),widths:Math.abs(a.width-b.width)<2,height:b.height,overflow:document.documentElement.scrollWidth>innerWidth};
+    });
+    eq(got.wide, true, 'используется широкий spec-seg');
+    eq(got.expenseOn, false, 'неактивный расход не подсвечен');
+    eq(got.incomeOn, true, 'поступление визуально активно');
+    eq(got.incomePressed, 'true', 'aria-pressed совпадает с подсветкой');
+    eq(got.widths, true, 'половины переключателя равны');
+    eq(got.height >= 36, true, 'удобная высота нажатия');
+    eq(got.overflow, false, 'нет переполнения');
+  });
+
+  check('повторять до появляется только для серии и объясняет последнее событие', async p => {
+    const got = await p.evaluate(() => {
+      openCalendarPlanModal();
+      const group = document.getElementById('calendar-plan-until-grp');
+      const repeat = document.getElementById('calendar-plan-repeat');
+      const initialHidden = getComputedStyle(group).display === 'none';
+      repeat.value = 'monthly'; repeat.dispatchEvent(new Event('change',{bubbles:true}));
+      const label = group.querySelector('label').textContent;
+      const hint = group.querySelector('.kind-note').textContent;
+      const monthlyVisible = getComputedStyle(group).display !== 'none';
+      document.getElementById('calendar-plan-until').value = '2026-12-31';
+      repeat.value = 'none'; repeat.dispatchEvent(new Event('change',{bubbles:true}));
+      return {initialHidden,label,hint,monthlyVisible,noneHidden:getComputedStyle(group).display === 'none',cleared:document.getElementById('calendar-plan-until').value === ''};
+    });
+    eq(got.initialHidden, true, 'разовый план не показывает конец серии');
+    eq(got.monthlyVisible, true, 'повторяющийся план показывает границу');
+    eq(got.label, 'Повторять до', 'понятная подпись');
+    eq(got.hint.includes('последним'), true, 'подсказка объясняет включённую последнюю дату');
+    eq(got.noneHidden, true, 'возврат к разовому скрывает поле');
+    eq(got.cleared, true, 'скрытая граница не сохраняется случайно');
   });
 });
 

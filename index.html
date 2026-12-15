@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.94.0">
+<link rel="stylesheet" href="css/app.css?v=1.95.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -67,6 +67,7 @@ if ('serviceWorker' in navigator) {
 <symbol id="i-warn" viewBox="0 0 22 22"><path d="M11 4.2l7.6 13.1H3.4z"/><path d="M11 9.3v3.6"/><path d="M11 15.5h.01"/></symbol>
 <symbol id="i-refresh" viewBox="0 0 22 22"><path d="M18.2 11a7.2 7.2 0 11-2.6-5.6"/><path d="M18.4 3.2v3.4H15"/></symbol>
 <symbol id="i-calendar" viewBox="0 0 22 22"><rect x="3" y="5" width="16" height="14" rx="2.5"/><path d="M7 3v4M15 3v4M3 10h16M7 14h.01M11 14h.01M15 14h.01"/></symbol>
+<symbol id="i-purchase" viewBox="0 0 22 22"><path d="M4 5h7l7 7-6 6-7-7V5z"/><circle cx="8" cy="9" r="1"/></symbol>
 </defs></svg>
 
 <!-- ═══════════════════════════════════════════════════════════════
@@ -79,6 +80,7 @@ if ('serviceWorker' in navigator) {
     <div class="hdr-row" style="justify-content:flex-start;gap:10px">
       <h1>Бюджет</h1>
       <button type="button" id="open-calendar-btn" class="calendar-open-btn" onclick="openCalendar()" aria-label="Календарь" title="Календарь"><svg class="ico"><use href="#i-calendar"/></svg></button>
+      <button type="button" id="open-purchase-price-budget" class="calendar-open-btn" onclick="openPurchasePrice()" aria-label="Цена покупки" title="Цена покупки"><svg class="ico"><use href="#i-purchase"/></svg></button>
     </div>
     <div class="month-nav">
       <button class="mn-btn" onclick="changeMonth(-1)">‹</button>
@@ -137,7 +139,7 @@ if ('serviceWorker' in navigator) {
 <!-- PAGE: DAY -->
 <div id="page-day" class="page active">
   <div class="day-hdr">
-    <div class="hdr-row"><h1>День</h1></div>
+    <div class="hdr-row" style="justify-content:flex-start;gap:10px"><h1>День</h1><button type="button" id="open-purchase-price-day" class="calendar-open-btn" onclick="openPurchasePrice()" aria-label="Цена покупки" title="Цена покупки"><svg class="ico"><use href="#i-purchase"/></svg></button></div>
     <div class="date-nav">
       <button class="mn-btn" onclick="changeDay(-1)">‹</button>
       <label style="position:relative;flex:1;display:flex;align-items:center;justify-content:center;cursor:pointer" for="day-cal-input" onclick="if(document.getElementById('day-cal-input').showPicker)event.preventDefault(),document.getElementById('day-cal-input').showPicker()">
@@ -842,13 +844,43 @@ if ('serviceWorker' in navigator) {
   </div>
 </div>
 
+<!-- MODAL: PURCHASE PRICE -->
+<div class="overlay" data-dt="insp" id="modal-purchase-price">
+  <div class="sheet">
+    <button type="button" class="close-btn" onclick="closeModal('modal-purchase-price')"><svg class="ico"><use href="#i-close"/></svg></button>
+    <h2>Цена покупки</h2>
+    <div class="fgrp"><label class="flbl" for="pp-name">Название</label><input type="text" id="pp-name" placeholder="Необязательно" oninput="renderPurchasePrice()"/></div>
+    <div class="fgrp"><label class="flbl" for="pp-amount">Сумма, ₽</label><input type="text" id="pp-amount" placeholder="0" inputmode="decimal" oninput="formatMoneyInput(this);renderPurchasePrice()"/></div>
+    <div class="fgrp"><label class="flbl" for="pp-cat">Категория</label><select id="pp-cat" onchange="_purchasePriceKindUi();renderPurchasePrice()"></select></div>
+    <div class="fgrp"><label class="flbl">Вид</label>
+      <div class="spec-seg">
+        <button type="button" id="pp-kind-normal" aria-pressed="true" onclick="setPurchasePriceKind('')">Обычная</button>
+        <button type="button" id="pp-kind-oneoff" aria-pressed="false" onclick="setPurchasePriceKind('1')">Разовая</button>
+      </div>
+    </div>
+    <div class="fgrp"><label class="flbl">Средний доход с тегом «Оплата труда»</label>
+      <div class="seg pp-periods">
+        <button type="button" id="pp-period-3" onclick="setPurchasePricePeriod(3)">3 мес</button>
+        <button type="button" id="pp-period-6" onclick="setPurchasePricePeriod(6)">6 мес</button>
+        <button type="button" id="pp-period-12" onclick="setPurchasePricePeriod(12)">12 мес</button>
+      </div>
+    </div>
+    <div class="fgrp"><label class="flbl" for="pp-work-hours">Рабочих часов в месяц</label><input type="number" id="pp-work-hours" class="finp" min="1" max="744" step="1" inputmode="decimal" oninput="renderPurchasePrice()"/></div>
+    <div id="pp-result" class="pp-result"></div>
+    <div class="btn-row">
+      <button type="button" class="btn" onclick="closeModal('modal-purchase-price')">Закрыть</button>
+      <button type="button" class="btn primary" id="pp-add-btn" onclick="purchasePriceAddExpense()">Добавить расход</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL: CALENDAR PLAN -->
 <div class="overlay" data-dt="insp" id="modal-calendar-plan">
   <div class="sheet">
     <button class="close-btn" onclick="closeModal('modal-calendar-plan')"><svg class="ico"><use href="#i-close"/></svg></button>
     <h2 id="calendar-plan-modal-title">Новый план</h2>
     <div class="fgrp"><label class="flbl">Тип</label>
-      <div class="seg" id="calendar-plan-type">
+      <div class="spec-seg calendar-type-switch" id="calendar-plan-type">
         <button type="button" id="calendar-plan-type-expense" data-type="expense" aria-pressed="true" onclick="setCalendarPlanType('expense')">Расход</button>
         <button type="button" id="calendar-plan-type-income" data-type="income" aria-pressed="false" onclick="setCalendarPlanType('income')">Поступление</button>
       </div>
@@ -857,11 +889,11 @@ if ('serviceWorker' in navigator) {
     <div class="fgrp"><label class="flbl" for="calendar-plan-amount">Сумма, ₽</label><input type="text" id="calendar-plan-amount" placeholder="0" inputmode="decimal" oninput="formatMoneyInput(this)"/></div>
     <div class="fgrp"><label class="flbl" id="calendar-plan-date-label" for="calendar-plan-date">Первая дата</label><input type="date" id="calendar-plan-date"/></div>
     <div class="fgrp" id="calendar-plan-repeat-grp"><label class="flbl" for="calendar-plan-repeat">Повторение</label>
-      <select id="calendar-plan-repeat" class="finp">
+      <select id="calendar-plan-repeat" class="finp" onchange="_calendarPlanRepeatUi()">
         <option value="none">Нет</option><option value="weekly">Еженедельно</option><option value="monthly">Ежемесячно</option><option value="yearly">Ежегодно</option>
       </select>
     </div>
-    <div class="fgrp" id="calendar-plan-until-grp"><label class="flbl" for="calendar-plan-until">Дата окончания</label><input type="date" id="calendar-plan-until"/><div class="kind-note">Необязательно; дата входит в серию</div></div>
+    <div class="fgrp" id="calendar-plan-until-grp"><label class="flbl" for="calendar-plan-until">Повторять до</label><input type="date" id="calendar-plan-until"/><div class="kind-note">Необязательно. Событие в этот день будет последним; дальше повторения закончатся.</div></div>
     <div class="fgrp" id="calendar-plan-cat-grp"><label class="flbl" for="calendar-plan-cat">Категория</label><select id="calendar-plan-cat" class="finp"></select></div>
     <div class="fgrp" id="calendar-plan-tag-grp"><label class="flbl" for="calendar-plan-tag">Тег</label><select id="calendar-plan-tag" class="finp"></select></div>
     <div class="fgrp"><label class="flbl" for="calendar-plan-comment">Комментарий</label><input type="text" id="calendar-plan-comment" placeholder="Необязательно"/></div>
@@ -1523,7 +1555,7 @@ if ('serviceWorker' in navigator) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.94.0</div>
+        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.95.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -3069,7 +3101,7 @@ function openAddExpense(prefillCat, prefill = null){
   document.getElementById('exp-date').value = data.date || (currentPage==='day' ? currentDay : today());
   setMoneyInput('exp-amount', data.amount == null ? '' : data.amount);
   document.getElementById('exp-comment').value = data.comment || '';
-  setExpSpecial('');
+  setExpSpecial(data.oneoff ? '1' : '');
   if(prefill){
     const sel = document.getElementById('exp-cat');
     const cat = (DB.catIds || []).indexOf(data.catId || '');
@@ -3633,10 +3665,19 @@ function setCalendarPlanType(type){
   if(_calendarPlanEditing && _calendarPlanEditing.planId) return;
   _calendarPlanType = type === 'income' ? 'income' : 'expense';
   document.querySelectorAll('#calendar-plan-type button').forEach(btn => {
-    btn.setAttribute('aria-pressed', btn.dataset.type === _calendarPlanType ? 'true' : 'false');
+    const active = btn.dataset.type === _calendarPlanType;
+    btn.classList.toggle('on',active);
+    btn.setAttribute('aria-pressed',active ? 'true' : 'false');
   });
   document.getElementById('calendar-plan-cat-grp').style.display = _calendarPlanType === 'expense' ? '' : 'none';
   document.getElementById('calendar-plan-tag-grp').style.display = _calendarPlanType === 'income' ? '' : 'none';
+}
+
+function _calendarPlanRepeatUi(){
+  const editing = _calendarPlanEditing || {scope:'series'};
+  const recurring = editing.scope !== 'occurrence' && document.getElementById('calendar-plan-repeat').value !== 'none';
+  document.getElementById('calendar-plan-until-grp').style.display = recurring ? '' : 'none';
+  if(!recurring) document.getElementById('calendar-plan-until').value = '';
 }
 
 function _calendarPlanSelects(catId, tag){
@@ -3679,10 +3720,12 @@ function openCalendarPlanModal(planId = '', originDate = '', scope = 'series'){
   document.getElementById('calendar-plan-until').value = plan && plan.until ? plan.until : '';
   document.getElementById('calendar-plan-comment').value = source.comment || '';
   document.getElementById('calendar-plan-repeat-grp').style.display = scope === 'occurrence' ? 'none' : '';
-  document.getElementById('calendar-plan-until-grp').style.display = scope === 'occurrence' ? 'none' : '';
+  _calendarPlanRepeatUi();
   document.querySelectorAll('#calendar-plan-type button').forEach(btn => {
+    const active = btn.dataset.type === _calendarPlanType;
     btn.disabled = !!plan;
-    btn.setAttribute('aria-pressed', btn.dataset.type === _calendarPlanType ? 'true' : 'false');
+    btn.classList.toggle('on',active);
+    btn.setAttribute('aria-pressed',active ? 'true' : 'false');
   });
   document.getElementById('calendar-plan-cat-grp').style.display = _calendarPlanType === 'expense' ? '' : 'none';
   document.getElementById('calendar-plan-tag-grp').style.display = _calendarPlanType === 'income' ? '' : 'none';
@@ -3910,6 +3953,149 @@ async function deleteCalendarSeries(planId){
   return true;
 }
 
+
+// ═══ purchase-price.js ═══
+
+function _purchaseLaborRate(months = 6, hoursPerMonth = 160, now = new Date()){
+  const count = Number(months), hours = Number(hoursPerMonth);
+  if(!Number.isInteger(count) || count < 1 || !Number.isFinite(hours) || hours <= 0 || hours > 744) return null;
+  let totalIncome = 0, monthsUsed = 0;
+  for(let k = 1; k <= count; k++){
+    const d = new Date(now.getFullYear(), now.getMonth() - k, 1);
+    const mk = monthKey(d.getFullYear(), d.getMonth());
+    const sum = (DB.incomes || []).filter(i => !i._deleted && i.amount > 0 && i.tag === 'Оплата труда' && typeof i.date === 'string' && i.date.startsWith(mk))
+      .reduce((s, i) => s + i.amount, 0);
+    if(sum > 0){ totalIncome += sum; monthsUsed++; }
+  }
+  if(!monthsUsed) return null;
+  const averageIncome = totalIncome / monthsUsed;
+  return {hourlyRate: averageIncome / hours, averageIncome, monthsUsed, totalIncome};
+}
+
+function _purchaseEnvelopeDays(amount, envelope = _dayEnvelope()){
+  if(!(amount > 0) || !envelope || !(envelope.cap > 0)) return null;
+  return amount / envelope.cap;
+}
+
+function _purchasePriceMetrics({amount, cat, oneoff, workMonths, workHours}){
+  if(!(amount > 0) || !Number.isFinite(amount) || !Number.isInteger(cat) || !(DB.catIds || [])[cat]) return null;
+  const rate = _purchaseLaborRate(workMonths, workHours);
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  const before = _monthForecast(y,m);
+  const virtual = {id:'purchase-price-simulation',cat,catId:DB.catIds[cat],amount,date:today(),comment:'',oneoff:oneoff ? true : null};
+  const after = _monthForecast(y,m,[virtual]);
+  return {
+    labor: rate ? {...rate,hours:amount/rate.hourlyRate} : null,
+    envelopeDays: _purchaseEnvelopeDays(amount),
+    forecastBefore: before ? before.total : null,
+    forecastAfter: after ? after.total : null,
+    forecastDelta: after ? after.total - (before ? before.total : 0) : null,
+  };
+}
+
+let _purchasePriceKind = '';
+let _purchasePriceCatId = '';
+
+function _purchasePricePeriod(){
+  const value = Number(uiGet('purchasePriceIncomePeriod','6'));
+  return [3,6,12].includes(value) ? value : 6;
+}
+
+function _purchasePriceNumber(value){
+  return Number(value).toLocaleString('ru-RU',{maximumFractionDigits:1});
+}
+
+function _purchasePriceKindUi(){
+  const cat = parseInt(document.getElementById('pp-cat').value);
+  const normal = document.getElementById('pp-kind-normal');
+  normal.textContent = _isObligCat(cat) ? 'Обязательная' : 'Обычная';
+  [['pp-kind-normal',''],['pp-kind-oneoff','1']].forEach(([id,value]) => {
+    const button = document.getElementById(id), active = _purchasePriceKind === value;
+    button.classList.toggle('on',active);
+    button.setAttribute('aria-pressed',active ? 'true' : 'false');
+  });
+}
+
+function setPurchasePriceKind(value){
+  _purchasePriceKind = value || '';
+  _purchasePriceKindUi();
+  renderPurchasePrice();
+}
+
+function setPurchasePricePeriod(value){
+  const period = [3,6,12].includes(Number(value)) ? Number(value) : 6;
+  uiSet('purchasePriceIncomePeriod',String(period));
+  renderPurchasePrice();
+}
+
+function openPurchasePrice(){
+  const fromDay = currentPage === 'day';
+  populateCatSelect('pp-cat');
+  let amount = '', cat = 0, name = '';
+  if(fromDay){
+    const quickAmount = parseMoney(document.getElementById('qa-amount').value);
+    amount = quickAmount > 0 ? quickAmount : '';
+    cat = parseInt(document.getElementById('qa-cat').value) || 0;
+    name = document.getElementById('qa-comment').value;
+  }
+  setMoneyInput('pp-amount',amount);
+  document.getElementById('pp-cat').value = String(cat);
+  _purchasePriceCatId = (DB.catIds || [])[cat] || '';
+  document.getElementById('pp-name').value = name;
+  document.getElementById('pp-work-hours').value = uiGet('purchasePriceWorkHours','160');
+  uiSet('purchasePriceIncomePeriod',String(_purchasePricePeriod()));
+  _purchasePriceKind = '';
+  _purchasePriceKindUi();
+  openModal('modal-purchase-price');
+  renderPurchasePrice();
+}
+
+function renderPurchasePrice(){
+  const result = document.getElementById('pp-result');
+  if(!result) return;
+  const period = _purchasePricePeriod();
+  [3,6,12].forEach(value => {
+    const button = document.getElementById('pp-period-'+value), active = value === period;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-pressed',active ? 'true' : 'false');
+  });
+  const amount = parseMoney(document.getElementById('pp-amount').value) || 0;
+  const cat = parseInt(document.getElementById('pp-cat').value);
+  if((DB.catIds || [])[cat]) _purchasePriceCatId = DB.catIds[cat];
+  const name = document.getElementById('pp-name').value;
+  const workHours = parseMoney(document.getElementById('pp-work-hours').value);
+  const hoursValid = Number.isFinite(workHours) && workHours > 0 && workHours <= 744;
+  if(hoursValid) uiSet('purchasePriceWorkHours',String(workHours));
+  const metrics = amount > 0 ? _purchasePriceMetrics({amount,cat,oneoff:!!_purchasePriceKind,workMonths:period,workHours}) : null;
+  document.getElementById('pp-add-btn').disabled = !metrics;
+  if(!metrics){ result.innerHTML = '<div class="pp-empty">Введите сумму и выберите категорию</div>'; return; }
+  let laborValue, laborSub;
+  if(!hoursValid){ laborValue = 'Укажите от 0 до 744 часов'; laborSub = 'Остальные показатели продолжают работать'; }
+  else if(metrics.labor){
+    laborValue = _purchasePriceNumber(metrics.labor.hours)+' ч';
+    laborSub = fmtH(metrics.labor.averageIncome)+' в месяц · '+fmtH(metrics.labor.hourlyRate)+'/час';
+  } else { laborValue = 'Нет дохода с тегом «Оплата труда»'; laborSub = 'В завершённых месяцах выбранного периода'; }
+  const envelopeValue = metrics.envelopeDays === null ? 'Дневной лимит недоступен' : _purchasePriceNumber(metrics.envelopeDays)+' дн.';
+  const forecastValue = metrics.forecastAfter === null ? 'Прогноз недоступен'
+    : (metrics.forecastBefore === null ? '—' : fmtH(metrics.forecastBefore))+' → '+fmtH(metrics.forecastAfter);
+  const forecastSub = metrics.forecastDelta === null ? '' : 'Δ '+(metrics.forecastDelta >= 0 ? '+' : '')+fmtH(metrics.forecastDelta);
+  result.innerHTML = `
+    <div class="pp-result-hero"><div class="pp-result-name">${esc(name || 'Покупка')}</div><div class="pp-result-amount">${fmtH(amount)}</div></div>
+    <div class="pp-metrics">
+      <section class="pp-metric"><div class="pp-label">Часы работы</div><div class="pp-value" id="pp-labor-value">${laborValue}</div><div class="pp-sub">${laborSub}</div></section>
+      <section class="pp-metric"><div class="pp-label">Дни обычного бюджета</div><div class="pp-value" id="pp-envelope-value">${envelopeValue}</div><div class="pp-sub">По текущему дневному потолку</div></section>
+      <section class="pp-metric"><div class="pp-label">Прогноз месяца</div><div class="pp-value" id="pp-forecast-value">${forecastValue}</div><div class="pp-sub">${forecastSub}</div></section>
+    </div>
+    <div class="pp-note">Обычная трата также меняет темп будущих дней, обязательная — резерв категории. Оценка ничего не записывает.</div>`;
+}
+
+function purchasePriceAddExpense(){
+  const amount = parseMoney(document.getElementById('pp-amount').value) || 0;
+  if(amount <= 0 || !_purchasePriceCatId){ toast('Введите сумму и выберите категорию'); return; }
+  const prefill = {amount,catId:_purchasePriceCatId,date:today(),comment:document.getElementById('pp-name').value,oneoff:!!_purchasePriceKind};
+  closeModal('modal-purchase-price');
+  openAddExpense(undefined,prefill);
+}
 
 // ═══ day.js ═══
 
@@ -5358,12 +5544,12 @@ function _specialForecastCumLine(forecast, cD, daysInMonth, displayDays){
 // Внесённая заранее аренда 33 000 ₽ занижала прогноз ровно на 33 000 ₽.
 // Двойного счёта нет: раз spent в _specialForecastByCat по-прежнему считает весь
 // месяц, будущая особая трата даёт unpaid = 0 и живёт только в futPlanned.
-function _monthForecast(y, m){
+function _monthForecast(y, m, extraExps = []){
   const now = new Date();
   if(y !== now.getFullYear() || m !== now.getMonth()) return null;
   const cD = now.getDate();
   const daysInMonth = new Date(y, m + 1, 0).getDate();
-  const exps = getMonthExpenses(y, m);
+  const exps = getMonthExpenses(y, m).concat(extraExps);
   const todayStr = monthKey(y, m) + '-' + String(cD).padStart(2, '0');
   let fact = 0, regular = 0, futPlanned = 0;
   // Кумулятивные добавки будущих трат: все, только повседневные и без разовых.
