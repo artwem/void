@@ -7,10 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { withPage } from './harness.mjs';
 
 const WIDTHS = [390, 1000, 1280, 1440, 1600];
-// Шесть вкладок навбара плюс четыре подстраницы, у которых своей кнопки нет:
-// без них вклады, инвестиции, годовой отчёт и калькулятор не попадали в съёмку.
+// Шесть вкладок навбара плюс пять подстраниц, у которых своей кнопки нет:
+// без них календарь, вклады, инвестиции, годовой отчёт и калькулятор не попадали в съёмку.
 const PAGES = ['day', 'budget', 'income', 'stats', 'assets', 'settings',
-               'deposits', 'investments', 'report', 'calc'];
+               'calendar', 'deposits', 'investments', 'report', 'calc'];
 const OUT = new URL('shots/', import.meta.url);
 
 await mkdir(OUT, { recursive: true });
@@ -39,7 +39,13 @@ const MODALS = await (async () => {
 
 await withPage([390, 1280, 1600], async (page, { width }) => {
   for (const id of MODALS) {
-    await page.evaluate(i => window.openModal(i), id);
+    await page.evaluate(i => {
+      if(i === 'modal-calendar-plan') window.openCalendarPlanModal();
+      else if(i === 'modal-calendar-event'){
+        const plan = DB.plannedEvents.find(p => p.id === 'demo-plan-salary');
+        window.openCalendarEvent(plan.id, plan.startDate);
+      } else window.openModal(i);
+    }, id);
     await new Promise(r => setTimeout(r, 120));
     await page.screenshot({
       path: fileURLToPath(new URL(`m-${String(width).padStart(4, '0')}-${id}.png`, OUT)),

@@ -440,6 +440,36 @@ body.sync-ready #sync-help:not(.open){display:none}
    суммы последних категорий. На «Дне» FAB снят (v1.86.0) — там строка ввода. */
 #page-budget .page-end{height:max(156px,calc(140px + var(--safe-bottom)))}
 
+.calendar-open-btn,.calendar-back{width:40px;height:40px;flex-shrink:0;border:none;border-radius:var(--r-sm);background:none;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;font:inherit}
+.calendar-open-btn .ico{width:21px;height:21px}
+.calendar-back{font-size:26px;line-height:1;color:var(--text)}
+.calendar-open-btn:active,.calendar-back:active{background:var(--bg)}
+.calendar-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+.calendar-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:0 16px;min-width:0}
+.calendar-month-card,.calendar-day-card{margin:0;min-width:0}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.calendar-weekday{padding:3px 0 7px;text-align:center;font-size:11px;font-weight:500;color:var(--muted)}
+.calendar-grid-blank{min-height:44px}
+.calendar-day{position:relative;min-width:0;min-height:44px;aspect-ratio:1;border:0.5px solid transparent;border-radius:var(--r-sm);background:none;color:var(--text);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:3px 1px;font:inherit}
+.calendar-day:active{background:var(--bg)}
+.calendar-day.today{border-color:var(--blue);color:var(--blue)}
+.calendar-day.selected{background:var(--blue);border-color:var(--blue);color:var(--card)}
+.calendar-day-number{font-size:13px;font-weight:600;line-height:1}
+.calendar-dots{height:5px;display:flex;align-items:center;justify-content:center;gap:2px}
+.calendar-dot{width:4px;height:4px;border-radius:50%;background:var(--event-color)}
+.calendar-day-list{display:flex;flex-direction:column;gap:7px;min-height:44px}
+.calendar-event{width:100%;min-width:0;display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:9px;padding:8px;border:0.5px solid var(--border);border-radius:var(--r-sm);background:var(--bg);color:var(--text);text-align:left;cursor:pointer;font:inherit}
+.calendar-event:active{transform:scale(.98)}
+.calendar-event-mark{width:28px;height:28px;border-radius:50%;background:var(--card);color:var(--event-color);display:flex;align-items:center;justify-content:center}
+.calendar-event-mark:empty::after{content:'';width:8px;height:8px;border-radius:50%;background:var(--event-color)}
+.calendar-event-mark .ico{width:16px;height:16px}
+.calendar-event-info{min-width:0;display:flex;flex-direction:column;gap:2px}
+.calendar-event-title{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.calendar-event-source{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.calendar-event-amount{max-width:120px;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:600;white-space:nowrap}
+.calendar-empty-day{padding:18px 6px;text-align:center;font-size:13px;color:var(--muted)}
+.calendar-add-btn{width:100%;margin-top:12px}
+
 
 /* ── Toggle switch ── */
 .sw-track{width:44px;height:26px;border-radius:13px;background:var(--border2);position:relative;transition:background .2s;flex-shrink:0}
@@ -560,7 +590,8 @@ body.privacy-mode .prv *{color:transparent!important}
   /* Рабочие вкладки — колонка до 1040 px по центру области после сайдбара.
      На узком десктопе она занимает всю доступную ширину, на широком не
      растягивает строки и формы. Настройки сохраняют прежнюю колонку 760 px. */
-  #page-day,#page-budget,#page-income{width:100%;max-width:1040px;margin-inline:auto}
+  #page-day,#page-budget,#page-income,#page-calendar{width:100%;max-width:1040px;margin-inline:auto}
+  #page-calendar .calendar-layout{grid-template-columns:minmax(0,1.25fr) minmax(280px,.75fr);align-items:start}
   #page-settings{max-width:760px}
   /* FAB — в 16 px от правого края колонки с учётом сайдбара 64 px. */
   .fab{left:auto;right:max(16px,calc((100vw - 1104px)/2 + 16px))}

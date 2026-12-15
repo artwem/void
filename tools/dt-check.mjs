@@ -1096,10 +1096,10 @@ suite(390, 'лимиты: подтверждение и отмена', () => {
 suite(390, 'значки интерфейса — иконки, а не символы шрифта', () => {
   const GLYPHS = '✕✓✎⚠↻';
 
-  check('спрайт объявлен и содержит все пять знаков', async p => {
+  check('спрайт объявлен и содержит все шесть знаков', async p => {
     const ids = await p.evaluate(() =>
       [...document.querySelectorAll('#ico-sprite symbol')].map(s => s.id).sort().join(','));
-    eq(ids, 'i-check,i-close,i-edit,i-refresh,i-warn', 'символы спрайта');
+    eq(ids, 'i-calendar,i-check,i-close,i-edit,i-refresh,i-warn', 'символы спрайта');
     // Спрайт обязан стоять раньше первой ссылки, иначе Safari рисует пустоту
     const ok = await p.evaluate(() => {
       const sp = document.getElementById('ico-sprite');
@@ -3976,12 +3976,12 @@ suite(390, 'идеи v1.83.0', () => {
       DB.syncUrl = 'http://sync.test/x'; renderSettings();
       const row = () => document.getElementById('sync-script-version').textContent;
       _noteScriptVersion('10.4'); res.old = row();
-      _noteScriptVersion('11.2'); res.cur = row();
+      _noteScriptVersion('11.3'); res.cur = row();
       res.less = [_verLess('10.4', '10.5'), _verLess('10.5', '10.5'), _verLess('10.10', '10.9'), _verLess('<10.5', '10.5')].join(',');
       const realFetch = window.fetch;
       window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true }) });
       await syncRequest('ping'); res.legacy = _remoteScriptVersion + '|' + row();
-      window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true, version: '11.2' }) });
+      window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true, version: '11.3' }) });
       await syncRequest('push', {}); res.signed = _remoteScriptVersion;
       // полный pull — файл данных без подписи: версию не трогает
       window.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ expenses: [] }) });
@@ -3991,13 +3991,13 @@ suite(390, 'идеи v1.83.0', () => {
       DB.syncUrl = ''; renderSettings();
       return res;
     });
-    if (!/v10\.4 · нужен v11\.2, обновите/.test(got.old)) throw new Error('старый скрипт: ' + got.old);
-    if (!/v11\.2 ✓/.test(got.cur)) throw new Error('актуальный скрипт: ' + got.cur);
+    if (!/v10\.4 · нужен v11\.3, обновите/.test(got.old)) throw new Error('старый скрипт: ' + got.old);
+    if (!/v11\.3 ✓/.test(got.cur)) throw new Error('актуальный скрипт: ' + got.cur);
     eq(got.less, 'true,false,false,true', 'сравнение версий');
     if (!/^<10\.5\|старый/.test(got.legacy)) throw new Error('ответ без version → старый: ' + got.legacy);
-    eq(got.signed, '11.2', 'версия из подписанного ответа');
-    eq(got.afterPull, '11.2', 'файл данных версию не сбивает');
-    eq(got.stored, '11.2', 'версия сохранена между запусками');
+    eq(got.signed, '11.3', 'версия из подписанного ответа');
+    eq(got.afterPull, '11.3', 'файл данных версию не сбивает');
+    eq(got.stored, '11.3', 'версия сохранена между запусками');
   });
 
   check('копии на Drive: список, восстановление, force-push', async p => {
@@ -4046,7 +4046,7 @@ suite(390, 'идеи v1.83.0', () => {
       closeModal('modal-backups');
       return document.getElementById('backups-list').textContent;
     });
-    if (!/разверните Apps Script v11\.2/.test(got)) throw new Error('подсказка: ' + got);
+    if (!/разверните Apps Script v11\.3/.test(got)) throw new Error('подсказка: ' + got);
   });
 
   check('в отчёте без прошлого года колонки «vs» нет', async p => {
@@ -5076,6 +5076,1294 @@ suite(390, 'Telegram Mini App — safe area старый SDK', () => {
     });
     eq(got.ok, true, 'старый SDK');
     eq(got.top, '0px', 'отсутствующий inset нормализован к нулю');
+  });
+});
+
+suite(390, 'календарь — даты и данные', () => {
+  check('локальные календарные даты не сдвигаются через UTC', async p => {
+    const got = await p.evaluate(() => [
+      _calDateStr(new Date(2026, 11, 31, 23, 30)),
+      _calAddDays('2026-12-31', 1),
+      _calAddDays('2026-03-01', -1),
+      _calAddDays('2028-02-28', 1),
+    ]);
+    eq(JSON.stringify(got), JSON.stringify(['2026-12-31', '2027-01-01', '2026-02-28', '2028-02-29']), 'локальные даты и переходы месяца/года');
+  });
+
+  check('monthly сохраняет исходный день, yearly прижимает 29 февраля', async p => {
+    const got = await p.evaluate(() => {
+      const monthly = { id: 'monthly', type: 'expense', title: 'Аренда', amount: 100, startDate: '2026-01-31', repeat: 'monthly', until: null, catId: 'cat0001' };
+      const yearly = { id: 'yearly', type: 'income', title: 'Годовой процент', amount: 200, startDate: '2028-02-29', repeat: 'yearly', until: null, tag: 'Проценты' };
+      const dates = (y, m, plan) => _calendarOccurrences(y, m, [plan]).map(o => o.date);
+      return {
+        feb: dates(2026, 1, monthly),
+        mar: dates(2026, 2, monthly),
+        leap: dates(2028, 1, monthly),
+        year: dates(2029, 1, yearly),
+        direct: [_calMatchesDate(monthly, '2026-02-28'), _calMatchesDate(monthly, '2026-02-27'), _calMatchesDate(yearly, '2029-02-28')],
+      };
+    });
+    eq(JSON.stringify(got.feb), JSON.stringify(['2026-02-28']), '31-е прижато к концу февраля');
+    eq(JSON.stringify(got.mar), JSON.stringify(['2026-03-31']), 'после февраля возврат к 31-му');
+    eq(JSON.stringify(got.leap), JSON.stringify(['2028-02-29']), 'високосный февраль');
+    eq(JSON.stringify(got.year), JSON.stringify(['2029-02-28']), '29 февраля в невисокосном году');
+    eq(JSON.stringify(got.direct), JSON.stringify([true, false, true]), '_calMatchesDate использует те же границы');
+  });
+
+  check('weekly идёт каждые семь дней, until включительно, skip исключает дату', async p => {
+    const got = await p.evaluate(() => {
+      const plan = { id: 'weekly', type: 'expense', title: 'Занятие', amount: 50, startDate: '2026-01-01', repeat: 'weekly', until: '2026-01-15', catId: 'cat0001', exceptions: { '2026-01-08': { skip: true } } };
+      return {
+        dates: _calendarOccurrences(2026, 0, [plan]).map(o => o.date),
+        until: _calMatchesDate(plan, '2026-01-15'),
+        after: _calMatchesDate(plan, '2026-01-22'),
+        offWeek: _calMatchesDate(plan, '2026-01-14'),
+      };
+    });
+    eq(JSON.stringify(got.dates), JSON.stringify(['2026-01-01', '2026-01-15']), 'точные даты weekly со skip');
+    eq(`${got.until}/${got.after}/${got.offWeek}`, 'true/false/false', 'inclusive until и шаг недели');
+  });
+
+  check('перенос между месяцами, локальные override и отсутствующие exceptions', async p => {
+    const got = await p.evaluate(() => {
+      const moved = { id: 'move', type: 'expense', title: 'План', amount: 100, startDate: '2026-01-31', repeat: 'none', until: null, catId: 'cat0001', comment: 'база', exceptions: { '2026-01-31': { date: '2026-02-02', amount: 222.22, title: 'Перенесено', catId: 'missing-cat' } } };
+      const local = { id: 'local', type: 'income', title: 'База', amount: 10, startDate: '2026-01-10', repeat: 'none', until: null, tag: '', comment: '', exceptions: { '2026-01-10': { amount: 33.3, title: 'Разово', comment: 'локально', tag: 'Продажи' } } };
+      const bare = { id: 'bare', type: 'expense', title: 'Без исключений', amount: 5, startDate: '2026-01-05', repeat: 'none', until: null, catId: 'cat0001' };
+      DB.plannedEvents = [moved, local, bare];
+      _ensureCatIds();
+      const jan = _calendarOccurrences(2026, 0).filter(o => o.planId === 'move');
+      const feb = _calendarOccurrences(2026, 1).filter(o => o.planId === 'move');
+      const overridden = _calendarOccurrences(2026, 0).find(o => o.planId === 'local');
+      return { jan: jan.length, feb, overridden, bare: _calendarOccurrences(2026, 0).find(o => o.planId === 'bare'), catIds: DB.catIds.slice() };
+    });
+    eq(got.jan, 0, 'moved-out исчез из исходного месяца');
+    eq(got.feb.length, 1, 'moved-in появился ровно один раз');
+    eq(got.feb[0].key, 'move:2026-01-31', 'ключ сохранил исходную дату');
+    eq(got.feb[0].originDate + '/' + got.feb[0].date, '2026-01-31/2026-02-02', 'originDate и эффективная дата');
+    eq(got.feb[0].amount + '/' + got.feb[0].title, '222.22/Перенесено', 'override перенесённого occurrence');
+    eq(got.feb[0].catId, 'missing-cat', 'неизвестный catId не перезаписан');
+    eq(got.catIds.includes('missing-cat'), false, 'сирота не добавлен в справочник категорий');
+    eq(got.feb[0].system, false, 'ручной occurrence помечен как несистемный');
+    eq(got.overridden.amount + '/' + got.overridden.title + '/' + got.overridden.tag, '33.3/Разово/Продажи', 'локальные поля заменяют поля серии');
+    eq(got.bare.date, '2026-01-05', 'отсутствующие exceptions читаются как пустые');
+  });
+
+  check('подтверждение использует живой факт и snapshot, удалённый факт снимает статус', async p => {
+    const got = await p.evaluate(() => {
+      DB.expenses.push({ id: 'calendar-fact', date: '2026-01-11', cat: 0, catId: 'cat0001', amount: 400, comment: 'факт', updatedAt: 1 });
+      DB.incomes.push({ id: 'calendar-income', date: '2026-01-12', source: 'Процент', amount: 75, tag: 'Проценты', comment: '', updatedAt: 1 });
+      const expense = { id: 'confirmed', type: 'expense', title: 'Новая серия', amount: 500, startDate: '2026-01-10', repeat: 'none', until: null, catId: 'cat0001', comment: 'новый', exceptions: { '2026-01-10': { date: '2026-01-11', amount: 450, title: 'До snapshot', comment: 'override', catId: 'cat0002', factId: 'calendar-fact', snapshot: { date: '2026-01-11', amount: 400, title: 'Снимок', comment: 'на момент факта', catId: 'missing-cat', tag: '' } } } };
+      const income = { id: 'income-plan', type: 'income', title: 'Процент', amount: 75, startDate: '2026-01-12', repeat: 'none', until: null, tag: 'Проценты', exceptions: { '2026-01-12': { factId: 'calendar-income', snapshot: { date: '2026-01-12', amount: 75, title: 'Процент', comment: '', catId: '', tag: 'Проценты' } } } };
+      const occ = _calendarOccurrences(2026, 0, [expense, income]);
+      const confirmed = occ.find(o => o.planId === 'confirmed');
+      const incomeFact = _calendarFact(occ.find(o => o.planId === 'income-plan'));
+      DB.expenses.find(e => e.id === 'calendar-fact')._deleted = true;
+      const deleted = _calendarOccurrences(2026, 0, [expense]).find(o => o.planId === 'confirmed');
+      return { confirmed, incomeFact: incomeFact && incomeFact.id, deleted };
+    });
+    eq(got.confirmed.confirmed, true, 'неудалённый расход подтверждает план');
+    eq(got.confirmed.date + '/' + got.confirmed.amount + '/' + got.confirmed.title, '2026-01-11/400/Снимок', 'snapshot главнее серии и override');
+    eq(got.confirmed.catId, 'missing-cat', 'snapshot сохраняет catId без категории');
+    eq(got.incomeFact, 'calendar-income', '_calendarFact ищет доход для income occurrence');
+    eq(got.deleted.confirmed, false, 'удалённый факт не подтверждает план');
+    eq(got.deleted.amount + '/' + got.deleted.title, '450/До snapshot', 'после удаления факта snapshot не применяется');
+  });
+
+  check('loadDB инициализирует коллекцию и очищает старые tombstones', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [
+        { id: 'old-plan', _deleted: true, amount: 0, updatedAt: 1 },
+        { id: 'fresh-plan', _deleted: true, amount: 0, updatedAt: Date.now() },
+      ];
+      saveLocal(); loadDB();
+      const purged = DB.plannedEvents.map(x => x.id);
+      DB.plannedEvents = null; saveLocal(); loadDB();
+      return { purged, initialized: Array.isArray(DB.plannedEvents) && DB.plannedEvents.length === 0 };
+    });
+    eq(JSON.stringify(got.purged), JSON.stringify(['fresh-plan']), 'старый tombstone удалён, свежий сохранён');
+    eq(got.initialized, true, 'plannedEvents:null становится []');
+  });
+
+  check('полный сброс и восстановление старой копии не оставляют планы', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [{ id: 'before-restore' }];
+      _applyRestoredData({ categories: ['Копия'], catIds: ['solo'], expenses: [], incomes: [], assets: [], banks: [], creditBanks: [], limits: {} }, false);
+      const restored = DB.plannedEvents.length;
+      DB.plannedEvents = [{ id: 'before-clear' }];
+      doClearData();
+      return { restored, cleared: DB.plannedEvents.length };
+    });
+    eq(got.restored, 0, 'старая копия без коллекции заменяет её пустой');
+    eq(got.cleared, 0, 'сброс данных очищает plannedEvents');
+  });
+
+  check('ID-based LWW переносит план и tombstone, payload содержит коллекцию', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [
+        { id: 'plan-a', title: 'Старое', amount: 10, updatedAt: 100 },
+        { id: 'plan-b', title: 'Удалить', amount: 20, updatedAt: 100 },
+        { id: 'plan-c', title: 'Локальное новее', amount: 30, updatedAt: 300 },
+      ];
+      const changed = mergePullData({ plannedEvents: [
+        { id: 'plan-a', title: 'Новое', amount: 11, updatedAt: 200 },
+        { id: 'plan-b', title: '', amount: 0, _deleted: true, updatedAt: 200 },
+        { id: 'plan-c', title: 'Удалённое старее', amount: 0, _deleted: true, updatedAt: 200 },
+      ] });
+      const payload = buildPayload();
+      return { changed, plans: DB.plannedEvents, payload: payload.plannedEvents };
+    });
+    eq(got.changed, true, 'merge сообщает об изменении');
+    eq(got.plans.find(x => x.id === 'plan-a').title, 'Новое', 'более новый план выиграл');
+    eq(got.plans.find(x => x.id === 'plan-b')._deleted, true, 'более новый tombstone выиграл');
+    eq(got.plans.find(x => x.id === 'plan-c').title, 'Локальное новее', 'старый удалённый snapshot не откатил локальную запись');
+    eq(Array.isArray(got.payload) && got.payload.length, 3, 'buildPayload включает plannedEvents');
+  });
+
+  check('планы не меняют прогноз, дневной конверт и фактические суммы', async p => {
+    const got = await p.evaluate(() => {
+      const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+      const futureDate = _calDateStr(new Date(y, m + 1, 0, 12));
+      DB.expenses.push({ id: 'existing-future', date: futureDate, cat: 1, catId: 'cat0002', amount: 1234.56, comment: 'существующий будущий расход', updatedAt: 1 });
+      const facts = () => ({
+        expenses: getMonthExpenses(y, m).reduce((s, e) => s + e.amount, 0),
+        incomes: DB.incomes.filter(i => i.date.startsWith(monthKey(y, m)) && !i._deleted).reduce((s, i) => s + i.amount, 0),
+      });
+      const snapshot = () => {
+        const env = _dayEnvelope();
+        return { forecast: _monthForecast(y, m).total, left: env && env.left, facts: facts(), future: getMonthExpenses(y, m).some(e => e.id === 'existing-future' && e.amount === 1234.56) };
+      };
+      const before = snapshot();
+      DB.plannedEvents = [
+        { id: 'no-effect-expense', type: 'expense', title: 'Будущий платёж', amount: 999999, startDate: _calDateStr(new Date(y, m, 1, 12)), repeat: 'monthly', until: null, catId: 'cat0002' },
+        { id: 'no-effect-income', type: 'income', title: 'Будущее поступление', amount: 888888, startDate: futureDate, repeat: 'none', until: null, tag: 'Продажи' },
+      ];
+      const after = snapshot();
+      return { before, after };
+    });
+    eq(JSON.stringify(got.after), JSON.stringify(got.before), 'планы не участвуют в существующих расчётах; будущий расход сохранил семантику');
+  });
+});
+
+suite(390, 'календарь — системные события', () => {
+  check('адаптеры читают только живые источники и возвращают стабильные ключи', async p => {
+    const got = await p.evaluate(() => {
+      DB.credits = [
+        { id: 'split-live', kind: 'split', name: 'Техника', payments: [
+          { date: '2026-06-03', amount: 100.1, paid: true },
+          { date: '2026-06-10', amount: 200.2, paid: false },
+          { date: '2026-07-01', amount: 300.3, paid: false },
+        ], updatedAt: 1 },
+        { id: 'grace-live', kind: 'grace', bank: 'Банк', payoffAmount: 400.4, graceEnd: '2026-06-15', updatedAt: 1 },
+        { id: 'split-deleted', kind: 'split', name: 'Удалён', payments: [{ date: '2026-06-05', amount: 50, paid: false }], _deleted: true, updatedAt: 1 },
+        { id: 'grace-deleted', kind: 'grace', bank: 'Удалён', payoffAmount: 60, graceEnd: '2026-06-06', _deleted: true, updatedAt: 1 },
+      ];
+      DB.deposits = [
+        { id: 'dep-open', name: 'Резерв', amount: 1000, rate: 0, openDate: '2026-01-01', endDate: '2026-06-20', capitalization: 'end', finalAmount: 1234, updatedAt: 1 },
+        { id: 'dep-closed', name: 'Закрыт', amount: 2000, rate: 0, openDate: '2026-01-01', endDate: '2026-06-21', capitalization: 'end', _deleted: true, closedAt: '2026-06-21', updatedAt: 1 },
+        { id: 'dep-closed-flag', name: 'Закрыт без tombstone', amount: 2500, rate: 0, openDate: '2026-01-01', endDate: '2026-06-21', capitalization: 'end', _deleted: false, closedAt: '2026-06-21', updatedAt: 1 },
+        { id: 'dep-deleted', name: 'Удалён', amount: 3000, rate: 0, openDate: '2026-01-01', endDate: '2026-06-22', capitalization: 'end', _deleted: true, updatedAt: 1 },
+      ];
+      DB.plannedEvents = [];
+      const before = JSON.stringify({ credits: DB.credits, deposits: DB.deposits, plans: DB.plannedEvents });
+      const first = _calendarSystemEvents(2026, 5);
+      const second = _calendarSystemEvents(2026, 5);
+      const after = JSON.stringify({ credits: DB.credits, deposits: DB.deposits, plans: DB.plannedEvents });
+      return { first, firstKeys: first.map(e => e.key), secondKeys: second.map(e => e.key), unchanged: before === after };
+    });
+    eq(got.firstKeys.join(','), 'split:split-live:1,grace:grace-live:2026-06-15,deposit:dep-open:2026-06-20', 'только unpaid сплит, активный грейс и открытый вклад текущего месяца');
+    eq(JSON.stringify(got.secondKeys), JSON.stringify(got.firstKeys), 'повторный вызов не меняет ключи');
+    eq(new Set(got.firstKeys).size, got.firstKeys.length, 'ключи не дублируются');
+    const split = got.first.find(e => e.kind === 'split');
+    const grace = got.first.find(e => e.kind === 'grace');
+    const deposit = got.first.find(e => e.kind === 'deposit');
+    eq(split.system === true && split.type === 'expense' && split.paymentIndex === 1 && split.sourceId === 'split-live' && split.amount === 200.2, true, 'событие неоплаченного платежа сплита');
+    eq(grace.system === true && grace.type === 'expense' && grace.sourceId === 'grace-live' && grace.amount === 400.4, true, 'событие погашения грейса');
+    eq(deposit.system === true && deposit.type === 'event' && deposit.sourceId === 'dep-open' && deposit.amount === 1234 && deposit.title === 'Заканчивается вклад Резерв', true, 'сумма вклада получена через depositValueAt');
+    eq(got.unchanged, true, 'адаптеры не меняют источники и не копируют события в plannedEvents');
+  });
+
+  check('месяц объединяет и сортирует события, итоги исключают вклад', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [
+        { id: 'manual-income', type: 'income', title: 'Б поступление', amount: 1000.1, startDate: '2026-06-02', repeat: 'none', until: null, tag: 'Продажи' },
+        { id: 'manual-expense', type: 'expense', title: 'А ручной платёж', amount: 200.2, startDate: '2026-06-02', repeat: 'none', until: null, catId: 'cat0001' },
+      ];
+      DB.credits = [
+        { id: 'month-split', kind: 'split', name: 'В сплит', payments: [{ date: '2026-06-02', amount: 300.3, paid: false }], updatedAt: 1 },
+        { id: 'month-grace', kind: 'grace', bank: 'Г грейс', payoffAmount: 400.4, graceEnd: '2026-06-01', updatedAt: 1 },
+      ];
+      DB.deposits = [{ id: 'month-dep', name: 'Нейтральный', amount: 1000, rate: 0, openDate: '2026-01-01', endDate: '2026-06-03', capitalization: 'end', finalAmount: 5000, updatedAt: 1 }];
+      const events = _calendarMonthEvents(2026, 5);
+      return { keys: events.map(e => e.key), totals: _calendarMonthTotals(events), plans: DB.plannedEvents.map(e => e.id) };
+    });
+    eq(got.keys.join(','), 'grace:month-grace:2026-06-01,manual-expense:2026-06-02,manual-income:2026-06-02,split:month-split:0,deposit:month-dep:2026-06-03', 'сортировка по дате, затем по названию');
+    eq(got.totals.income, 1000.1, 'ручной income входит в поступления');
+    eq(got.totals.payments, 900.9, 'ручной expense, сплит и грейс входят в платежи');
+    eq(got.plans.join(','), 'manual-income,manual-expense', 'системные события не добавлены в ручные планы');
+  });
+
+  check('итоги округляются до копеек после суммирования', async p => {
+    const got = await p.evaluate(() => _calendarMonthTotals([
+      { type: 'income', amount: 0.1 }, { type: 'income', amount: 0.2 },
+      { type: 'expense', amount: 0.1 }, { type: 'expense', amount: 0.2 },
+      { type: 'event', amount: 999 },
+    ]));
+    eq(got.income, 0.3, 'нет ошибки двоичного сложения доходов');
+    eq(got.payments, 0.3, 'нет ошибки двоичного сложения платежей');
+  });
+
+  check('оплата сплита и закрытие вклада меняют календарь через источник', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [];
+      DB.credits = [{ id: 'reactive-split', kind: 'split', name: 'Сплит', payments: [{ date: '2026-06-10', amount: 100, paid: false }], updatedAt: 1 }];
+      DB.deposits = [{ id: 'reactive-dep', name: 'Вклад', amount: 1000, rate: 0, openDate: '2026-01-01', endDate: '2026-06-20', capitalization: 'end', updatedAt: 1 }];
+      const before = _calendarSystemEvents(2026, 5).map(e => e.key);
+      DB.credits[0].payments[0].paid = true;
+      DB.deposits[0]._deleted = true;
+      DB.deposits[0].closedAt = '2026-06-20';
+      const after = _calendarSystemEvents(2026, 5);
+      return { before, after, plans: DB.plannedEvents.length };
+    });
+    eq(got.before.join(','), 'split:reactive-split:0,deposit:reactive-dep:2026-06-20', 'до изменения источника видны оба события');
+    eq(got.after.length, 0, 'исходные paid и closedAt/_deleted сразу убирают события');
+    eq(got.plans, 0, 'изменения источников не создают ручных копий');
+  });
+});
+
+suite(390, 'календарь — обновление системных источников', () => {
+  check('оплата сплита сразу обновляет событие, итог и исходные представления', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [];
+      DB.deposits = [];
+      DB.credits = [{ id: 'live-split-paid', kind: 'split', name: 'Сплит', payments: [{ date: '2026-06-10', amount: 100, paid: false }, { date: '2026-06-11', amount: 200, paid: false }], updatedAt: 1 }];
+      currentMonth = { y: 2026, m: 5 };
+      openCalendar();
+      selectCalendarDay('2026-06-10');
+      openSplitView('live-split-paid');
+      toggleSplitPaid('live-split-paid', 0);
+      return {
+        page: currentPage,
+        list: document.getElementById('calendar-day-list').textContent,
+        total: document.getElementById('calendar-payments-total').textContent.replace(/\s/g, ''),
+        split: document.getElementById('split-view-sub').textContent,
+        credits: document.getElementById('credits-list').textContent,
+        paid: DB.credits[0].payments[0].paid,
+      };
+    });
+    eq(got.page, 'calendar', 'календарь остаётся активным');
+    eq(got.list.includes('Нет событий'), true, 'оплаченное событие исчезло из выбранного дня');
+    eq(got.total, '200₽', 'итог месяца уменьшен на оплаченный платёж');
+    eq(got.paid, true, 'исходный платёж сохранён оплаченным');
+    eq(got.split.includes('оплачено 1/2') && got.credits.includes('оплачено 1/2'), true, 'split view и список кредитов обновлены как прежде');
+  });
+
+  check('редактирование, закрытие и отмена закрытия сплита обновляют активный календарь', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [];
+      DB.deposits = [];
+      DB.credits = [{ id: 'live-split-edit', kind: 'split', name: 'Старый сплит', payments: [{ date: '2026-06-10', amount: 100, paid: false }], updatedAt: 1 }];
+      currentMonth = { y: 2026, m: 5 };
+      openCalendar();
+      selectCalendarDay('2026-06-10');
+      openSplitView('live-split-edit');
+      editSplit();
+      document.getElementById('split-name').value = 'Новый сплит';
+      _splitGenPayments[0].amount = 250;
+      saveSplit();
+      const afterEdit = {
+        list: document.getElementById('calendar-day-list').textContent,
+        total: document.getElementById('calendar-payments-total').textContent.replace(/\s/g, ''),
+        credits: document.getElementById('credits-list').textContent,
+        closed: !document.getElementById('modal-split').classList.contains('open'),
+      };
+      openSplitView('live-split-edit');
+      closeSplit();
+      const afterClose = {
+        list: document.getElementById('calendar-day-list').textContent,
+        total: document.getElementById('calendar-payments-total').textContent.replace(/\s/g, ''),
+        closed: !document.getElementById('modal-split-view').classList.contains('open'),
+      };
+      document.querySelector('#toast .toast-undo').click();
+      const afterUndo = {
+        list: document.getElementById('calendar-day-list').textContent,
+        total: document.getElementById('calendar-payments-total').textContent.replace(/\s/g, ''),
+        deleted: DB.credits[0]._deleted === true,
+      };
+      return { afterEdit, afterClose, afterUndo };
+    });
+    eq(got.afterEdit.list.includes('Новый сплит') && got.afterEdit.list.includes('250'), true, 'название и сумма события обновлены после saveSplit');
+    eq(got.afterEdit.total, '250₽', 'итог обновлён после редактирования сплита');
+    eq(got.afterEdit.credits.includes('Новый сплит') && got.afterEdit.closed, true, 'список кредитов и закрытие формы сохранены');
+    eq(got.afterClose.list.includes('Нет событий') && got.afterClose.total === '0₽' && got.afterClose.closed, true, 'закрытие сплита убрало событие и итог');
+    eq(got.afterUndo.list.includes('Новый сплит') && got.afterUndo.total === '250₽' && !got.afterUndo.deleted, true, 'отмена закрытия вернула событие и исходную запись');
+  });
+
+  check('сохранение и погашение грейса сразу обновляют событие и платежи', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [];
+      DB.deposits = [];
+      DB.creditBanks = ['Банк'];
+      DB.credits = [{ id: 'live-grace', kind: 'grace', bank: 'Банк', payoffAmount: 100, graceEnd: '2026-06-11', updatedAt: 1 }];
+      currentMonth = { y: 2026, m: 5 };
+      openCalendar();
+      selectCalendarDay('2026-06-11');
+      openGraceModal('live-grace');
+      document.getElementById('grace-amount').value = '250';
+      saveGrace();
+      const afterSave = {
+        list: document.getElementById('calendar-day-list').textContent,
+        total: document.getElementById('calendar-payments-total').textContent.replace(/\s/g, ''),
+        credits: document.getElementById('credits-list').textContent,
+        closed: !document.getElementById('modal-grace').classList.contains('open'),
+      };
+      openGraceModal('live-grace');
+      payoffGrace();
+      const afterPayoff = {
+        list: document.getElementById('calendar-day-list').textContent,
+        total: document.getElementById('calendar-payments-total').textContent.replace(/\s/g, ''),
+        credits: document.getElementById('credits-list').textContent,
+        closed: !document.getElementById('modal-grace').classList.contains('open'),
+        deleted: DB.credits[0]._deleted === true && DB.credits[0].payoffAmount === 0,
+      };
+      return { afterSave, afterPayoff };
+    });
+    eq(got.afterSave.list.includes('250') && got.afterSave.total === '250₽', true, 'saveGrace обновил сумму события и итог');
+    eq(got.afterSave.credits.includes('250') && got.afterSave.closed, true, 'список кредитов и закрытие формы сохранены');
+    eq(got.afterPayoff.list.includes('Нет событий') && got.afterPayoff.total === '0₽', true, 'погашенный грейс исчез из календаря и итога');
+    eq(got.afterPayoff.credits.includes('Нет активных кредитов') && got.afterPayoff.closed && got.afterPayoff.deleted, true, 'прежние tombstone, список кредитов и модалка сохранены');
+  });
+
+  check('сохранение и закрытие вклада обновляют нейтральное событие без изменения итогов', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [];
+      DB.credits = [];
+      DB.deposits = [{ id: 'live-deposit', name: 'Старый вклад', amount: 1000, rate: 10, openDate: '2026-01-01', endDate: '2026-06-20', capitalization: 'end', updatedAt: 1 }];
+      currentMonth = { y: 2026, m: 5 };
+      openCalendar();
+      selectCalendarDay('2026-06-20');
+      openDepositModal('live-deposit');
+      document.getElementById('deposit-name').value = 'Новый вклад';
+      saveDeposit();
+      const afterSave = {
+        list: document.getElementById('calendar-day-list').textContent,
+        total: document.getElementById('calendar-payments-total').textContent.replace(/\s/g, ''),
+        closed: !document.getElementById('modal-deposit').classList.contains('open'),
+      };
+      openCloseDeposit('live-deposit');
+      _closeDepZero();
+      confirmCloseDeposit();
+      const afterClose = {
+        list: document.getElementById('calendar-day-list').textContent,
+        total: document.getElementById('calendar-payments-total').textContent.replace(/\s/g, ''),
+        closed: !document.getElementById('modal-close-deposit').classList.contains('open'),
+        depositClosed: DB.deposits[0]._deleted === true && DB.deposits[0].closedAt === '2026-06-20',
+      };
+      return { afterSave, afterClose };
+    });
+    eq(got.afterSave.list.includes('Заканчивается вклад Новый вклад') && got.afterSave.closed, true, 'saveDeposit обновил название события и закрыл форму');
+    eq(got.afterSave.total, '0₽', 'окончание вклада остаётся вне платежей');
+    eq(got.afterClose.list.includes('Нет событий') && got.afterClose.total === '0₽' && got.afterClose.closed, true, 'закрытый вклад исчез из активного календаря');
+    eq(got.afterClose.depositClosed, true, 'исходный вклад закрыт прежней операцией');
+  });
+});
+
+suite(390, 'календарь — ручные планы', () => {
+  check('DOM создаёт расход и доход с копейками, catId/tag и updatedAt без фактов', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [];
+      const factsBefore = DB.expenses.length + DB.incomes.length;
+      const started = Date.now();
+      openCalendarPlanModal();
+      document.getElementById('calendar-plan-title').value = 'Мелкий платёж';
+      document.getElementById('calendar-plan-amount').value = '12,50';
+      document.getElementById('calendar-plan-date').value = '2026-06-10';
+      document.getElementById('calendar-plan-cat').value = 'cat0002';
+      document.getElementById('calendar-plan-comment').value = 'копейки';
+      saveCalendarPlan();
+      const expense = DB.plannedEvents.find(x => x.title === 'Мелкий платёж');
+      openCalendarPlanModal();
+      document.getElementById('calendar-plan-type-income').click();
+      document.getElementById('calendar-plan-title').value = 'Продажа вещи';
+      document.getElementById('calendar-plan-amount').value = '25,75';
+      document.getElementById('calendar-plan-date').value = '2026-06-11';
+      document.getElementById('calendar-plan-tag').value = 'Проценты';
+      saveCalendarPlan();
+      const income = DB.plannedEvents.find(x => x.title === 'Продажа вещи');
+      return { expense, income, factsDelta: DB.expenses.length + DB.incomes.length - factsBefore, started };
+    });
+    eq(got.expense.amount, 12.5, 'расход хранит 12,50 без округления');
+    eq(got.expense.catId, 'cat0002', 'расход хранит постоянный catId');
+    eq(got.expense.cat === undefined && got.expense.comment === 'копейки', true, 'позиционный cat не сохраняется, комментарий сохраняется');
+    eq(got.expense.updatedAt >= got.started && got.expense._deleted === false, true, 'создание расхода ставит updatedAt и живой статус');
+    eq(got.income.amount + '/' + got.income.tag, '25.75/Проценты', 'доход хранит копейки и выбранный тег');
+    eq(got.income.updatedAt >= got.started && got.income._deleted === false, true, 'создание дохода ставит updatedAt и живой статус');
+    eq(got.factsDelta, 0, 'ручные планы не создают фактические операции');
+  });
+
+  check('форма сохраняет weekly, monthly, yearly и необязательный until', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [];
+      const create = (title, startDate, repeat, until) => {
+        openCalendarPlanModal();
+        document.getElementById('calendar-plan-title').value = title;
+        document.getElementById('calendar-plan-amount').value = '100,25';
+        document.getElementById('calendar-plan-date').value = startDate;
+        document.getElementById('calendar-plan-repeat').value = repeat;
+        document.getElementById('calendar-plan-until').value = until || '';
+        document.getElementById('calendar-plan-cat').value = 'cat0001';
+        saveCalendarPlan();
+        return DB.plannedEvents.find(x => x.title === title);
+      };
+      const weekly = create('Еженедельный', '2026-01-01', 'weekly', '2026-01-15');
+      const monthly = create('Ежемесячный', '2026-01-31', 'monthly', '');
+      const yearly = create('Ежегодный', '2028-02-29', 'yearly', '2029-12-31');
+      return {
+        weekly, monthly, yearly,
+        weeklyDates: _calendarOccurrences(2026, 0, [weekly]).map(o => o.date),
+        feb: _calendarOccurrences(2026, 1, [monthly]).map(o => o.date),
+        mar: _calendarOccurrences(2026, 2, [monthly]).map(o => o.date),
+        leap: _calendarOccurrences(2029, 1, [yearly]).map(o => o.date),
+      };
+    });
+    eq(got.weeklyDates.join(','), '2026-01-01,2026-01-08,2026-01-15', 'weekly и включительный until');
+    eq(got.weekly.until + '/' + got.monthly.until + '/' + got.yearly.until, '2026-01-15/null/2029-12-31', 'пустой until сохраняется null');
+    eq(got.feb.join(',') + '/' + got.mar.join(','), '2026-02-28/2026-03-31', 'monthly сохраняет исходный день');
+    eq(got.leap.join(','), '2029-02-28', 'yearly прижимает 29 февраля');
+  });
+
+  check('отмена, пустая сумма и until раньше startDate не меняют данные', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [];
+      openCalendarPlanModal();
+      document.getElementById('calendar-plan-title').value = 'Отменённый';
+      document.getElementById('calendar-plan-amount').value = '10';
+      document.getElementById('calendar-plan-date').value = '2026-06-10';
+      document.getElementById('calendar-plan-cancel').click();
+      const afterCancel = DB.plannedEvents.length;
+      const cancelClosed = !document.getElementById('modal-calendar-plan').classList.contains('open');
+      saveCalendarPlan();
+      const afterClosedSave = DB.plannedEvents.length;
+      openCalendarPlanModal();
+      document.getElementById('calendar-plan-title').value = 'Без суммы';
+      document.getElementById('calendar-plan-date').value = '2026-06-10';
+      saveCalendarPlan();
+      const emptyRejected = DB.plannedEvents.length === 0 && document.getElementById('modal-calendar-plan').classList.contains('open');
+      document.getElementById('calendar-plan-amount').value = '10';
+      document.getElementById('calendar-plan-repeat').value = 'weekly';
+      document.getElementById('calendar-plan-until').value = '2026-06-09';
+      saveCalendarPlan();
+      return { afterCancel, cancelClosed, afterClosedSave, emptyRejected, invalidUntilRejected: DB.plannedEvents.length === 0 };
+    });
+    eq(got.afterCancel + '/' + got.cancelClosed + '/' + got.afterClosedSave, '0/true/0', 'Отмена закрывает форму и не сохраняет даже при повторном вызове');
+    eq(got.emptyRejected, true, 'пустая сумма оставляет форму открытой без записи');
+    eq(got.invalidUntilRejected, true, 'until раньше startDate отклонён');
+  });
+
+  check('редактирование одной даты создаёт исключение по originDate и не меняет серию', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [{ id: 'local-edit', type: 'expense', title: 'Занятие', amount: 100, startDate: '2026-01-05', repeat: 'weekly', until: null, catId: 'cat0001', comment: 'серия', exceptions: {}, updatedAt: 1 }];
+      openCalendarPlanModal('local-edit', '2026-01-12', 'occurrence');
+      document.getElementById('calendar-plan-title').value = 'Особое занятие';
+      document.getElementById('calendar-plan-amount').value = '20,25';
+      document.getElementById('calendar-plan-cat').value = 'cat0002';
+      document.getElementById('calendar-plan-comment').value = 'только здесь';
+      saveCalendarPlan();
+      const plan = DB.plannedEvents[0];
+      return { plan, occurrence: _calendarOccurrences(2026, 0).find(o => o.originDate === '2026-01-12') };
+    });
+    eq(got.plan.title + '/' + got.plan.amount + '/' + got.plan.catId + '/' + got.plan.comment, 'Занятие/100/cat0001/серия', 'базовые поля серии не изменены');
+    eq(JSON.stringify(got.plan.exceptions['2026-01-12']), JSON.stringify({ amount: 20.25, title: 'Особое занятие', comment: 'только здесь', catId: 'cat0002' }), 'исключение содержит только локальные override');
+    eq(got.occurrence.amount + '/' + got.occurrence.title + '/' + got.occurrence.catId, '20.25/Особое занятие/cat0002', 'occurrence читает локальные поля');
+    eq(got.plan.updatedAt > 1, true, 'локальная правка обновляет updatedAt плана');
+  });
+
+  check('перенос и подтверждённый пропуск меняют occurrence и итоги месяца', async p => {
+    const got = await p.evaluate(async () => {
+      DB.plannedEvents = [{ id: 'move-skip', type: 'expense', title: 'Занятие', amount: 10, startDate: '2026-01-05', repeat: 'weekly', until: '2026-01-12', catId: 'cat0001', exceptions: {}, updatedAt: 1 }];
+      openCalendarPlanModal('move-skip', '2026-01-05', 'occurrence');
+      document.getElementById('calendar-plan-date').value = '2026-01-06';
+      document.getElementById('calendar-plan-amount').value = '12,50';
+      saveCalendarPlan();
+      const original = window.confirmDialog;
+      let asked = 0;
+      window.confirmDialog = async () => { asked++; return true; };
+      try { await skipCalendarOccurrence('move-skip', '2026-01-12'); } finally { window.confirmDialog = original; }
+      const events = _calendarOccurrences(2026, 0);
+      return { plan: DB.plannedEvents[0], dates: events.map(o => o.date), totals: _calendarMonthTotals(events), asked };
+    });
+    eq(got.plan.exceptions['2026-01-05'].date + '/' + got.plan.exceptions['2026-01-05'].amount, '2026-01-06/12.5', 'перенос хранится по исходной дате');
+    eq(got.plan.exceptions['2026-01-12'].skip, true, 'пропуск записан как skip');
+    eq(got.dates.join(','), '2026-01-06', 'перенесённая дата осталась, пропущенная исчезла');
+    eq(got.totals.payments, 12.5, 'итог использует перенесённую сумму');
+    eq(got.asked + '/' + (got.plan.updatedAt > 1), '1/true', 'пропуск спросил подтверждение и обновил запись');
+  });
+
+  check('schedule из перенесённого вперёд occurrence использует effective date и сохраняет факт', async p => {
+    const got = await p.evaluate(() => {
+      DB.expenses.push({ id: 'moved-forward-fact', date: '2026-01-20', cat: 0, catId: 'cat0001', amount: 100, comment: 'факт', updatedAt: 1 });
+      const snapshot = { date: '2026-01-20', amount: 100, title: 'Перенесено', comment: '', catId: 'cat0001', tag: '' };
+      DB.plannedEvents = [{ id: 'moved-forward-schedule', type: 'expense', title: 'План', amount: 100, startDate: '2026-01-05', repeat: 'weekly', until: null, catId: 'cat0001', exceptions: { '2026-01-12': { date: '2026-01-20', factId: 'moved-forward-fact', snapshot } }, updatedAt: 1 }];
+      openCalendarEvent('moved-forward-schedule', '2026-01-12');
+      [...document.querySelectorAll('#calendar-event-actions button')].find(b => b.textContent.includes('Изменить расписание')).click();
+      const formDate = document.getElementById('calendar-plan-date').value;
+      document.querySelector('#modal-calendar-plan .btn.primary').click();
+      const oldPlan = DB.plannedEvents.find(x => x.id === 'moved-forward-schedule');
+      const newPlan = DB.plannedEvents.find(x => x.id !== 'moved-forward-schedule');
+      const moved = _calendarOccurrences(2026, 0).find(o => o.planId === oldPlan.id && o.originDate === '2026-01-12');
+      return { formDate, oldPlan, newPlan, moved, fact: DB.expenses.find(e => e.id === 'moved-forward-fact'), snapshot };
+    });
+    eq(got.formDate, '2026-01-20', 'форма открывается на отображаемой дате, а не originDate');
+    eq(got.oldPlan.until, '2026-01-19', 'старая серия заканчивается накануне effective date');
+    eq(got.newPlan.startDate + '/' + Object.keys(got.newPlan.exceptions).length, '2026-01-20/0', 'новая серия начинается с effective date без исключений');
+    eq(got.moved.date + '/' + got.moved.confirmed, '2026-01-20/true', 'перенесённое подтверждённое occurrence осталось в старой серии');
+    eq(JSON.stringify(got.oldPlan.exceptions['2026-01-12'].snapshot), JSON.stringify(got.snapshot), 'snapshot сохранён под исходным ключом');
+    eq(got.fact.amount + '/' + got.fact.comment, '100/факт', 'факт не изменён');
+  });
+
+  check('schedule из перенесённого назад occurrence сохраняет исходный ключ адресуемым', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [{ id: 'moved-back-schedule', type: 'expense', title: 'План', amount: 100, startDate: '2026-01-05', repeat: 'weekly', until: null, catId: 'cat0001', exceptions: { '2026-01-12': { date: '2026-01-08', amount: 80 } }, updatedAt: 1 }];
+      openCalendarEvent('moved-back-schedule', '2026-01-12');
+      [...document.querySelectorAll('#calendar-event-actions button')].find(b => b.textContent.includes('Изменить расписание')).click();
+      const formDate = document.getElementById('calendar-plan-date').value;
+      document.querySelector('#modal-calendar-plan .btn.primary').click();
+      const oldPlan = DB.plannedEvents.find(x => x.id === 'moved-back-schedule');
+      const newPlan = DB.plannedEvents.find(x => x.id !== 'moved-back-schedule');
+      const moved = _calendarOccurrences(2026, 0).find(o => o.planId === oldPlan.id && o.originDate === '2026-01-12');
+      return { formDate, oldPlan, newPlan, moved };
+    });
+    eq(got.formDate, '2026-01-08', 'форма использует effective date обратного переноса');
+    eq(got.newPlan.startDate + '/' + Object.keys(got.newPlan.exceptions).length, '2026-01-08/0', 'новое расписание начинается с effective date');
+    eq(got.oldPlan.until, '2026-01-12', 'until не обрезает originDate перенесённого исключения');
+    eq(got.moved.date + '/' + got.moved.amount, '2026-01-08/80', 'обратный перенос остался видимым со своими override');
+    eq(got.oldPlan.exceptions['2026-01-12'].date, '2026-01-08', 'исключение осталось под исходным ключом');
+  });
+
+  check('завершение из перенесённого вперёд occurrence использует effective date', async p => {
+    const got = await p.evaluate(async () => {
+      DB.plannedEvents = [{ id: 'moved-forward-end', type: 'expense', title: 'План', amount: 100, startDate: '2026-01-05', repeat: 'weekly', until: null, catId: 'cat0001', exceptions: { '2026-01-12': { date: '2026-01-20' } }, updatedAt: 1 }];
+      openCalendarEvent('moved-forward-end', '2026-01-12');
+      const original = window.confirmDialog;
+      window.confirmDialog = async () => true;
+      try {
+        [...document.querySelectorAll('#calendar-event-actions button')].find(b => b.textContent.includes('Завершить серию')).click();
+        await new Promise(resolve => setTimeout(resolve, 0));
+      } finally { window.confirmDialog = original; }
+      const plan = DB.plannedEvents[0];
+      const moved = _calendarOccurrences(2026, 0).find(o => o.originDate === '2026-01-12');
+      return { plan, moved, count: DB.plannedEvents.length };
+    });
+    eq(got.plan.until, '2026-01-19', 'граница вычислена от effective date');
+    eq(got.moved.date, '2026-01-20', 'перенесённое occurrence не исчезло после завершения');
+    eq(got.plan.exceptions['2026-01-12'].date + '/' + got.count, '2026-01-20/1', 'исходный ключ сохранён, новая серия не создана');
+  });
+
+  check('завершение из перенесённого назад occurrence не обрезает его originDate', async p => {
+    const got = await p.evaluate(async () => {
+      DB.plannedEvents = [{ id: 'moved-back-end', type: 'expense', title: 'План', amount: 100, startDate: '2026-01-05', repeat: 'weekly', until: null, catId: 'cat0001', exceptions: { '2026-01-12': { date: '2026-01-08', title: 'Перенесено назад' } }, updatedAt: 1 }];
+      openCalendarEvent('moved-back-end', '2026-01-12');
+      const original = window.confirmDialog;
+      window.confirmDialog = async () => true;
+      try {
+        [...document.querySelectorAll('#calendar-event-actions button')].find(b => b.textContent.includes('Завершить серию')).click();
+        await new Promise(resolve => setTimeout(resolve, 0));
+      } finally { window.confirmDialog = original; }
+      const plan = DB.plannedEvents[0];
+      const moved = _calendarOccurrences(2026, 0).find(o => o.originDate === '2026-01-12');
+      return { plan, moved };
+    });
+    eq(got.plan.until, '2026-01-12', 'граница оставляет исходный ключ внутри старой серии');
+    eq(got.moved.date + '/' + got.moved.title, '2026-01-08/Перенесено назад', 'обратный перенос остался видимым после завершения');
+    eq(got.plan.exceptions['2026-01-12'].date, '2026-01-08', 'originDate остался ключом исключения');
+  });
+
+  check('подтверждение другой даты, перенесённое назад, не блокирует завершение и остаётся видимым', async p => {
+    const got = await p.evaluate(async () => {
+      DB.expenses.push({ id: 'boundary-back-fact', date: '2026-01-05', cat: 0, catId: 'cat0001', amount: 100, comment: '', updatedAt: 1 });
+      DB.plannedEvents = [{ id: 'boundary-back', type: 'expense', title: 'План', amount: 100, startDate: '2026-01-01', repeat: 'weekly', until: null, catId: 'cat0001', exceptions: { '2026-01-22': { date: '2026-01-05', factId: 'boundary-back-fact', snapshot: { date: '2026-01-05', amount: 100, title: 'Перенесено назад', comment: '', catId: 'cat0001', tag: '' } } }, updatedAt: 1 }];
+      const original = window.confirmDialog;
+      let asked = 0;
+      window.confirmDialog = async () => { asked++; return true; };
+      let finished;
+      try { finished = await endCalendarSeries('boundary-back', '2026-01-15'); }
+      finally { window.confirmDialog = original; }
+      const moved = _calendarOccurrences(2026, 0).find(o => o.planId === 'boundary-back' && o.originDate === '2026-01-22');
+      return { finished, asked, plan: DB.plannedEvents[0], moved: moved ? moved.date + '/' + moved.confirmed + '/' + moved.title : 'missing' };
+    });
+    eq(got.finished, true, 'effective date 5 января не позже границы 14 января');
+    eq(got.asked, 1, 'допустимое завершение дошло до штатного подтверждения');
+    eq(got.plan.until, '2026-01-14', 'серия завершена накануне выбранного occurrence 15 января');
+    eq(got.moved, '2026-01-05/true/Перенесено назад', 'подтверждение с originDate после until осталось на effective date');
+  });
+
+  check('подтверждение другой даты, перенесённое вперёд, блокирует новое расписание', async p => {
+    const got = await p.evaluate(() => {
+      DB.expenses.push({ id: 'boundary-forward-fact', date: '2026-01-20', cat: 0, catId: 'cat0001', amount: 100, comment: '', updatedAt: 1 });
+      DB.plannedEvents = [{ id: 'boundary-forward', type: 'expense', title: 'План', amount: 100, startDate: '2026-01-01', repeat: 'weekly', until: null, catId: 'cat0001', exceptions: { '2026-01-08': { date: '2026-01-20', factId: 'boundary-forward-fact', snapshot: { date: '2026-01-20', amount: 100, title: 'Перенесено вперёд', comment: '', catId: 'cat0001', tag: '' } } }, updatedAt: 1 }];
+      const before = JSON.stringify(DB.plannedEvents);
+      openCalendarPlanModal('boundary-forward', '2026-01-15', 'schedule');
+      document.getElementById('calendar-plan-repeat').value = 'monthly';
+      const saved = saveCalendarPlan();
+      return { saved, unchanged: before === JSON.stringify(DB.plannedEvents), count: DB.plannedEvents.length, open: document.getElementById('modal-calendar-plan').classList.contains('open') };
+    });
+    eq(got.saved, false, 'effective date 20 января позже предлагаемой границы 14 января');
+    eq(got.unchanged + '/' + got.count + '/' + got.open, 'true/1/true', 'отказ не меняет старую серию, не создаёт новую и оставляет форму открытой');
+  });
+
+  check('разрыв с обычного подтверждённого occurrence по-прежнему отклоняется', async p => {
+    const got = await p.evaluate(() => {
+      DB.expenses.push({ id: 'boundary-selected-fact', date: '2026-01-15', cat: 0, catId: 'cat0001', amount: 100, comment: '', updatedAt: 1 });
+      DB.plannedEvents = [{ id: 'boundary-selected', type: 'expense', title: 'План', amount: 100, startDate: '2026-01-01', repeat: 'weekly', until: null, catId: 'cat0001', exceptions: { '2026-01-15': { factId: 'boundary-selected-fact', snapshot: { date: '2026-01-15', amount: 100, title: 'Подтверждено', comment: '', catId: 'cat0001', tag: '' } } }, updatedAt: 1 }];
+      const before = JSON.stringify(DB.plannedEvents);
+      openCalendarPlanModal('boundary-selected', '2026-01-15', 'schedule');
+      document.getElementById('calendar-plan-repeat').value = 'monthly';
+      const saved = saveCalendarPlan();
+      return { saved, unchanged: before === JSON.stringify(DB.plannedEvents), count: DB.plannedEvents.length };
+    });
+    eq(got.saved, false, 'нет переноса, поэтому прежний запрет разрыва с подтверждённой даты сохранён');
+    eq(got.unchanged + '/' + got.count, 'true/1', 'отказ не меняет запись и не создаёт новую серию');
+  });
+
+  check('изменение серии сохраняет snapshot подтверждённого occurrence и живой факт', async p => {
+    const got = await p.evaluate(() => {
+      DB.expenses.push({ id: 'series-fact', date: '2026-01-10', cat: 0, catId: 'cat0001', amount: 100, comment: 'факт', updatedAt: 1 });
+      const snapshot = { date: '2026-01-10', amount: 100, title: 'Снимок', comment: 'старый', catId: 'cat0001', tag: '' };
+      DB.plannedEvents = [{ id: 'series-snapshot', type: 'expense', title: 'Старое', amount: 100, startDate: '2026-01-10', repeat: 'monthly', until: null, catId: 'cat0001', comment: 'старый', exceptions: { '2026-01-10': { factId: 'series-fact', snapshot } }, updatedAt: 1 }];
+      openCalendarPlanModal('series-snapshot');
+      document.getElementById('calendar-plan-title').value = 'Новое';
+      document.getElementById('calendar-plan-amount').value = '999,99';
+      document.getElementById('calendar-plan-comment').value = 'новый';
+      saveCalendarPlan();
+      const occ = _calendarOccurrences(2026, 0).concat(_calendarOccurrences(2026, 1));
+      return { plan: DB.plannedEvents[0], snapshot, jan: occ.find(o => o.originDate === '2026-01-10'), feb: occ.find(o => o.originDate === '2026-02-10'), fact: DB.expenses.find(e => e.id === 'series-fact') };
+    });
+    eq(JSON.stringify(got.plan.exceptions['2026-01-10'].snapshot), JSON.stringify(got.snapshot), 'snapshot не перезаписан общей правкой');
+    eq(got.jan.confirmed + '/' + got.jan.title + '/' + got.jan.amount, 'true/Снимок/100', 'подтверждённый occurrence остаётся на snapshot');
+    eq(got.feb.title + '/' + got.feb.amount + '/' + got.feb.comment, 'Новое/999.99/новый', 'неподтверждённый occurrence получает общие поля');
+    eq(got.fact.amount + '/' + got.fact.comment, '100/факт', 'факт не изменён');
+  });
+
+  check('смена расписания с историей делит серию без переноса исключений и factId', async p => {
+    const got = await p.evaluate(() => {
+      DB.expenses.push({ id: 'split-fact', date: '2026-01-10', cat: 0, catId: 'cat0001', amount: 100, comment: 'сохранить', updatedAt: 1 });
+      const exceptions = {
+        '2026-01-10': { factId: 'split-fact', snapshot: { date: '2026-01-10', amount: 100, title: 'План', comment: '', catId: 'cat0001', tag: '' } },
+        '2026-02-10': { amount: 200, title: 'Февраль' },
+      };
+      DB.plannedEvents = [{ id: 'split-schedule', type: 'expense', title: 'План', amount: 100, startDate: '2026-01-10', repeat: 'monthly', until: null, catId: 'cat0001', comment: '', exceptions, updatedAt: 1 }];
+      changeCalendarSchedule('split-schedule', '2026-03-10', 'weekly');
+      const oldPlan = DB.plannedEvents.find(x => x.id === 'split-schedule');
+      const newPlan = DB.plannedEvents.find(x => x.id !== 'split-schedule');
+      return { oldPlan, newPlan, count: DB.plannedEvents.length, march: _calendarOccurrences(2026, 2).map(o => o.planId + ':' + o.date), fact: DB.expenses.find(e => e.id === 'split-fact') };
+    });
+    eq(got.count, 2, 'создана ровно одна новая серия');
+    eq(got.oldPlan.until, '2026-03-09', 'старая серия закончилась предыдущим календарным днём');
+    eq(got.oldPlan.exceptions['2026-01-10'].factId + '/' + got.oldPlan.exceptions['2026-02-10'].amount, 'split-fact/200', 'история и factId остались в старой серии');
+    eq(got.newPlan.startDate + '/' + got.newPlan.repeat + '/' + Object.keys(got.newPlan.exceptions).length, '2026-03-10/weekly/0', 'новая серия начинается с выбранной даты без исключений');
+    eq(got.oldPlan.updatedAt > 1 && got.newPlan.updatedAt > 1, true, 'обе записи получили updatedAt');
+    eq(got.march.join(','), 'new-plan:2026-03-10,new-plan:2026-03-17,new-plan:2026-03-24,new-plan:2026-03-31'.replaceAll('new-plan', got.newPlan.id), 'март использует только новое расписание');
+    eq(got.fact.amount + '/' + got.fact.comment, '100/сохранить', 'фактическая операция не изменена');
+  });
+
+  check('форма при смене расписания применяет поля только к новой серии', async p => {
+    const got = await p.evaluate(() => {
+      DB.expenses.push({ id: 'split-fields-fact', date: '2026-01-10', cat: 0, catId: 'cat0001', amount: 100, comment: 'факт', updatedAt: 1 });
+      const exceptions = {
+        '2026-01-10': { factId: 'split-fields-fact', snapshot: { date: '2026-01-10', amount: 100, title: 'Старый план', comment: 'старый', catId: 'cat0001', tag: '' } },
+        '2026-02-10': { comment: 'только февраль' },
+      };
+      DB.plannedEvents = [{ id: 'split-fields', type: 'expense', title: 'Старый план', amount: 100, startDate: '2026-01-10', repeat: 'monthly', until: null, catId: 'cat0001', tag: '', comment: 'старый', exceptions, updatedAt: 1 }];
+      const exceptionsBefore = JSON.stringify(exceptions);
+      openCalendarPlanModal('split-fields', '2026-03-10', 'schedule');
+      document.getElementById('calendar-plan-title').value = 'Новый план';
+      document.getElementById('calendar-plan-amount').value = '999,99';
+      document.getElementById('calendar-plan-cat').value = 'cat0002';
+      document.getElementById('calendar-plan-comment').value = 'новый';
+      document.getElementById('calendar-plan-repeat').value = 'weekly';
+      const saved = saveCalendarPlan();
+      const oldPlan = DB.plannedEvents.find(x => x.id === 'split-fields');
+      const newPlan = DB.plannedEvents.find(x => x.id !== 'split-fields');
+      const february = _calendarOccurrences(2026, 1, [oldPlan]).find(o => o.originDate === '2026-02-10');
+      return { saved, oldPlan, newPlan, february, exceptionsBefore, fact: DB.expenses.find(e => e.id === 'split-fields-fact') };
+    });
+    eq(got.saved, true, 'форма сохранена');
+    eq(got.oldPlan.title + '/' + got.oldPlan.amount + '/' + got.oldPlan.catId + '/' + got.oldPlan.comment, 'Старый план/100/cat0001/старый', 'базовые поля старой серии не изменены');
+    eq(JSON.stringify(got.oldPlan.exceptions), got.exceptionsBefore, 'подтверждение и date-only exception старой серии сохранены без правок');
+    eq(got.february.title + '/' + got.february.amount + '/' + got.february.catId + '/' + got.february.comment, 'Старый план/100/cat0001/только февраль', 'прошлое неподтверждённое occurrence использует прежние поля и локальный exception');
+    eq(got.oldPlan.startDate + '/' + got.oldPlan.repeat + '/' + got.oldPlan.until, '2026-01-10/monthly/2026-03-09', 'старая серия завершена накануне нового расписания');
+    eq(got.newPlan.title + '/' + got.newPlan.amount + '/' + got.newPlan.catId + '/' + got.newPlan.comment, 'Новый план/999.99/cat0002/новый', 'все редактируемые поля применены к новой серии');
+    eq(got.newPlan.startDate + '/' + got.newPlan.repeat + '/' + Object.keys(got.newPlan.exceptions).length, '2026-03-10/weekly/0', 'новое расписание не унаследовало историю');
+    eq(got.fact.amount + '/' + got.fact.comment, '100/факт', 'фактическая операция не изменена');
+  });
+
+  check('смена расписания без истории обновляет исходную запись', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [{ id: 'plain-schedule', type: 'income', title: 'Поступление', amount: 50, startDate: '2026-01-10', repeat: 'monthly', until: null, tag: 'Продажи', comment: '', exceptions: {}, updatedAt: 1 }];
+      changeCalendarSchedule('plain-schedule', '2026-02-11', 'yearly');
+      return DB.plannedEvents;
+    });
+    eq(got.length + '/' + got[0].id, '1/plain-schedule', 'новая запись не нужна без исключений');
+    eq(got[0].startDate + '/' + got[0].repeat + '/' + got[0].tag, '2026-02-11/yearly/Продажи', 'расписание обновлено, tag сохранён');
+    eq(got[0].updatedAt > 1, true, 'updatedAt обновлён');
+  });
+
+  check('отказ в confirmDialog при завершении и удалении ничего не меняет', async p => {
+    const got = await p.evaluate(async () => {
+      DB.plannedEvents = [{ id: 'confirm-refuse', type: 'expense', title: 'План', amount: 100, startDate: '2026-01-01', repeat: 'weekly', until: null, catId: 'cat0001', exceptions: {}, updatedAt: 1 }];
+      const before = JSON.stringify(DB.plannedEvents);
+      const original = window.confirmDialog;
+      let asked = 0;
+      window.confirmDialog = async () => { asked++; return false; };
+      try {
+        await endCalendarSeries('confirm-refuse', '2026-01-15');
+        await deleteCalendarSeries('confirm-refuse');
+      } finally { window.confirmDialog = original; }
+      return { asked, unchanged: before === JSON.stringify(DB.plannedEvents) };
+    });
+    eq(got.asked, 2, 'оба разрушительных действия используют confirmDialog');
+    eq(got.unchanged, true, 'отказ не меняет ни поля, ни updatedAt');
+  });
+
+  check('завершение ставит until накануне и не скрывает подтверждение или всю серию', async p => {
+    const got = await p.evaluate(async () => {
+      DB.expenses.push({ id: 'end-fact', date: '2026-01-15', cat: 0, catId: 'cat0001', amount: 100, comment: '', updatedAt: 1 });
+      DB.plannedEvents = [{ id: 'end-series', type: 'expense', title: 'План', amount: 100, startDate: '2026-01-01', repeat: 'weekly', until: null, catId: 'cat0001', exceptions: { '2026-01-15': { factId: 'end-fact', snapshot: { date: '2026-01-15', amount: 100, title: 'План', comment: '', catId: 'cat0001', tag: '' } } }, updatedAt: 1 }];
+      await endCalendarSeries('end-series', '2026-01-08');
+      const confirmedGuard = DB.plannedEvents[0].until === null;
+      await endCalendarSeries('end-series', '2026-01-01');
+      const emptyGuard = DB.plannedEvents[0].until === null;
+      const original = window.confirmDialog;
+      window.confirmDialog = async () => true;
+      try { await endCalendarSeries('end-series', '2026-01-22'); } finally { window.confirmDialog = original; }
+      return { plan: DB.plannedEvents[0], confirmedGuard, emptyGuard, dates: _calendarOccurrences(2026, 0).map(o => o.originDate) };
+    });
+    eq(got.confirmedGuard, true, 'нельзя завершить раньше последнего подтверждённого occurrence');
+    eq(got.emptyGuard, true, 'нельзя завершить серию до её первого occurrence');
+    eq(got.plan.until + '/' + (got.plan.updatedAt > 1), '2026-01-21/true', 'принятое завершение обновило until и updatedAt');
+    eq(got.dates.join(','), '2026-01-01,2026-01-08,2026-01-15', 'подтверждённая история осталась видимой');
+  });
+
+  check('редактор until не скрывает более позднее подтверждённое occurrence', async p => {
+    const got = await p.evaluate(() => {
+      DB.expenses.push({ id: 'until-form-fact', date: '2026-01-15', cat: 0, catId: 'cat0001', amount: 100, comment: '', updatedAt: 1 });
+      DB.plannedEvents = [{ id: 'until-form', type: 'expense', title: 'План', amount: 100, startDate: '2026-01-01', repeat: 'weekly', until: null, catId: 'cat0001', exceptions: { '2026-01-15': { factId: 'until-form-fact', snapshot: { date: '2026-01-15', amount: 100, title: 'План', comment: '', catId: 'cat0001', tag: '' } } }, updatedAt: 1 }];
+      openCalendarPlanModal('until-form');
+      document.getElementById('calendar-plan-until').value = '2026-01-07';
+      saveCalendarPlan();
+      const rejected = DB.plannedEvents[0].until === null && DB.plannedEvents[0].updatedAt === 1 && document.getElementById('modal-calendar-plan').classList.contains('open');
+      document.getElementById('calendar-plan-until').value = '2026-01-22';
+      saveCalendarPlan();
+      return { rejected, plan: DB.plannedEvents[0], confirmed: _calendarOccurrences(2026, 0).find(o => o.originDate === '2026-01-15') };
+    });
+    eq(got.rejected, true, 'слишком ранний until отклонён без мутации и с открытой формой');
+    eq(got.plan.until + '/' + (got.plan.updatedAt > 1), '2026-01-22/true', 'допустимый until сохраняется');
+    eq(got.confirmed.confirmed, true, 'подтверждённое occurrence остаётся видимым');
+  });
+
+  check('удаление серии ставит tombstone и сохраняет фактические операции', async p => {
+    const got = await p.evaluate(async () => {
+      DB.expenses.push({ id: 'delete-fact', date: '2026-01-10', cat: 0, catId: 'cat0001', amount: 100, comment: 'независимый', updatedAt: 1 });
+      DB.plannedEvents = [{ id: 'delete-series', type: 'expense', title: 'План', amount: 100, startDate: '2026-01-10', repeat: 'monthly', until: null, catId: 'cat0001', exceptions: { '2026-01-10': { factId: 'delete-fact' } }, updatedAt: 1 }];
+      const original = window.confirmDialog;
+      window.confirmDialog = async () => true;
+      try { await deleteCalendarSeries('delete-series'); } finally { window.confirmDialog = original; }
+      return { plan: DB.plannedEvents[0], fact: DB.expenses.find(e => e.id === 'delete-fact'), occurrences: _calendarOccurrences(2026, 0).length };
+    });
+    eq(got.plan._deleted + '/' + got.plan.amount + '/' + (got.plan.updatedAt > 1), 'true/0/true', 'тombstone с нулевой суммой и новым updatedAt');
+    eq(got.fact._deleted !== true && got.fact.amount === 100 && got.fact.comment === 'независимый', true, 'факт остался живым и неизменным');
+    eq(got.occurrences, 0, 'удалённая серия исчезла из календаря');
+  });
+
+  check('подтверждённую дату нельзя открыть как план, удалённая категория не подменяется', async p => {
+    const got = await p.evaluate(() => {
+      DB.expenses.push({ id: 'locked-fact', date: '2026-01-10', cat: 0, catId: 'cat0001', amount: 100, comment: '', updatedAt: 1 });
+      DB.plannedEvents = [
+        { id: 'locked-occ', type: 'expense', title: 'Внесено', amount: 100, startDate: '2026-01-10', repeat: 'none', until: null, catId: 'cat0001', exceptions: { '2026-01-10': { factId: 'locked-fact', snapshot: { date: '2026-01-10', amount: 100, title: 'Внесено', comment: '', catId: 'cat0001', tag: '' } } }, updatedAt: 1 },
+        { id: 'orphan-cat', type: 'expense', title: 'Сирота', amount: 50, startDate: '2026-01-11', repeat: 'none', until: null, catId: 'missing-cat', exceptions: {}, updatedAt: 1 },
+        { id: 'orphan-tag', type: 'income', title: 'Старый доход', amount: 70, startDate: '2026-01-12', repeat: 'none', until: null, tag: 'Старый тег', exceptions: {}, updatedAt: 1 },
+      ];
+      openCalendarPlanModal('locked-occ', '2026-01-10', 'occurrence');
+      const locked = !document.getElementById('modal-calendar-plan').classList.contains('open');
+      openCalendarPlanModal('orphan-cat');
+      const missingOption = document.getElementById('calendar-plan-cat').value;
+      document.getElementById('calendar-plan-title').value = 'Не должно сохраниться';
+      saveCalendarPlan();
+      const orphan = DB.plannedEvents.find(x => x.id === 'orphan-cat');
+      openCalendarPlanModal('orphan-tag');
+      document.getElementById('calendar-plan-title').value = 'Доход обновлён';
+      saveCalendarPlan();
+      return { locked, missingOption, orphan, tagPlan: DB.plannedEvents.find(x => x.id === 'orphan-tag') };
+    });
+    eq(got.locked, true, 'подтверждённые плановые поля заблокированы');
+    eq(got.missingOption, 'missing-cat', 'удалённая категория видна как исходный catId, а не заменена первой');
+    eq(got.orphan.title + '/' + got.orphan.catId + '/' + got.orphan.updatedAt, 'Сирота/missing-cat/1', 'сохранение без существующей категории отклонено без потери catId');
+    eq(got.tagPlan.title + '/' + got.tagPlan.tag, 'Доход обновлён/Старый тег', 'неизвестный существующий tag сохраняется при правке');
+  });
+
+  check('демо-заливка не перезаписывает набор только с реальными планами', async p => {
+    const got = await p.evaluate(() => {
+      ['expenses', 'incomes', 'assets', 'deposits', 'investments', 'templates'].forEach(k => { DB[k] = []; });
+      DB.plannedEvents = [{ id: 'real-plan', type: 'expense', title: 'Реальный план', amount: 123.45, startDate: '2026-06-10', repeat: 'none', until: null, catId: 'cat0001', comment: '', exceptions: {}, updatedAt: 1 }];
+      const before = JSON.stringify(DB.plannedEvents);
+      openModal('modal-about');
+      fillTestData();
+      return {
+        unchanged: before === JSON.stringify(DB.plannedEvents),
+        plans: DB.plannedEvents,
+        demoLoaded: DB.plannedEvents.some(x => x.id === 'demo-plan-rent') || DB.expenses.length > 0,
+        warning: document.getElementById('toast').textContent,
+        aboutOpen: document.getElementById('modal-about').classList.contains('open'),
+      };
+    });
+    eq(got.unchanged, true, 'реальный plannedEvents сохранён без изменений');
+    eq(got.plans.length + '/' + got.plans[0].id, '1/real-plan', 'демо-планы не добавлены');
+    eq(got.demoLoaded, false, 'Object.assign с демо-набором не выполнен');
+    eq(got.warning, 'Сначала очистите данные', 'прежнее предупреждение показано пользователю');
+    eq(got.aboutOpen, true, 'отказ оставляет модалку открытой, как при других реальных данных');
+  });
+
+  check('buildDemoDB добавляет арифметически понятные планы без фактических связей', async p => {
+    const got = await p.evaluate(() => buildDemoDB(new Date(2026, 5, 15, 12)).plannedEvents);
+    eq(got.length, 4, 'четыре ручных демо-плана');
+    eq(got.map(x => x.amount).join(','), '42000.5,100000.25,1250.5,799.99', 'фиксированные суммы с копейками');
+    eq(got.map(x => x.repeat).join(','), 'monthly,monthly,weekly,yearly', 'месячные, недельный и годовой планы');
+    eq(got.every(x => x.updatedAt > 0 && !x._deleted && !Object.values(x.exceptions || {}).some(ex => ex.factId)), true, 'демо-планы живые и не подтверждены автоматически');
+  });
+});
+
+suite(390, 'календарь — внесение факта', () => {
+  check('расход предзаполнен, отмена нейтральна, сохранение связывает один факт и снимок', async p => {
+    const got = await p.evaluate(() => {
+      DB.expenses = DB.expenses.filter(e => e.planId !== 'fact-expense');
+      DB.plannedEvents = [{ id: 'fact-expense', type: 'expense', title: 'Покупка', amount: 123.45, startDate: '2026-06-10', repeat: 'none', until: null, catId: 'cat0002', comment: 'Плановый комментарий', exceptions: {}, updatedAt: 1 }];
+      const before = JSON.stringify({ plan: DB.plannedEvents[0], expenses: DB.expenses, incomes: DB.incomes });
+      currentMonth = { y: 2026, m: 5 };
+      openCalendar();
+      selectCalendarDay('2026-06-10');
+      openCalendarFact('fact-expense', '2026-06-10');
+      const prefill = {
+        date: document.getElementById('exp-date').value,
+        amount: parseMoney(document.getElementById('exp-amount').value),
+        comment: document.getElementById('exp-comment').value,
+        catId: DB.catIds[+document.getElementById('exp-cat').value],
+      };
+      [...document.querySelectorAll('#modal-expense .btn')].find(b => b.textContent === 'Отмена').click();
+      const cancelUnchanged = before === JSON.stringify({ plan: DB.plannedEvents[0], expenses: DB.expenses, incomes: DB.incomes });
+      openCalendarFact('fact-expense', '2026-06-10');
+      document.getElementById('exp-amount').value = '234,56';
+      document.getElementById('exp-comment').value = 'Факт изменён';
+      document.querySelector('#modal-expense .btn.primary').click();
+      const facts = DB.expenses.filter(e => e.planId === 'fact-expense');
+      return {
+        prefill, cancelUnchanged, facts, plan: DB.plannedEvents[0],
+        occurrence: _calendarOccurrences(2026, 5).find(o => o.planId === 'fact-expense'),
+        page: currentPage, active: document.querySelector('.page.active').id,
+        source: document.querySelector('#calendar-day-list .calendar-event-source').textContent,
+        closed: !document.getElementById('modal-expense').classList.contains('open'),
+      };
+    });
+    eq(JSON.stringify(got.prefill), JSON.stringify({ date: '2026-06-10', amount: 123.45, comment: 'Плановый комментарий', catId: 'cat0002' }), 'дата, сумма, комментарий и категория по catId');
+    eq(got.cancelUnchanged, true, 'отмена не меняет план и операции');
+    eq(got.facts.length, 1, 'одно сохранение создало ровно один расход');
+    eq(got.facts[0].amount + '/' + got.facts[0].comment + '/' + got.facts[0].planDate, '234.56/Факт изменён/2026-06-10', 'факт независим и связан с исходной датой');
+    eq(JSON.stringify(got.plan.exceptions['2026-06-10']), JSON.stringify({ factId: got.facts[0].id, snapshot: { date: '2026-06-10', amount: 123.45, title: 'Покупка', comment: 'Плановый комментарий', catId: 'cat0002', tag: '' } }), 'исключение содержит factId и полный снимок до правок формы');
+    eq(got.plan.updatedAt > 1 && got.occurrence.confirmed, true, 'план получил updatedAt, occurrence подтверждено');
+    eq(got.page + '/' + got.active + '/' + got.source + '/' + got.closed, 'calendar/page-calendar/Внесено/true', 'активный календарь перерисован, форма закрыта');
+  });
+
+  check('доход предзаполнен источником, тегом и комментарием и сохраняется через обычную форму', async p => {
+    const got = await p.evaluate(() => {
+      DB.incomes = DB.incomes.filter(i => i.planId !== 'fact-income');
+      DB.plannedEvents = [{ id: 'fact-income', type: 'income', title: 'Аванс', amount: 5000.25, startDate: '2026-06-11', repeat: 'none', until: null, tag: 'Оплата труда', comment: 'Часть зарплаты', exceptions: {}, updatedAt: 1 }];
+      const before = JSON.stringify({ plan: DB.plannedEvents[0], expenses: DB.expenses, incomes: DB.incomes });
+      currentMonth = { y: 2026, m: 5 };
+      openCalendar();
+      selectCalendarDay('2026-06-11');
+      openCalendarFact('fact-income', '2026-06-11');
+      const prefill = {
+        source: document.getElementById('inc-source').value,
+        date: document.getElementById('inc-date').value,
+        amount: parseMoney(document.getElementById('inc-amount').value),
+        comment: document.getElementById('inc-comment').value,
+        tag: _selectedIncomeTag,
+        invId: document.getElementById('inc-investment').value,
+      };
+      [...document.querySelectorAll('#modal-income .btn')].find(b => b.textContent === 'Отмена').click();
+      const cancelUnchanged = before === JSON.stringify({ plan: DB.plannedEvents[0], expenses: DB.expenses, incomes: DB.incomes });
+      openCalendarFact('fact-income', '2026-06-11');
+      document.querySelector('#modal-income .btn.primary').click();
+      const facts = DB.incomes.filter(i => i.planId === 'fact-income');
+      return { prefill, cancelUnchanged, facts, plan: DB.plannedEvents[0], page: currentPage, active: document.querySelector('.page.active').id };
+    });
+    eq(JSON.stringify(got.prefill), JSON.stringify({ source: 'Аванс', date: '2026-06-11', amount: 5000.25, comment: 'Часть зарплаты', tag: 'Оплата труда', invId: '' }), 'источник, дата, сумма, комментарий, тег и пустой инвестсчёт');
+    eq(got.cancelUnchanged, true, 'отмена дохода ничего не меняет');
+    eq(got.facts.length, 1, 'создан ровно один доход');
+    eq(got.facts[0].source + '/' + got.facts[0].tag + '/' + got.facts[0].planDate, 'Аванс/Оплата труда/2026-06-11', 'обычные поля и planDate сохранены');
+    eq(JSON.stringify(got.plan.exceptions['2026-06-11'].snapshot), JSON.stringify({ date: '2026-06-11', amount: 5000.25, title: 'Аванс', comment: 'Часть зарплаты', catId: '', tag: 'Оплата труда' }), 'полный снимок поступления');
+    eq(got.plan.exceptions['2026-06-11'].factId, got.facts[0].id, 'occurrence ссылается на доход');
+    eq(got.page + '/' + got.active, 'calendar/page-calendar', 'сохранение не переключает страницу');
+  });
+
+  check('устаревший контекст расхода не оставляет несвязанный факт и сохраняет черновик формы', async p => {
+    const got = await p.evaluate(() => {
+      DB.expenses = DB.expenses.filter(e => e.comment !== 'Черновик расхода при sync');
+      DB.plannedEvents = [{ id: 'stale-expense', type: 'expense', title: 'Исчезающий план', amount: 100, startDate: '2026-06-14', repeat: 'none', until: null, catId: 'cat0001', comment: '', exceptions: {}, updatedAt: 1 }];
+      openCalendarFact('stale-expense', '2026-06-14');
+      document.getElementById('exp-amount').value = '333,33';
+      document.getElementById('exp-comment').value = 'Черновик расхода при sync';
+      DB.plannedEvents = [];
+      const before = JSON.stringify(DB.expenses);
+      document.querySelector('#modal-expense .btn.primary').click();
+      return {
+        unchanged: before === JSON.stringify(DB.expenses),
+        open: document.getElementById('modal-expense').classList.contains('open'),
+        amount: parseMoney(document.getElementById('exp-amount').value),
+        comment: document.getElementById('exp-comment').value,
+        context: _calendarFactContext,
+        toast: document.getElementById('toast').textContent,
+        error: document.getElementById('toast').classList.contains('err'),
+      };
+    });
+    eq(got.unchanged, true, 'исчезновение плана не добавляет обычный несвязанный расход');
+    eq(got.open, true, 'форма не закрывается при неудачной связи');
+    eq(got.amount + '/' + got.comment, '333.33/Черновик расхода при sync', 'введённые сумма и комментарий остаются доступны');
+    eq(JSON.stringify(got.context), JSON.stringify({ planId: 'stale-expense', originDate: '2026-06-14' }), 'контекст не очищен закрытием или success-путём');
+    eq(got.toast.includes('не сохран') && got.error, true, 'показана ошибка вместо сообщения об успехе');
+  });
+
+  check('подтверждённое во время ввода occurrence не создаёт несвязанный доход', async p => {
+    const got = await p.evaluate(() => {
+      DB.incomes = DB.incomes.filter(i => i.id !== 'stale-income-existing' && i.source !== 'Черновик дохода при sync');
+      DB.plannedEvents = [{ id: 'stale-income', type: 'income', title: 'Поступление', amount: 100, startDate: '2026-06-15', repeat: 'none', until: null, tag: 'Оплата труда', comment: '', exceptions: {}, updatedAt: 1 }];
+      openCalendarFact('stale-income', '2026-06-15');
+      document.getElementById('inc-source').value = 'Черновик дохода при sync';
+      document.getElementById('inc-amount').value = '444,55';
+      document.getElementById('inc-comment').value = 'Ввод сохранён';
+      DB.incomes.push({ id: 'stale-income-existing', source: 'Синхронизировано', amount: 10, date: '2026-06-15', comment: '', tag: '', _deleted: false, updatedAt: 2 });
+      DB.plannedEvents[0].exceptions = { '2026-06-15': { factId: 'stale-income-existing', snapshot: { date: '2026-06-15', amount: 10, title: 'Поступление', comment: '', catId: '', tag: 'Оплата труда' } } };
+      DB.plannedEvents[0].updatedAt = 2;
+      const before = JSON.stringify({ incomes: DB.incomes, plan: DB.plannedEvents[0] });
+      document.querySelector('#modal-income .btn.primary').click();
+      return {
+        unchanged: before === JSON.stringify({ incomes: DB.incomes, plan: DB.plannedEvents[0] }),
+        open: document.getElementById('modal-income').classList.contains('open'),
+        source: document.getElementById('inc-source').value,
+        amount: parseMoney(document.getElementById('inc-amount').value),
+        comment: document.getElementById('inc-comment').value,
+        context: _calendarFactContext,
+        toast: document.getElementById('toast').textContent,
+        error: document.getElementById('toast').classList.contains('err'),
+      };
+    });
+    eq(got.unchanged, true, 'подтверждение occurrence во время ввода не добавляет доход и не меняет новый план');
+    eq(got.open, true, 'форма дохода остаётся открытой');
+    eq(got.source + '/' + got.amount + '/' + got.comment, 'Черновик дохода при sync/444.55/Ввод сохранён', 'все поля черновика остаются доступны');
+    eq(JSON.stringify(got.context), JSON.stringify({ planId: 'stale-income', originDate: '2026-06-15' }), 'контекст дохода сохранён для обработки ошибки');
+    eq(got.toast.includes('не сохран') && got.error, true, 'показана ошибка вместо сообщения об успехе');
+  });
+
+  check('повторный клик открывает факт, его правка и удаление не меняют план и разрешают повторное внесение', async p => {
+    const got = await p.evaluate(() => {
+      DB.expenses = DB.expenses.filter(e => e.planId !== 'fact-reentry');
+      DB.plannedEvents = [{ id: 'fact-reentry', type: 'expense', title: 'Занятие', amount: 100, startDate: '2026-06-12', repeat: 'none', until: null, catId: 'cat0001', comment: 'План', exceptions: {}, updatedAt: 1 }];
+      currentMonth = { y: 2026, m: 5 };
+      openCalendar();
+      selectCalendarDay('2026-06-12');
+      openCalendarFact('fact-reentry', '2026-06-12');
+      document.querySelector('#modal-expense .btn.primary').click();
+      const first = DB.expenses.find(e => e.planId === 'fact-reentry' && !e._deleted);
+      const linkedPlan = JSON.stringify(DB.plannedEvents[0]);
+      const linkedSnapshot = JSON.stringify(DB.plannedEvents[0].exceptions['2026-06-12'].snapshot);
+      document.querySelector('#calendar-day-list .calendar-event').click();
+      const reopened = {
+        count: DB.expenses.filter(e => e.planId === 'fact-reentry').length,
+        editing: editingExpenseId,
+        open: document.getElementById('modal-expense').classList.contains('open'),
+      };
+      document.getElementById('exp-amount').value = '777,77';
+      document.getElementById('exp-comment').value = 'Факт изменён отдельно';
+      document.querySelector('#modal-expense .btn.primary').click();
+      const planAfterEdit = JSON.stringify(DB.plannedEvents[0]);
+      const snapshotAfterEdit = JSON.stringify(DB.plannedEvents[0].exceptions['2026-06-12'].snapshot);
+      const edited = {...DB.expenses.find(e => e.id === first.id)};
+      document.querySelector('#calendar-day-list .calendar-event').click();
+      document.getElementById('exp-delete-btn').click();
+      const afterDelete = {
+        confirmed: _calendarOccurrences(2026, 5).find(o => o.planId === 'fact-reentry').confirmed,
+        planUnchanged: planAfterEdit === JSON.stringify(DB.plannedEvents[0]),
+        page: currentPage,
+      };
+      openCalendarFact('fact-reentry', '2026-06-12');
+      document.querySelector('#modal-expense .btn.primary').click();
+      const all = DB.expenses.filter(e => e.planId === 'fact-reentry');
+      const live = all.filter(e => !e._deleted);
+      return {
+        firstId: first.id, reopened, linkedPlan, planAfterEdit, linkedSnapshot, snapshotAfterEdit,
+        edited, afterDelete, all, live,
+        occurrence: _calendarOccurrences(2026, 5).find(o => o.planId === 'fact-reentry'),
+      };
+    });
+    eq(got.reopened.count + '/' + got.reopened.editing + '/' + got.reopened.open, '1/' + got.firstId + '/true', 'повторный клик открыл существующий расход без дубля');
+    eq(got.edited.amount + '/' + got.edited.comment, '777.77/Факт изменён отдельно', 'форма редактирует сам факт');
+    eq(got.linkedPlan === got.planAfterEdit && got.linkedSnapshot === got.snapshotAfterEdit, true, 'правка факта не пересчитывает план и snapshot');
+    eq(got.afterDelete.confirmed + '/' + got.afterDelete.planUnchanged + '/' + got.afterDelete.page, 'false/true/calendar', 'удаление факта снимает подтверждение без правки плана');
+    eq(got.all.length + '/' + got.live.length, '2/1', 'повторное внесение добавило один новый живой факт, tombstone сохранён');
+    eq(got.live[0].id === got.firstId, false, 'повторное внесение не воскресило удалённую запись');
+    eq(got.occurrence.factId + '/' + got.occurrence.confirmed, got.live[0].id + '/true', 'occurrence связано с новым фактом');
+  });
+
+  check('недоступный catId требует явного выбора и не превращается в категорию 0', async p => {
+    const got = await p.evaluate(() => {
+      DB.expenses = DB.expenses.filter(e => e.planId !== 'fact-orphan');
+      DB.plannedEvents = [{ id: 'fact-orphan', type: 'expense', title: 'Старый план', amount: 50, startDate: '2026-06-13', repeat: 'none', until: null, catId: 'missing-cat', comment: '', exceptions: {}, updatedAt: 1 }];
+      const before = JSON.stringify(DB.plannedEvents[0]);
+      openCalendarFact('fact-orphan', '2026-06-13');
+      const selected = document.getElementById('exp-cat').value;
+      const selectedLabel = document.getElementById('exp-cat').selectedOptions[0].textContent;
+      document.querySelector('#modal-expense .btn.primary').click();
+      const rejected = {
+        facts: DB.expenses.filter(e => e.planId === 'fact-orphan').length,
+        planUnchanged: before === JSON.stringify(DB.plannedEvents[0]),
+        open: document.getElementById('modal-expense').classList.contains('open'),
+      };
+      document.getElementById('exp-cat').value = '1';
+      document.querySelector('#modal-expense .btn.primary').click();
+      const facts = DB.expenses.filter(e => e.planId === 'fact-orphan');
+      return { selected, selectedLabel, rejected, facts };
+    });
+    eq(got.selected === '' || !/^\d+$/.test(got.selected), true, 'недоступная категория не выбрана как существующий числовой индекс');
+    eq(/недоступ/i.test(got.selectedLabel), true, 'форма явно сообщает о недоступной категории');
+    eq(JSON.stringify(got.rejected), JSON.stringify({ facts: 0, planUnchanged: true, open: true }), 'сохранение отклонено без факта и изменения плана');
+    eq(got.facts.length, 1, 'после явного выбора создан один факт');
+    eq(got.facts[0].cat + '/' + got.facts[0].catId, '1/cat0002', 'сохранена именно явно выбранная вторая категория, не индекс 0');
+  });
+
+  check('подтверждённый перенос остаётся в целевом месяце с исходным planDate', async p => {
+    const got = await p.evaluate(() => {
+      DB.expenses = DB.expenses.filter(e => e.planId !== 'fact-moved');
+      DB.plannedEvents = [{ id: 'fact-moved', type: 'expense', title: 'План', amount: 100, startDate: '2026-01-31', repeat: 'none', until: null, catId: 'cat0001', comment: 'База', exceptions: { '2026-01-31': { date: '2026-02-02', amount: 20.25, title: 'Перенесено', catId: 'cat0002' } }, updatedAt: 1 }];
+      currentMonth = { y: 2026, m: 1 };
+      _calendarView = { y: 2026, m: 1 };
+      _calendarSelectedDate = '';
+      openCalendar();
+      selectCalendarDay('2026-02-02');
+      openCalendarFact('fact-moved', '2026-01-31');
+      const formDate = document.getElementById('exp-date').value;
+      document.querySelector('#modal-expense .btn.primary').click();
+      return {
+        formDate, jan: _calendarOccurrences(2026, 0).filter(o => o.planId === 'fact-moved'),
+        feb: _calendarOccurrences(2026, 1).filter(o => o.planId === 'fact-moved'),
+        fact: DB.expenses.find(e => e.planId === 'fact-moved'),
+        month: document.getElementById('calendar-month-label').textContent,
+        source: document.querySelector('#calendar-day-list .calendar-event-source').textContent,
+      };
+    });
+    eq(got.formDate, '2026-02-02', 'форма получила effective date переноса');
+    eq(got.jan.length + '/' + got.feb.length, '0/1', 'occurrence отсутствует в исходном месяце и остаётся в целевом');
+    eq(got.feb[0].date + '/' + got.feb[0].confirmed + '/' + got.feb[0].amount, '2026-02-02/true/20.25', 'целевой месяц показывает подтверждённый перенос');
+    eq(got.fact.planDate + '/' + got.fact.date, '2026-01-31/2026-02-02', 'planDate хранит исходный ключ, факт — effective date');
+    eq(got.feb[0].title + '/' + got.feb[0].catId, 'Перенесено/cat0002', 'снимок сохранил локальные override');
+    eq(got.month + '/' + got.source, 'Февраль 2026/Внесено', 'перерисован именно целевой месяц');
+  });
+});
+
+suite(390, 'календарь — мобильный экран', () => {
+  check('кнопка бюджета открывает подстраницу без седьмого пункта навигации', async p => {
+    const got = await p.evaluate(() => {
+      showPage('budget', document.getElementById('nav-budget'));
+      currentMonth = { y: 2026, m: 5 };
+      renderBudget();
+      document.getElementById('open-calendar-btn').click();
+      return {
+        page: currentPage,
+        active: document.querySelector('.page.active').id,
+        budgetNav: document.getElementById('nav-budget').classList.contains('active'),
+        mobileNav: [...document.querySelectorAll('.nav-btn')].filter(el => el.offsetParent !== null).length,
+      };
+    });
+    eq(got.page + '/' + got.active, 'calendar/page-calendar', 'активная подстраница календаря');
+    eq(got.budgetNav, true, 'подсвечен бюджет');
+    eq(got.mobileNav, 6, 'в мобильной навигации осталось шесть пунктов');
+  });
+
+  check('вход берёт currentMonth, стрелки и возврат не меняют месяц бюджета', async p => {
+    const got = await p.evaluate(() => {
+      currentMonth = { y: 2026, m: 5 };
+      openCalendar();
+      const initial = document.getElementById('calendar-month-label').textContent;
+      changeCalendarMonth(1);
+      const next = document.getElementById('calendar-month-label').textContent;
+      const afterArrow = { ...currentMonth };
+      document.getElementById('calendar-back').click();
+      return { initial, next, afterArrow, page: currentPage, afterBack: { ...currentMonth } };
+    });
+    eq(got.initial, 'Июнь 2026', 'месяц при входе');
+    eq(got.next, 'Июль 2026', 'стрелка меняет видимый месяц календаря');
+    eq(JSON.stringify(got.afterArrow), JSON.stringify({ y: 2026, m: 5 }), 'currentMonth после стрелки');
+    eq(got.page, 'budget', 'возврат в бюджет');
+    eq(JSON.stringify(got.afterBack), JSON.stringify({ y: 2026, m: 5 }), 'currentMonth после возврата');
+  });
+
+  check('сетка с понедельника, выбранный день и список его событий', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [
+        { id: 'dom-expense', type: 'expense', title: 'Аренда', amount: 1200.5, startDate: '2026-06-10', repeat: 'none', until: null, catId: 'cat0001' },
+        { id: 'dom-income', type: 'income', title: 'Аванс', amount: 3000, startDate: '2026-06-10', repeat: 'none', until: null, tag: 'Оплата труда' },
+      ];
+      currentMonth = { y: 2026, m: 5 };
+      openCalendar();
+      selectCalendarDay('2026-06-10');
+      const days = [...document.querySelectorAll('#calendar-grid .calendar-day')];
+      return {
+        weekdays: [...document.querySelectorAll('#calendar-grid .calendar-weekday')].map(el => el.textContent),
+        firstDate: days[0] && days[0].dataset.date,
+        count: days.length,
+        selected: days.filter(el => el.getAttribute('aria-pressed') === 'true').map(el => el.dataset.date),
+        selectedLabel: days.find(el => el.dataset.date === '2026-06-10').getAttribute('aria-label'),
+        list: document.getElementById('calendar-day-list').textContent,
+      };
+    });
+    eq(got.weekdays.join(','), 'Пн,Вт,Ср,Чт,Пт,Сб,Вс', 'порядок дней недели');
+    eq(got.firstDate + '/' + got.count, '2026-06-01/30', 'только дни видимого месяца');
+    eq(got.selected.join(','), '2026-06-10', 'единственный выбранный день');
+    eq(/10/.test(got.selectedLabel) && /2/.test(got.selectedLabel), true, 'доступное название содержит дату и число событий');
+    eq(got.list.includes('Аренда') && got.list.includes('Аванс'), true, 'события выбранного дня');
+  });
+
+  check('Enter на дне сохраняет фокус на выбранной кнопке после перерисовки', async p => {
+    await p.evaluate(() => {
+      DB.plannedEvents = [];
+      currentMonth = { y: 2026, m: 5 };
+      openCalendar();
+    });
+    await p.focus('#calendar-grid .calendar-day[data-date="2026-06-10"]');
+    await p.keyboard.press('Enter');
+    const got = await p.evaluate(() => ({
+      tag: document.activeElement.tagName,
+      date: document.activeElement.dataset.date || '',
+      pressed: document.activeElement.getAttribute('aria-pressed'),
+    }));
+    eq(got.tag + '/' + got.date + '/' + got.pressed, 'BUTTON/2026-06-10/true', 'document.activeElement после клавиатурного выбора');
+  });
+
+  check('подтверждённый план показывает один статус «Внесено»', async p => {
+    const got = await p.evaluate(() => {
+      DB.expenses.push({ id: 'dom-fact', date: '2026-06-10', cat: 0, catId: 'cat0001', amount: 1200.5, comment: '', updatedAt: 1 });
+      DB.plannedEvents = [{ id: 'confirmed-dom', type: 'expense', title: 'Аренда', amount: 1200.5, startDate: '2026-06-10', repeat: 'none', until: null, catId: 'cat0001', exceptions: { '2026-06-10': { factId: 'dom-fact' } } }];
+      currentMonth = { y: 2026, m: 5 };
+      openCalendar();
+      selectCalendarDay('2026-06-10');
+      return document.querySelector('#calendar-day-list .calendar-event-source').textContent;
+    });
+    eq(got, 'Внесено', 'статус подтверждённого плана');
+  });
+
+  check('HTML в названии остаётся текстом', async p => {
+    const got = await p.evaluate(() => {
+      const title = '<img src=x onerror="window.__calendarXss=1">';
+      DB.plannedEvents = [{ id: 'xss-plan', type: 'expense', title, amount: 10, startDate: '2026-06-10', repeat: 'none', until: null, catId: 'cat0001' }];
+      currentMonth = { y: 2026, m: 5 };
+      openCalendar();
+      selectCalendarDay('2026-06-10');
+      const list = document.getElementById('calendar-day-list');
+      return { text: list.textContent.includes(title), images: list.querySelectorAll('img').length, executed: window.__calendarXss || 0 };
+    });
+    eq(got.text, true, 'исходное название видно как текст');
+    eq(got.images + '/' + got.executed, '0/0', 'HTML не создал элемент и не выполнился');
+  });
+
+  check('системные события открывают исходные сплит, грейс и вклад', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [];
+      DB.credits = [
+        { id: 'source-split', kind: 'split', name: 'Сплит', payments: [{ date: '2026-06-03', amount: 100, paid: false }] },
+        { id: 'source-grace', kind: 'grace', bank: 'Банк', payoffAmount: 200, graceEnd: '2026-06-04' },
+      ];
+      DB.deposits = [{ id: 'source-deposit', name: 'Вклад', amount: 1000, rate: 0, openDate: '2026-01-01', endDate: '2026-06-05', capitalization: 'end' }];
+      const calls = [];
+      window.openSplitView = id => calls.push('split:' + id);
+      window.openGraceModal = id => calls.push('grace:' + id);
+      window.openDepositModal = id => calls.push('deposit:' + id);
+      window.openCalendarEvent = () => calls.push('manual');
+      currentMonth = { y: 2026, m: 5 };
+      openCalendar();
+      for (const [date, kind] of [['2026-06-03', 'split'], ['2026-06-04', 'grace'], ['2026-06-05', 'deposit']]) {
+        selectCalendarDay(date);
+        document.querySelector('#calendar-day-list .calendar-event[data-kind="' + kind + '"]').click();
+      }
+      return calls;
+    });
+    eq(got.join(','), 'split:source-split,grace:source-grace,deposit:source-deposit', 'открыты исходные записи, ручной редактор не вызван');
+  });
+
+  check('renderCurrentPage после merge обновляет активный календарь', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [];
+      currentMonth = { y: 2026, m: 5 };
+      openCalendar();
+      selectCalendarDay('2026-06-10');
+      mergePullData({ plannedEvents: [{ id: 'merged-plan', type: 'income', title: 'После merge', amount: 500, startDate: '2026-06-10', repeat: 'none', until: null, updatedAt: 100 }] });
+      renderCurrentPage();
+      return { page: currentPage, list: document.getElementById('calendar-day-list').textContent };
+    });
+    eq(got.page, 'calendar', 'календарь остался активным');
+    eq(got.list.includes('После merge'), true, 'новое событие появилось в списке');
+  });
+
+  check('сводка и суммы событий скрываются существующим privacy CSS', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [
+        { id: 'private-income', type: 'income', title: 'Поступление', amount: 1000, startDate: '2026-06-10', repeat: 'none', until: null },
+        { id: 'private-expense', type: 'expense', title: 'Платёж', amount: 400, startDate: '2026-06-10', repeat: 'none', until: null, catId: 'cat0001' },
+      ];
+      currentMonth = { y: 2026, m: 5 };
+      openCalendar();
+      selectCalendarDay('2026-06-10');
+      setPrivacyMode(true);
+      const amounts = [...document.querySelectorAll('#calendar-income-total .prv, #calendar-payments-total .prv, #calendar-day-list .calendar-event-amount .prv')];
+      return { count: amounts.length, hidden: amounts.every(el => getComputedStyle(el).color === 'rgba(0, 0, 0, 0)') };
+    });
+    eq(got.count >= 4, true, 'обе сводные суммы и обе суммы событий используют .prv');
+    eq(got.hidden, true, 'privacy CSS скрывает все суммы');
+  });
+
+  check('пустой день, today вне месяца, отсутствие overflow и пересечения с sync-widget', async p => {
+    const got = await p.evaluate(() => {
+      DB.plannedEvents = [];
+      const y = new Date().getFullYear() - 1;
+      currentMonth = { y, m: 5 };
+      openCalendar();
+      selectCalendarDay(y + '-06-11');
+      document.getElementById('sync-widget').style.display = 'flex';
+      const back = document.getElementById('calendar-back').getBoundingClientRect();
+      const sync = document.getElementById('sync-widget').getBoundingClientRect();
+      return {
+        empty: document.getElementById('calendar-day-list').textContent.includes('Нет событий'),
+        today: document.querySelectorAll('#calendar-grid .calendar-day.today').length,
+        overflow: document.documentElement.scrollWidth > innerWidth,
+        overlap: back.right > sync.left && back.left < sync.right && back.bottom > sync.top && back.top < sync.bottom,
+      };
+    });
+    eq(got.empty, true, 'пустой день имеет понятное состояние');
+    eq(got.today, 0, 'сегодня вне видимого месяца не подсвечено');
+    eq(got.overflow, false, 'нет горизонтального переполнения');
+    eq(got.overlap, false, 'кнопка назад не пересекается с sync-widget');
+  });
+});
+
+suite(1280, 'календарь — широкий экран', () => {
+  check('сетка и список стоят рядом в пределах рабочей области', async p => {
+    const got = await p.evaluate(() => {
+      currentMonth = { y: 2026, m: 5 };
+      openCalendar();
+      const page = document.getElementById('page-calendar').getBoundingClientRect();
+      const grid = document.querySelector('.calendar-month-card').getBoundingClientRect();
+      const list = document.querySelector('.calendar-day-card').getBoundingClientRect();
+      return { page: { left: page.left, right: page.right, width: page.width }, grid: { left: grid.left, right: grid.right, top: grid.top }, list: { left: list.left, right: list.right, top: list.top }, overflow: document.documentElement.scrollWidth > innerWidth };
+    });
+    eq(got.page.left >= 208 && got.page.right <= 1280 && got.page.width <= 1040, true, 'страница в рабочей колонке после сайдбара');
+    eq(Math.abs(got.grid.top - got.list.top) < 2 && got.list.left >= got.grid.right, true, 'сетка и список в двух колонках');
+    eq(got.grid.left >= got.page.left && got.list.right <= got.page.right && !got.overflow, true, 'колонки не выходят за страницу');
   });
 });
 

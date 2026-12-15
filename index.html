@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.90.0">
+<link rel="stylesheet" href="css/app.css?v=1.94.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -66,6 +66,7 @@ if ('serviceWorker' in navigator) {
 <symbol id="i-edit" viewBox="0 0 22 22"><path d="M4 18l.9-3.4L14.3 5.2a1.75 1.75 0 012.5 2.5L7.4 17.1 4 18z"/><path d="M12.8 6.7l2.5 2.5"/></symbol>
 <symbol id="i-warn" viewBox="0 0 22 22"><path d="M11 4.2l7.6 13.1H3.4z"/><path d="M11 9.3v3.6"/><path d="M11 15.5h.01"/></symbol>
 <symbol id="i-refresh" viewBox="0 0 22 22"><path d="M18.2 11a7.2 7.2 0 11-2.6-5.6"/><path d="M18.4 3.2v3.4H15"/></symbol>
+<symbol id="i-calendar" viewBox="0 0 22 22"><rect x="3" y="5" width="16" height="14" rx="2.5"/><path d="M7 3v4M15 3v4M3 10h16M7 14h.01M11 14h.01M15 14h.01"/></symbol>
 </defs></svg>
 
 <!-- ═══════════════════════════════════════════════════════════════
@@ -75,9 +76,9 @@ if ('serviceWorker' in navigator) {
 <!-- PAGE: BUDGET -->
 <div id="page-budget" class="page">
   <div class="hdr">
-    <div class="hdr-row">
+    <div class="hdr-row" style="justify-content:flex-start;gap:10px">
       <h1>Бюджет</h1>
-
+      <button type="button" id="open-calendar-btn" class="calendar-open-btn" onclick="openCalendar()" aria-label="Календарь" title="Календарь"><svg class="ico"><use href="#i-calendar"/></svg></button>
     </div>
     <div class="month-nav">
       <button class="mn-btn" onclick="changeMonth(-1)">‹</button>
@@ -102,6 +103,34 @@ if ('serviceWorker' in navigator) {
     <span class="sec-action" onclick="openLimitEditor()">Лимиты <svg class="ico"><use href="#i-edit"/></svg></span>
   </div>
   <div class="cat-list" id="cat-list"></div>
+  <div class="page-end"></div>
+</div>
+
+<!-- PAGE: CALENDAR -->
+<div id="page-calendar" class="page">
+  <div class="hdr">
+    <div class="hdr-row" style="justify-content:flex-start;gap:10px">
+      <button type="button" id="calendar-back" class="calendar-back" onclick="showPage('budget',document.getElementById('nav-budget'))" aria-label="Назад к бюджету">‹</button>
+      <h1>Календарь</h1>
+    </div>
+    <div class="month-nav">
+      <button type="button" class="mn-btn" onclick="changeCalendarMonth(-1)" aria-label="Предыдущий месяц">‹</button>
+      <span class="mn-label" id="calendar-month-label"></span>
+      <button type="button" class="mn-btn" onclick="changeCalendarMonth(1)" aria-label="Следующий месяц">›</button>
+    </div>
+  </div>
+  <div class="summary-grid calendar-summary">
+    <div class="s-card"><div class="s-lbl">Поступления</div><div class="s-val inc-val" id="calendar-income-total">0₽</div></div>
+    <div class="s-card"><div class="s-lbl">Платежи</div><div class="s-val" id="calendar-payments-total">0₽</div></div>
+  </div>
+  <div class="calendar-layout">
+    <section class="chart-card calendar-month-card"><div id="calendar-grid" class="calendar-grid"></div></section>
+    <section class="chart-card calendar-day-card">
+      <div class="chart-title" id="calendar-day-title"></div>
+      <div id="calendar-day-list" class="calendar-day-list"></div>
+      <button type="button" class="btn calendar-add-btn" onclick="openCalendarPlanModal()">+ Добавить план</button>
+    </section>
+  </div>
   <div class="page-end"></div>
 </div>
 
@@ -813,6 +842,48 @@ if ('serviceWorker' in navigator) {
   </div>
 </div>
 
+<!-- MODAL: CALENDAR PLAN -->
+<div class="overlay" data-dt="insp" id="modal-calendar-plan">
+  <div class="sheet">
+    <button class="close-btn" onclick="closeModal('modal-calendar-plan')"><svg class="ico"><use href="#i-close"/></svg></button>
+    <h2 id="calendar-plan-modal-title">Новый план</h2>
+    <div class="fgrp"><label class="flbl">Тип</label>
+      <div class="seg" id="calendar-plan-type">
+        <button type="button" id="calendar-plan-type-expense" data-type="expense" aria-pressed="true" onclick="setCalendarPlanType('expense')">Расход</button>
+        <button type="button" id="calendar-plan-type-income" data-type="income" aria-pressed="false" onclick="setCalendarPlanType('income')">Поступление</button>
+      </div>
+    </div>
+    <div class="fgrp"><label class="flbl" for="calendar-plan-title">Название</label><input type="text" id="calendar-plan-title" placeholder="Аренда, зарплата…"/></div>
+    <div class="fgrp"><label class="flbl" for="calendar-plan-amount">Сумма, ₽</label><input type="text" id="calendar-plan-amount" placeholder="0" inputmode="decimal" oninput="formatMoneyInput(this)"/></div>
+    <div class="fgrp"><label class="flbl" id="calendar-plan-date-label" for="calendar-plan-date">Первая дата</label><input type="date" id="calendar-plan-date"/></div>
+    <div class="fgrp" id="calendar-plan-repeat-grp"><label class="flbl" for="calendar-plan-repeat">Повторение</label>
+      <select id="calendar-plan-repeat" class="finp">
+        <option value="none">Нет</option><option value="weekly">Еженедельно</option><option value="monthly">Ежемесячно</option><option value="yearly">Ежегодно</option>
+      </select>
+    </div>
+    <div class="fgrp" id="calendar-plan-until-grp"><label class="flbl" for="calendar-plan-until">Дата окончания</label><input type="date" id="calendar-plan-until"/><div class="kind-note">Необязательно; дата входит в серию</div></div>
+    <div class="fgrp" id="calendar-plan-cat-grp"><label class="flbl" for="calendar-plan-cat">Категория</label><select id="calendar-plan-cat" class="finp"></select></div>
+    <div class="fgrp" id="calendar-plan-tag-grp"><label class="flbl" for="calendar-plan-tag">Тег</label><select id="calendar-plan-tag" class="finp"></select></div>
+    <div class="fgrp"><label class="flbl" for="calendar-plan-comment">Комментарий</label><input type="text" id="calendar-plan-comment" placeholder="Необязательно"/></div>
+    <div class="btn-row">
+      <button type="button" class="btn" id="calendar-plan-cancel" onclick="closeModal('modal-calendar-plan')">Отмена</button>
+      <button type="button" class="btn primary" onclick="saveCalendarPlan()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: CALENDAR OCCURRENCE -->
+<div class="overlay" data-dt="insp" id="modal-calendar-event">
+  <div class="sheet">
+    <button class="close-btn" onclick="closeModal('modal-calendar-event')"><svg class="ico"><use href="#i-close"/></svg></button>
+    <h2 id="calendar-event-title">План</h2>
+    <div id="calendar-event-meta" class="kind-note"></div>
+    <div id="calendar-event-amount" style="font-size:24px;font-weight:700;margin:12px 0"></div>
+    <div id="calendar-event-actions" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="btn-row" style="margin-top:12px"><button type="button" class="btn" onclick="closeModal('modal-calendar-event')">Закрыть</button></div>
+  </div>
+</div>
+
 <!-- MODAL: ADD/EDIT TEMPLATE -->
 <div class="overlay" data-dt="insp" id="modal-template">
   <div class="sheet">
@@ -1452,7 +1523,7 @@ if ('serviceWorker' in navigator) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.93.0</div>
+        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.94.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -1550,6 +1621,7 @@ let DB = {
   catColors: {},
   expenses: [],
   incomes: [],
+  plannedEvents: [],
   assets: [],
   banks: [],
   creditBanks: [],
@@ -1661,6 +1733,7 @@ function loadDB(){
   if(!DB.banks) DB.banks = [];
   if(!DB.creditBanks) DB.creditBanks = [];
   if(!DB.catColors) DB.catColors = {};
+  if(!DB.plannedEvents) DB.plannedEvents = [];
   if(!DB.incomes) DB.incomes = [];
   if(!DB.categories) DB.categories = [];
   if(!DB.limits) DB.limits = {};
@@ -1691,7 +1764,7 @@ function loadDB(){
   // Purge tombstones older than 90 days — even slow devices have synced by then.
   // Закрытые вклады (closedAt) — не тумбстоуны, а архив для доходности: не чистим.
   const _cut = Date.now() - 90*24*3600*1000;
-  ['expenses','incomes','assets','templates','deposits','investments','credits'].forEach(k => {
+  ['expenses','incomes','assets','templates','deposits','investments','credits','plannedEvents'].forEach(k => {
     if(Array.isArray(DB[k])) DB[k] = DB[k].filter(it => !(it && it._deleted && !it.closedAt && (it.updatedAt||0) < _cut));
   });
   _ensureCatIds(); // миграция: раздать id категориям и catId записям
@@ -2283,6 +2356,7 @@ function openModal(id){
 function closeModal(id){
   const el = document.getElementById(id);
   el.classList.remove('open');
+  if(id === 'modal-expense' || id === 'modal-income') _calendarFactContext = null;
   // Закрытие подложкой или Esc — тоже ответ «нет»
   if(id === 'modal-confirm' && _confirmResolve){ const r = _confirmResolve; _confirmResolve = null; r(false); }
   // Снимаем класс только если не осталось других открытых панелей
@@ -2354,6 +2428,7 @@ function showPage(name,btn){
   if(btn) btn.classList.add('active');
   // Прогноз и Вклады открываются из Активов — вкладок в навбаре у них нет, подсвечиваем Активы
   else if(name==='calc'||name==='deposits'||name==='investments'){ const nb=document.getElementById('nav-assets'); if(nb) nb.classList.add('active'); }
+  else if(name==='calendar'){ const nb=document.getElementById('nav-budget'); if(nb) nb.classList.add('active'); }
   // Годовой отчёт открывается из Аналитики
   else if(name==='report'){
     // На десктопе у отчёта своя кнопка в сайдбаре (nav-report, .dt-only);
@@ -2369,6 +2444,10 @@ function showPage(name,btn){
       pageEl.classList.add(newIdx > prevIdx ? 'slide-r' : 'slide-l');
   }
   if(name==='calc' && currentPage!=='calc') _calcBack = currentPage==='deposits' ? 'deposits' : 'assets';
+  if(name==='calendar' && currentPage!=='calendar'){
+    _calendarView = {y:currentMonth.y,m:currentMonth.m};
+    _calendarSelectedDate = _calendarDefaultDate(currentMonth.y,currentMonth.m);
+  }
   currentPage = name;
   // FAB — только на «Бюджете» (v1.86.0). На «Дне» три способа добавить трату
   // на одном экране (чипы, строка ввода, FAB) — лишнее, а кнопка ещё и ложилась
@@ -2376,6 +2455,7 @@ function showPage(name,btn){
   document.getElementById('fab').style.display = (name==='budget') ? 'flex' : 'none';
   document.getElementById('fab').textContent = '+';
   if(name==='budget') renderBudget();
+  if(name==='calendar') renderCalendar();
   if(name==='day') renderDay();
   if(name==='stats') renderStats();
   if(name==='assets') renderAssets();
@@ -2979,21 +3059,31 @@ function makeCatRow(i, spent, lim, totalLimit, inGroup){
 
 // ─── EXPENSE CRUD ───────────────────────────────────────────────────
 
-function openAddExpense(prefillCat){
+function openAddExpense(prefillCat, prefill = null){
+  _calendarFactContext = null;
   editingExpenseId = null;
   document.getElementById('expense-modal-title').textContent='Добавить расход';
   document.getElementById('exp-delete-btn').style.display='none';
   populateCatSelect('exp-cat');
-  document.getElementById('exp-date').value = currentPage==='day' ? currentDay : today();
-  setMoneyInput('exp-amount','');
-  document.getElementById('exp-comment').value='';
+  const data = prefill || {};
+  document.getElementById('exp-date').value = data.date || (currentPage==='day' ? currentDay : today());
+  setMoneyInput('exp-amount', data.amount == null ? '' : data.amount);
+  document.getElementById('exp-comment').value = data.comment || '';
   setExpSpecial('');
+  if(prefill){
+    const sel = document.getElementById('exp-cat');
+    const cat = (DB.catIds || []).indexOf(data.catId || '');
+    if(cat < 0) sel.innerHTML += '<option value="">Категория недоступна</option>';
+    sel.value = cat >= 0 ? String(cat) : '';
+    _expKindUi();
+  }
   openModal('modal-expense');
-  if(prefillCat !== undefined) setTimeout(()=>{ document.getElementById('exp-cat').value = prefillCat; _expKindUi(); }, 50);
+  if(!prefill && prefillCat !== undefined) setTimeout(()=>{ document.getElementById('exp-cat').value = prefillCat; _expKindUi(); }, 50);
 }
 
 function editExpense(id, e){
   if(e) e.stopPropagation();
+  _calendarFactContext = null;
   const exp = DB.expenses.find(x=>x.id===id);
   if(!exp) return;
   editingExpenseId = id;
@@ -3018,22 +3108,29 @@ function saveExpense(){
   const oneoff = _selectedExpSpecial ? true : null;
 
   const catId = (DB.catIds||[])[cat];
+  if(!catId){toast('Выберите существующую категорию');return;}
+  const wasEditing = !!editingExpenseId;
+  let rec;
   if(editingExpenseId){
     const idx = DB.expenses.findIndex(e=>e.id===editingExpenseId);
     if(idx>=0){
       // special — legacy-поле: снимаем, чтобы правка не оставила два источника вида
-      DB.expenses[idx] = {...DB.expenses[idx], cat, catId, amount: amt, date, comment, oneoff, special:null, _deleted:false, updatedAt:Date.now()};
+      rec = DB.expenses[idx] = {...DB.expenses[idx], cat, catId, amount: amt, date, comment, oneoff, special:null, _deleted:false, updatedAt:Date.now()};
     }
   } else {
-    DB.expenses.push({ id:uid(), cat, catId, amount:amt, date, comment, oneoff, updatedAt:Date.now() });
+    rec = { id:uid(), cat, catId, amount:amt, date, comment, oneoff, updatedAt:Date.now() };
+    if(_calendarFactContext && !_linkCalendarFact(_calendarFactContext, rec)){
+      toast('План изменился, факт не сохранён', 'err');
+      return;
+    }
+    DB.expenses.push(rec);
   }
-  const rec = DB.expenses[DB.expenses.length-1];
   saveDB();
   closeModal('modal-expense');
-  if(currentPage==='day') renderDay();
+  if(currentPage==='calendar') renderCalendar();
+  else if(currentPage==='day') renderDay();
   else if(currentPage==='stats') renderStats(); // правка из выдачи поиска
   else renderBudget();
-  const wasEditing = !!editingExpenseId;
   editingExpenseId = null;
   if(wasEditing) toast('Обновлено');
   else if(!_offerDup(rec)) toast('Сохранено');
@@ -3051,7 +3148,8 @@ function deleteExpense(){
     saveDB();
   }
   closeModal('modal-expense');
-  if(currentPage==='day') renderDay();
+  if(currentPage==='calendar') renderCalendar();
+  else if(currentPage==='day') renderDay();
   else if(currentPage==='stats') renderStats(); // правка из выдачи поиска
   else renderBudget();
   toast('Удалено');
@@ -3244,6 +3342,572 @@ function saveLimits(){
     renderBudget();
     toast('Возвращены прежние лимиты');
   });
+}
+
+
+// ═══ calendar.js ═══
+
+function _calDateStr(date){
+  return date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+}
+
+function _calDate(dateStr){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr || '');
+  if(!m) return null;
+  const d = new Date(+m[1], +m[2]-1, +m[3], 12);
+  return _calDateStr(d) === dateStr ? d : null;
+}
+
+function _calAddDays(dateStr, days){
+  const d = _calDate(dateStr);
+  if(!d) return '';
+  d.setDate(d.getDate() + days);
+  return _calDateStr(d);
+}
+
+function _calMatchesDate(series, dateStr){
+  if(!series) return false;
+  const start = _calDate(series.startDate), target = _calDate(dateStr);
+  if(!start || !target || dateStr < series.startDate || (series.until && dateStr > series.until)) return false;
+  const repeat = series.repeat || 'none';
+  if(repeat === 'none') return dateStr === series.startDate;
+  if(repeat === 'weekly') return Math.round((target-start) / 86400000) % 7 === 0;
+  const lastDay = new Date(target.getFullYear(), target.getMonth()+1, 0, 12).getDate();
+  if(repeat === 'monthly') return target.getDate() === Math.min(start.getDate(), lastDay);
+  if(repeat === 'yearly') return target.getMonth() === start.getMonth() && target.getDate() === Math.min(start.getDate(), lastDay);
+  return false;
+}
+
+function _calendarFact(occurrence, db = DB){
+  if(!occurrence || !occurrence.factId) return null;
+  const list = occurrence.type === 'income' ? (db.incomes || []) : (db.expenses || []);
+  return list.find(it => it && it.id === occurrence.factId && !it._deleted) || null;
+}
+
+function _calendarOccurrences(y, m, plans = DB.plannedEvents){
+  const out = [];
+  const fields = ['amount','title','comment','catId','tag'];
+  const apply = (occ, src, includeDate = false) => {
+    if(!src || typeof src !== 'object') return;
+    fields.forEach(k => { if(Object.prototype.hasOwnProperty.call(src,k)) occ[k] = src[k]; });
+    if(includeDate && Object.prototype.hasOwnProperty.call(src,'date')) occ.date = src.date;
+  };
+  const make = (plan, originDate, rawEx) => {
+    const ex = rawEx && typeof rawEx === 'object' ? rawEx : {};
+    const occ = {
+      key: plan.id + ':' + originDate,
+      planId: plan.id,
+      originDate,
+      date: ex.date || originDate,
+      type: plan.type,
+      title: plan.title || '',
+      amount: plan.amount,
+      catId: plan.catId || '',
+      tag: plan.tag || '',
+      comment: plan.comment || '',
+      factId: ex.factId || null,
+      confirmed: false,
+      system: false,
+    };
+    apply(occ, ex);
+    occ.confirmed = !!_calendarFact(occ);
+    if(occ.confirmed && ex.snapshot && typeof ex.snapshot === 'object' && !Array.isArray(ex.snapshot)) apply(occ, ex.snapshot, true);
+    return occ;
+  };
+  const month = _calDateStr(new Date(y,m,1,12)).slice(0,7);
+  const days = new Date(y,m+1,0,12).getDate();
+  (Array.isArray(plans) ? plans : []).forEach(plan => {
+    if(!plan || plan._deleted) return;
+    const exceptions = plan.exceptions && typeof plan.exceptions === 'object' && !Array.isArray(plan.exceptions) ? plan.exceptions : {};
+    for(let day=1;day<=days;day++){
+      const date = _calDateStr(new Date(y,m,day,12));
+      if(!_calMatchesDate(plan,date)) continue;
+      const ex = exceptions[date] || {};
+      if(ex.skip || (ex.date && ex.date !== date)) continue;
+      out.push(make(plan,date,ex));
+    }
+    Object.keys(exceptions).forEach(originDate => {
+      const ex = exceptions[originDate];
+      if(!ex || ex.skip || !ex.date || ex.date === originDate) return;
+      const moved = _calDate(ex.date);
+      if(!moved || _calDateStr(moved).slice(0,7) !== month) return;
+      if(!_calMatchesDate(plan,originDate)){
+        const snapshot = ex.snapshot && typeof ex.snapshot === 'object' && !Array.isArray(ex.snapshot) ? ex.snapshot : null;
+        const effectiveDate = snapshot && _calDate(snapshot.date) ? snapshot.date : ex.date;
+        const confirmedBeforeUntil = plan.until && originDate > plan.until && effectiveDate <= plan.until && _calendarFact({type:plan.type,factId:ex.factId});
+        if(!confirmedBeforeUntil) return;
+      }
+      out.push(make(plan,originDate,ex));
+    });
+  });
+  return out.sort((a,b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+}
+
+function _calendarSystemEvents(y, m, db = DB){
+  const out = [];
+  const month = _calDateStr(new Date(y,m,1,12)).slice(0,7);
+  const inMonth = date => typeof date === 'string' && date.slice(0,7) === month;
+  (db.credits || []).forEach(c => {
+    if(!c || c._deleted) return;
+    if(c.kind === 'split'){
+      (c.payments || []).forEach((p, paymentIndex) => {
+        if(!p || p.paid || !inMonth(p.date)) return;
+        out.push({
+          key: 'split:' + c.id + ':' + paymentIndex,
+          system: true,
+          kind: 'split',
+          sourceId: c.id,
+          paymentIndex,
+          date: p.date,
+          type: 'expense',
+          title: c.name || 'Сплит',
+          amount: p.amount,
+        });
+      });
+    } else if(c.kind === 'grace' && inMonth(c.graceEnd)){
+      out.push({
+        key: 'grace:' + c.id + ':' + c.graceEnd,
+        system: true,
+        kind: 'grace',
+        sourceId: c.id,
+        date: c.graceEnd,
+        type: 'expense',
+        title: c.bank || 'Грейс',
+        amount: c.payoffAmount,
+      });
+    }
+  });
+  (db.deposits || []).forEach(d => {
+    if(!d || d._deleted || d.closedAt || !inMonth(d.endDate)) return;
+    out.push({
+      key: 'deposit:' + d.id + ':' + d.endDate,
+      system: true,
+      kind: 'deposit',
+      sourceId: d.id,
+      date: d.endDate,
+      type: 'event',
+      title: 'Заканчивается вклад' + (d.name ? ' ' + d.name : ''),
+      amount: depositValueAt(d, d.endDate),
+    });
+  });
+  return out;
+}
+
+function _calendarMonthEvents(y, m){
+  return [..._calendarOccurrences(y,m), ..._calendarSystemEvents(y,m)]
+    .sort((a,b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+}
+
+function _calendarMonthTotals(events){
+  const totals = {income: 0, payments: 0};
+  (events || []).forEach(e => {
+    if(!e) return;
+    if(e.type === 'income') totals.income += +e.amount || 0;
+    else if(e.type === 'expense') totals.payments += +e.amount || 0;
+  });
+  return {
+    income: Math.round(totals.income * 100) / 100,
+    payments: Math.round(totals.payments * 100) / 100,
+  };
+}
+
+let _calendarView = null;
+let _calendarSelectedDate = '';
+
+function _calendarDefaultDate(y, m){
+  const now = new Date();
+  return _calDateStr(now.getFullYear() === y && now.getMonth() === m ? now : new Date(y,m,1,12));
+}
+
+function openCalendar(){ showPage('calendar'); }
+
+function changeCalendarMonth(delta){
+  if(!_calendarView) _calendarView = {y:currentMonth.y,m:currentMonth.m};
+  const d = new Date(_calendarView.y,_calendarView.m+delta,1,12);
+  _calendarView = {y:d.getFullYear(),m:d.getMonth()};
+  _calendarSelectedDate = _calendarDefaultDate(_calendarView.y,_calendarView.m);
+  renderCalendar();
+}
+
+function selectCalendarDay(dateStr){
+  if(!_calDate(dateStr) || !_calendarView || dateStr.slice(0,7) !== _calDateStr(new Date(_calendarView.y,_calendarView.m,1,12)).slice(0,7)) return;
+  const restoreFocus = document.activeElement && document.activeElement.matches('#calendar-grid .calendar-day');
+  _calendarSelectedDate = dateStr;
+  renderCalendar();
+  if(restoreFocus){
+    const selected = document.querySelector('#calendar-grid .calendar-day[data-date="' + dateStr + '"]');
+    if(selected) selected.focus();
+  }
+}
+
+function _calendarEventColor(event){
+  if(event.type === 'income') return 'var(--blue)';
+  if(event.type === 'event') return 'var(--muted)';
+  const i = (DB.catIds||[]).indexOf(event.catId);
+  return i >= 0 ? getCatColor(i) : 'var(--red)';
+}
+
+function _calendarEventAction(event){
+  if(event.system){
+    if(event.kind === 'split') return 'openSplitView(' + jsArg(event.sourceId) + ')';
+    if(event.kind === 'grace') return 'openGraceModal(' + jsArg(event.sourceId) + ')';
+    if(event.kind === 'deposit') return 'openDepositModal(' + jsArg(event.sourceId) + ')';
+  }
+  if(event.confirmed) return 'openCalendarFact(' + jsArg(event.planId) + ',' + jsArg(event.originDate) + ')';
+  return 'openCalendarEvent(' + jsArg(event.planId) + ',' + jsArg(event.originDate) + ')';
+}
+
+function renderCalendar(){
+  if(!_calendarView) _calendarView = {y:currentMonth.y,m:currentMonth.m};
+  const {y,m} = _calendarView;
+  const month = _calDateStr(new Date(y,m,1,12)).slice(0,7);
+  if(!_calendarSelectedDate || _calendarSelectedDate.slice(0,7) !== month) _calendarSelectedDate = _calendarDefaultDate(y,m);
+  const events = _calendarMonthEvents(y,m);
+  const totals = _calendarMonthTotals(events);
+  document.getElementById('calendar-month-label').textContent = MONTHS_RU[m] + ' ' + y;
+  document.getElementById('calendar-income-total').innerHTML = fmtH(totals.income);
+  document.getElementById('calendar-payments-total').innerHTML = fmtH(totals.payments);
+
+  const byDate = {};
+  events.forEach(event => { (byDate[event.date] || (byDate[event.date] = [])).push(event); });
+  const weekdays = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+  const offset = (new Date(y,m,1,12).getDay()+6)%7;
+  const days = new Date(y,m+1,0,12).getDate();
+  const current = today();
+  let grid = weekdays.map(d => '<span class="calendar-weekday">' + d + '</span>').join('');
+  grid += Array.from({length:offset},() => '<span class="calendar-grid-blank" aria-hidden="true"></span>').join('');
+  for(let day=1;day<=days;day++){
+    const date = _calDateStr(new Date(y,m,day,12));
+    const dayEvents = byDate[date] || [];
+    const selected = date === _calendarSelectedDate;
+    const label = fmtDate(date,{weekday:true,year:true}) + ', событий: ' + dayEvents.length;
+    grid += '<button type="button" class="calendar-day' + (selected ? ' selected' : '') + (date === current ? ' today' : '') + '"' +
+      ' data-date="' + date + '" aria-pressed="' + selected + '" aria-label="' + esc(label) + '" onclick="selectCalendarDay(' + jsArg(date) + ')">' +
+      '<span class="calendar-day-number">' + day + '</span><span class="calendar-dots" aria-hidden="true">' +
+      dayEvents.slice(0,3).map(event => '<i class="calendar-dot" style="--event-color:' + esc(_calendarEventColor(event)) + '"></i>').join('') +
+      '</span></button>';
+  }
+  document.getElementById('calendar-grid').innerHTML = grid;
+
+  document.getElementById('calendar-day-title').textContent = fmtDate(_calendarSelectedDate,{weekday:true,year:true});
+  const selectedEvents = byDate[_calendarSelectedDate] || [];
+  document.getElementById('calendar-day-list').innerHTML = selectedEvents.length ? selectedEvents.map(event => {
+    const ci = (DB.catIds||[]).indexOf(event.catId);
+    const source = event.system ? ({split:'Сплит',grace:'Грейс',deposit:'Вклад'}[event.kind] || 'Системное событие') :
+      event.confirmed ? 'Внесено' : event.type === 'expense' ? (DB.categories[ci] || 'Без категории') : (event.tag || 'План');
+    return '<button type="button" class="calendar-event" data-kind="' + esc(event.system ? event.kind : 'plan') + '" data-event-key="' + esc(event.key) + '"' +
+      ' onclick="' + _calendarEventAction(event) + '">' +
+      '<span class="calendar-event-mark" style="--event-color:' + esc(_calendarEventColor(event)) + '">' +
+      (event.system ? '<svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg>' : '') + '</span>' +
+      '<span class="calendar-event-info"><span class="calendar-event-title">' + esc(event.title) + '</span>' +
+      '<span class="calendar-event-source">' + esc(source) + '</span></span>' +
+      '<span class="calendar-event-amount">' + fmtH(event.amount) + '</span></button>';
+  }).join('') : '<div class="calendar-empty-day">Нет событий</div>';
+  _fitVals(document.getElementById('page-calendar'));
+}
+
+
+let _calendarFactContext = null;
+let _calendarPlanEditing = null;
+let _calendarPlanType = 'expense';
+
+function _calendarPlan(planId){
+  return (DB.plannedEvents || []).find(p => p && p.id === planId && !p._deleted) || null;
+}
+
+function _calendarOccurrence(plan, originDate){
+  if(!plan || !_calDate(originDate)) return null;
+  const ex = plan.exceptions && plan.exceptions[originDate];
+  const dates = [originDate];
+  if(ex && ex.date && ex.date !== originDate) dates.push(ex.date);
+  for(const date of dates){
+    const d = _calDate(date);
+    if(!d) continue;
+    const found = _calendarOccurrences(d.getFullYear(), d.getMonth(), [plan]).find(o => o.originDate === originDate);
+    if(found) return found;
+  }
+  return null;
+}
+
+function setCalendarPlanType(type){
+  if(_calendarPlanEditing && _calendarPlanEditing.planId) return;
+  _calendarPlanType = type === 'income' ? 'income' : 'expense';
+  document.querySelectorAll('#calendar-plan-type button').forEach(btn => {
+    btn.setAttribute('aria-pressed', btn.dataset.type === _calendarPlanType ? 'true' : 'false');
+  });
+  document.getElementById('calendar-plan-cat-grp').style.display = _calendarPlanType === 'expense' ? '' : 'none';
+  document.getElementById('calendar-plan-tag-grp').style.display = _calendarPlanType === 'income' ? '' : 'none';
+}
+
+function _calendarPlanSelects(catId, tag){
+  const ids = DB.catIds || [];
+  const cat = document.getElementById('calendar-plan-cat');
+  cat.innerHTML = DB.categories.map((name, i) => '<option value="' + esc(ids[i] || '') + '">' + esc(name) + '</option>').join('') +
+    (catId && !ids.includes(catId) ? '<option value="' + esc(catId) + '">Категория недоступна</option>' : '');
+  cat.value = catId || ids[0] || '';
+  const tags = [...new Set(['', ...(DB.incomeTags || []), ...(tag ? [tag] : [])])];
+  const tagSel = document.getElementById('calendar-plan-tag');
+  tagSel.innerHTML = tags.map(value => '<option value="' + esc(value) + '">' + esc(value || 'Без тега') + '</option>').join('');
+  tagSel.value = tag || '';
+}
+
+function openCalendarPlanModal(planId = '', originDate = '', scope = 'series'){
+  const plan = planId ? _calendarPlan(planId) : null;
+  if(planId && !plan){ toast('План не найден'); return; }
+  let occurrence = null;
+  if(plan && scope === 'occurrence'){
+    occurrence = _calendarOccurrence(plan, originDate);
+    if(!occurrence){ toast('Дата плана не найдена'); return; }
+    if(occurrence.confirmed){ toast('Этот план уже внесён в факт'); return; }
+  }
+  _calendarPlanEditing = {planId, originDate, scope};
+  _calendarPlanType = plan ? plan.type : 'expense';
+  const source = occurrence || plan || {};
+  _calendarPlanSelects(source.catId || '', source.tag || '');
+  document.getElementById('calendar-plan-modal-title').textContent = !plan ? 'Новый план' : scope === 'occurrence' ? 'Изменить эту дату' : scope === 'schedule' ? 'Новое расписание' : 'Изменить серию';
+  document.getElementById('calendar-plan-title').value = source.title || '';
+  setMoneyInput('calendar-plan-amount', source.amount == null ? '' : source.amount);
+  let date = plan ? plan.startDate : (_calDate(originDate) ? originDate : (_calendarSelectedDate || today()));
+  if(occurrence) date = occurrence.date;
+  else if(plan && scope === 'schedule' && _calDate(originDate)){
+    const selected = _calendarOccurrence(plan, originDate);
+    date = selected ? selected.date : originDate;
+  }
+  document.getElementById('calendar-plan-date').value = date || today();
+  document.getElementById('calendar-plan-date-label').textContent = scope === 'occurrence' ? 'Дата' : scope === 'schedule' ? 'Новое расписание с' : 'Первая дата';
+  document.getElementById('calendar-plan-repeat').value = plan ? (plan.repeat || 'none') : 'none';
+  document.getElementById('calendar-plan-until').value = plan && plan.until ? plan.until : '';
+  document.getElementById('calendar-plan-comment').value = source.comment || '';
+  document.getElementById('calendar-plan-repeat-grp').style.display = scope === 'occurrence' ? 'none' : '';
+  document.getElementById('calendar-plan-until-grp').style.display = scope === 'occurrence' ? 'none' : '';
+  document.querySelectorAll('#calendar-plan-type button').forEach(btn => {
+    btn.disabled = !!plan;
+    btn.setAttribute('aria-pressed', btn.dataset.type === _calendarPlanType ? 'true' : 'false');
+  });
+  document.getElementById('calendar-plan-cat-grp').style.display = _calendarPlanType === 'expense' ? '' : 'none';
+  document.getElementById('calendar-plan-tag-grp').style.display = _calendarPlanType === 'income' ? '' : 'none';
+  openModal('modal-calendar-plan');
+}
+
+function _refreshActiveCalendar(){
+  if(currentPage === 'calendar') renderCalendar();
+}
+
+function _calendarPlansSaved(message){
+  saveDB();
+  closeModal('modal-calendar-plan');
+  closeModal('modal-calendar-event');
+  _refreshActiveCalendar();
+  if(message) toast(message);
+}
+
+function _calendarCanFinish(plan, until, scheduleOriginDate = ''){
+  if(!until || until < plan.startDate) return false;
+  const facts = plan.type === 'income' ? (DB.incomes || []) : (DB.expenses || []);
+  return !Object.entries(plan.exceptions || {}).some(([originDate, ex]) => {
+    if(!ex || !ex.factId || !facts.some(f => f && f.id === ex.factId && !f._deleted)) return false;
+    const snapshot = ex.snapshot && typeof ex.snapshot === 'object' && !Array.isArray(ex.snapshot) ? ex.snapshot : null;
+    const effectiveDate = snapshot && _calDate(snapshot.date) ? snapshot.date : (_calDate(ex.date) ? ex.date : originDate);
+    if(originDate === scheduleOriginDate && originDate <= until && effectiveDate === _calAddDays(until, 1)) return false;
+    return until < effectiveDate;
+  });
+}
+
+function _changeCalendarSchedule(plan, newStartDate, newRepeat, originDate = ''){
+  if(!plan || !_calDate(newStartDate) || !['none','weekly','monthly','yearly'].includes(newRepeat)){
+    toast('Проверьте дату и повторение'); return null;
+  }
+  if(plan.until && newStartDate > plan.until){ toast('Новое расписание начинается после окончания серии'); return null; }
+  const hasHistory = Object.keys(plan.exceptions || {}).length > 0;
+  if(!hasHistory){
+    plan.startDate = newStartDate;
+    plan.repeat = newRepeat;
+    plan.updatedAt = Date.now();
+    return {oldPlan:plan, newPlan:null};
+  }
+  let until = _calAddDays(newStartDate, -1);
+  const moved = originDate && plan.exceptions && plan.exceptions[originDate];
+  if(moved && moved.date && moved.date !== originDate && until < originDate) until = originDate;
+  if(!_calendarCanFinish(plan, until, originDate)){
+    toast('Выберите дату после первого и последнего подтверждённого события'); return null;
+  }
+  const newPlan = {...plan, id:uid(), startDate:newStartDate, repeat:newRepeat, exceptions:{}, _deleted:false, updatedAt:Date.now()};
+  plan.until = until;
+  plan.updatedAt = Date.now();
+  DB.plannedEvents.push(newPlan);
+  return {oldPlan:plan, newPlan};
+}
+
+function changeCalendarSchedule(planId, newStartDate, newRepeat){
+  const changed = _changeCalendarSchedule(_calendarPlan(planId), newStartDate, newRepeat);
+  if(!changed) return null;
+  _calendarPlansSaved('Расписание изменено');
+  return changed.newPlan || changed.oldPlan;
+}
+
+function saveCalendarPlan(){
+  if(!document.getElementById('modal-calendar-plan').classList.contains('open') || !_calendarPlanEditing) return false;
+  const {planId, originDate, scope} = _calendarPlanEditing;
+  const plan = planId ? _calendarPlan(planId) : null;
+  if(planId && !plan){ toast('План не найден'); return false; }
+  if(plan && scope === 'occurrence'){
+    const current = _calendarOccurrence(plan, originDate);
+    if(!current || current.confirmed){ toast('Подтверждённую дату нельзя изменить'); return false; }
+  }
+  const title = document.getElementById('calendar-plan-title').value.trim();
+  const amount = parseMoney(document.getElementById('calendar-plan-amount').value);
+  const date = document.getElementById('calendar-plan-date').value;
+  const repeat = document.getElementById('calendar-plan-repeat').value;
+  const untilValue = document.getElementById('calendar-plan-until').value;
+  if(!title){ toast('Введите название'); return false; }
+  if(!amount || amount <= 0){ toast('Введите сумму'); return false; }
+  if(!_calDate(date)){ toast('Выберите дату'); return false; }
+  if(scope !== 'occurrence' && !['none','weekly','monthly','yearly'].includes(repeat)){ toast('Выберите повторение'); return false; }
+  if(untilValue && !_calDate(untilValue)){ toast('Проверьте дату окончания'); return false; }
+  if(scope !== 'occurrence' && untilValue && untilValue < date){ toast('Окончание раньше первой даты'); return false; }
+  const fields = {title, amount, comment:document.getElementById('calendar-plan-comment').value};
+  if(_calendarPlanType === 'expense'){
+    const catId = document.getElementById('calendar-plan-cat').value;
+    if(!(DB.catIds || []).includes(catId)){ toast('Выберите существующую категорию'); return false; }
+    fields.catId = catId;
+  } else fields.tag = document.getElementById('calendar-plan-tag').value || '';
+
+  if(!plan){
+    DB.plannedEvents.push({id:uid(), type:_calendarPlanType, ...fields, catId:fields.catId || '', tag:fields.tag || '', startDate:date, repeat, until:untilValue || null, exceptions:{}, _deleted:false, updatedAt:Date.now()});
+    _calendarPlansSaved('План сохранён');
+    return true;
+  }
+  if(scope === 'occurrence'){
+    const previous = plan.exceptions && plan.exceptions[originDate] ? {...plan.exceptions[originDate]} : {};
+    const next = {...previous};
+    ['amount','title','comment','catId','tag'].forEach(key => {
+      if(!Object.prototype.hasOwnProperty.call(fields, key)) return;
+      if(fields[key] !== plan[key]) next[key] = fields[key];
+      else delete next[key];
+    });
+    if(date !== originDate) next.date = date;
+    else delete next.date;
+    const exceptions = {...(plan.exceptions || {})};
+    if(Object.keys(next).length) exceptions[originDate] = next;
+    else delete exceptions[originDate];
+    plan.exceptions = exceptions;
+    plan.updatedAt = Date.now();
+    _calendarPlansSaved('Дата изменена');
+    return true;
+  }
+  const scheduleChanged = date !== plan.startDate || repeat !== plan.repeat;
+  if(!scheduleChanged && untilValue && !_calendarCanFinish(plan, untilValue)){
+    toast('Окончание не может скрыть подтверждённые события'); return false;
+  }
+  let newPlan = null;
+  if(scheduleChanged){
+    const changed = _changeCalendarSchedule(plan, date, repeat, scope === 'schedule' ? originDate : '');
+    if(!changed) return false;
+    newPlan = changed.newPlan;
+  }
+  if(newPlan) Object.assign(newPlan, fields, {until:untilValue || null, updatedAt:Date.now()});
+  else Object.assign(plan, fields, {until:untilValue || null, updatedAt:Date.now()});
+  _calendarPlansSaved('Серия изменена');
+  return true;
+}
+
+function _linkCalendarFact(context, fact){
+  const plan = _calendarPlan(context && context.planId);
+  const occurrence = _calendarOccurrence(plan, context && context.originDate);
+  if(!plan || !occurrence || occurrence.confirmed || !fact || !fact.id) return false;
+  fact.planId = context.planId;
+  fact.planDate = context.originDate;
+  const snapshot = {date:occurrence.date, amount:occurrence.amount, title:occurrence.title, comment:occurrence.comment || '', catId:occurrence.catId || '', tag:occurrence.tag || ''};
+  plan.exceptions = {...(plan.exceptions || {}), [context.originDate]:{...((plan.exceptions || {})[context.originDate] || {}), factId:fact.id, snapshot}};
+  plan.updatedAt = Date.now();
+  return true;
+}
+
+function openCalendarFact(planId, originDate){
+  const plan = _calendarPlan(planId);
+  const occurrence = _calendarOccurrence(plan, originDate);
+  if(!plan || !occurrence){ toast('Дата плана не найдена'); return; }
+  closeModal('modal-calendar-event');
+  if(occurrence.confirmed){
+    if(plan.type === 'income') editIncome(occurrence.factId);
+    else editExpense(occurrence.factId);
+    return;
+  }
+  const prefill = {date:occurrence.date, amount:occurrence.amount, comment:occurrence.comment || ''};
+  if(plan.type === 'income') openAddIncome({...prefill, source:occurrence.title, tag:occurrence.tag || ''});
+  else openAddExpense(undefined, {...prefill, catId:occurrence.catId || ''});
+  _calendarFactContext = {planId, originDate};
+}
+
+function openCalendarEvent(planId, originDate){
+  const plan = _calendarPlan(planId);
+  const occurrence = _calendarOccurrence(plan, originDate);
+  if(!plan || !occurrence){ toast('Дата плана не найдена'); return; }
+  document.getElementById('calendar-event-title').textContent = occurrence.title;
+  const repeatLabels = {none:'Разовый план', weekly:'Еженедельный план', monthly:'Ежемесячный план', yearly:'Ежегодный план'};
+  document.getElementById('calendar-event-meta').textContent = fmtDate(occurrence.date, {weekday:true,year:true}) + ' · ' + (occurrence.confirmed ? 'Внесено' : repeatLabels[plan.repeat || 'none']);
+  document.getElementById('calendar-event-amount').innerHTML = fmtH(occurrence.amount);
+  const args = jsArg(planId) + ',' + jsArg(originDate);
+  let html = '';
+  if(!occurrence.confirmed){
+    html += '<button type="button" class="btn primary" onclick="closeModal(\'modal-calendar-event\');openCalendarFact(' + args + ')">Внести факт</button>';
+    html += '<button type="button" class="btn" onclick="closeModal(\'modal-calendar-event\');openCalendarPlanModal(' + args + ',\'occurrence\')">Изменить или перенести эту дату</button>';
+  }
+  if(plan.repeat && plan.repeat !== 'none'){
+    html += '<button type="button" class="btn" onclick="closeModal(\'modal-calendar-event\');openCalendarPlanModal(' + jsArg(planId) + ',\'\',\'series\')">Изменить серию</button>';
+    html += '<button type="button" class="btn" onclick="closeModal(\'modal-calendar-event\');openCalendarPlanModal(' + args + ',\'schedule\')">Изменить расписание с этой даты</button>';
+    if(!occurrence.confirmed){
+      html += '<button type="button" class="btn" onclick="skipCalendarOccurrence(' + args + ')">Пропустить эту дату</button>';
+      html += '<button type="button" class="btn" onclick="endCalendarSeries(' + args + ')">Завершить серию после этой даты</button>';
+    }
+  }
+  html += '<button type="button" class="btn danger" onclick="deleteCalendarSeries(' + jsArg(planId) + ')">Удалить ' + (plan.repeat && plan.repeat !== 'none' ? 'серию' : 'план') + '</button>';
+  document.getElementById('calendar-event-actions').innerHTML = html;
+  openModal('modal-calendar-event');
+}
+
+async function skipCalendarOccurrence(planId, originDate){
+  const plan = _calendarPlan(planId);
+  const occurrence = _calendarOccurrence(plan, originDate);
+  if(!plan || !occurrence || occurrence.confirmed){ toast('Эту дату нельзя пропустить'); return false; }
+  if(!await confirmDialog('Пропустить «' + occurrence.title + '» ' + fmtDate(occurrence.date) + '?', {ok:'Пропустить', danger:true})) return false;
+  const current = _calendarPlan(planId);
+  const currentOccurrence = _calendarOccurrence(current, originDate);
+  if(!current || !currentOccurrence || currentOccurrence.confirmed) return false;
+  current.exceptions = {...(current.exceptions || {}), [originDate]:{...((current.exceptions || {})[originDate] || {}), skip:true}};
+  current.updatedAt = Date.now();
+  _calendarPlansSaved('Дата пропущена');
+  return true;
+}
+
+async function endCalendarSeries(planId, originDate){
+  const plan = _calendarPlan(planId);
+  const occurrence = _calendarOccurrence(plan, originDate);
+  if(!plan || plan.repeat === 'none' || !occurrence){ toast('Выберите дату внутри серии'); return false; }
+  let until = _calAddDays(occurrence.date, -1);
+  const moved = plan.exceptions && plan.exceptions[originDate];
+  if(moved && moved.date && moved.date !== originDate && until < originDate) until = originDate;
+  if(!_calendarCanFinish(plan, until)){ toast('Нельзя скрыть подтверждённые события или всю серию'); return false; }
+  if(!await confirmDialog('Завершить серию после ' + fmtDate(occurrence.date) + '?', {ok:'Завершить', danger:true})) return false;
+  const current = _calendarPlan(planId);
+  if(!current || !_calendarCanFinish(current, until)) return false;
+  current.until = until;
+  current.updatedAt = Date.now();
+  _calendarPlansSaved('Серия завершена');
+  return true;
+}
+
+async function deleteCalendarSeries(planId){
+  const plan = _calendarPlan(planId);
+  if(!plan) return false;
+  if(!await confirmDialog('Удалить «' + plan.title + '»? Фактические операции останутся.', {ok:'Удалить', danger:true})) return false;
+  const current = _calendarPlan(planId);
+  if(!current) return false;
+  current.amount = 0;
+  current._deleted = true;
+  current.updatedAt = Date.now();
+  _calendarPlansSaved('План удалён');
+  return true;
 }
 
 
@@ -3875,15 +4539,17 @@ function _fillIncomeInvestmentSelect(selectedInvId){
   sel.value = selectedInvId || '';
 }
 
-function openAddIncome(){
+function openAddIncome(prefill = null){
+  _calendarFactContext = null;
   editingIncomeId = null;
-  _selectedIncomeTag = null;
+  const data = prefill || {};
+  _selectedIncomeTag = data.tag || null;
   document.getElementById('income-modal-title').textContent = 'Добавить доход';
   document.getElementById('inc-delete-btn').style.display = 'none';
-  document.getElementById('inc-source').value = '';
-  setMoneyInput('inc-amount','');
-  document.getElementById('inc-date').value = today();
-  document.getElementById('inc-comment').value = '';
+  document.getElementById('inc-source').value = data.source || '';
+  setMoneyInput('inc-amount', data.amount == null ? '' : data.amount);
+  document.getElementById('inc-date').value = data.date || today();
+  document.getElementById('inc-comment').value = data.comment || '';
   _fillIncomeInvestmentSelect('');
   renderIncomeTagsInModal();
   openModal('modal-income');
@@ -3891,6 +4557,7 @@ function openAddIncome(){
 
 function editIncome(id, e){
   if(e) e.stopPropagation();
+  _calendarFactContext = null;
   const inc = (DB.incomes||[]).find(i => i.id === id);
   if(!inc) return;
   editingIncomeId = id;
@@ -3913,17 +4580,23 @@ function saveIncome(){
   if(!amt || amt <= 0){ toast('Введите сумму'); return; }
   const obj = { source, amount: amt, date: document.getElementById('inc-date').value || today(), comment: document.getElementById('inc-comment').value, tag: _selectedIncomeTag || '', invId:document.getElementById('inc-investment').value || undefined, _deleted:false, updatedAt:Date.now() };
   if(!DB.incomes) DB.incomes = [];
+  const wasEditing = !!editingIncomeId;
   if(editingIncomeId){
     const idx = DB.incomes.findIndex(i => i.id === editingIncomeId);
     if(idx >= 0) DB.incomes[idx] = {...DB.incomes[idx], ...obj};
   } else {
     obj.id = uid();
+    if(_calendarFactContext && !_linkCalendarFact(_calendarFactContext, obj)){
+      toast('План изменился, факт не сохранён', 'err');
+      return;
+    }
     DB.incomes.push(obj);
   }
   saveDB();
   closeModal('modal-income');
-  renderIncome();
-  toast(editingIncomeId ? 'Обновлено' : 'Доход добавлен');
+  if(currentPage === 'calendar') renderCalendar();
+  else renderIncome();
+  toast(wasEditing ? 'Обновлено' : 'Доход добавлен');
 }
 
 function deleteIncome(){
@@ -3932,7 +4605,8 @@ function deleteIncome(){
   if(inc){ inc._deleted=true; inc.amount=0; inc.updatedAt=Date.now(); }
   saveDB();
   closeModal('modal-income');
-  renderIncome();
+  if(currentPage === 'calendar') renderCalendar();
+  else renderIncome();
   toast('Удалено');
 }
 
@@ -5819,12 +6493,12 @@ function saveSplit(){
       c.name = name;
       c.payments = _splitGenPayments.map(p => ({...p}));
       c.updatedAt = Date.now();
-      saveDB(); closeModal('modal-split'); renderAssets(); toast('Сплит обновлён');
+      saveDB(); closeModal('modal-split'); renderAssets(); _refreshActiveCalendar(); toast('Сплит обновлён');
       return;
     }
   }
   DB.credits.push({id: uid(), kind: 'split', name, payments: _splitGenPayments.map(p => ({...p})), updatedAt: Date.now()});
-  saveDB(); closeModal('modal-split'); renderAssets(); toast('Сплит добавлен');
+  saveDB(); closeModal('modal-split'); renderAssets(); _refreshActiveCalendar(); toast('Сплит добавлен');
 }
 
 // Редактирование сохранённого сплита: та же модалка-генератор. График загружается
@@ -5877,15 +6551,15 @@ function toggleSplitPaid(id, idx){
   if(!c || !c.payments[idx]) return;
   c.payments[idx].paid = !c.payments[idx].paid;
   c.updatedAt = Date.now();
-  saveDB(); _renderSplitView(c); renderCredits();
+  saveDB(); _renderSplitView(c); renderCredits(); _refreshActiveCalendar();
 }
 
 function closeSplit(){
   const c = (DB.credits||[]).find(x => x.id === _viewSplitId);
   if(!c) return;
   c._deleted = true; c.updatedAt = Date.now();
-  saveDB(); closeModal('modal-split-view'); renderAssets();
-  toastUndo('Сплит закрыт', () => { delete c._deleted; c.updatedAt = Date.now(); saveDB(); renderAssets(); });
+  saveDB(); closeModal('modal-split-view'); renderAssets(); _refreshActiveCalendar();
+  toastUndo('Сплит закрыт', () => { delete c._deleted; c.updatedAt = Date.now(); saveDB(); renderAssets(); _refreshActiveCalendar(); });
 }
 
 let _editGraceId = null;
@@ -5945,13 +6619,13 @@ function saveGrace(){
   } else {
     DB.credits.push({id: uid(), kind:'grace', bank, payoffAmount: amount, graceEnd: end, updatedAt: Date.now()});
   }
-  saveDB(); closeModal('modal-grace'); renderAssets(); toast('Грейс сохранён');
+  saveDB(); closeModal('modal-grace'); renderAssets(); _refreshActiveCalendar(); toast('Грейс сохранён');
 }
 function payoffGrace(){
   const g = (DB.credits||[]).find(c=>c.id===_editGraceId);
   if(!g) return;
   g._deleted = true; g.payoffAmount = 0; g.updatedAt = Date.now();
-  saveDB(); closeModal('modal-grace'); renderAssets(); toast('Грейс погашен ✓');
+  saveDB(); closeModal('modal-grace'); renderAssets(); _refreshActiveCalendar(); toast('Грейс погашен ✓');
 }
 
 function renderCredits(){
@@ -7677,6 +8351,7 @@ function confirmCloseDeposit(){
   _closingDepositId = null;
   renderDeposits();
   if(typeof renderAssets==='function') renderAssets();
+  _refreshActiveCalendar();
   toast(transfer
     ? '✓ '+fmt(principal)+' → '+bank+(toIncome?'; проценты '+fmt(interest)+' → в доходы':'')
     : toIncome ? '✓ проценты '+fmt(interest)+' → в доходы' : '✓ вклад закрыт');
@@ -7948,6 +8623,7 @@ function saveDeposit(){
   saveDB(); closeModal('modal-deposit');
   renderDeposits();
   if(typeof renderAssets==='function') renderAssets();
+  _refreshActiveCalendar();
   toast('✓ Сохранено');
 }
 
@@ -7960,6 +8636,7 @@ function deleteDeposit(){
   saveDB(); closeModal('modal-deposit');
   renderDeposits();
   if(typeof renderAssets==='function') renderAssets();
+  _refreshActiveCalendar();
   if(d){
     toastUndo('Вклад удалён', ()=>{
       if(snap.deleted) d._deleted = true; else delete d._deleted;
@@ -7967,6 +8644,7 @@ function deleteDeposit(){
       d.updatedAt=Date.now();
       saveDB(); renderDeposits();
       if(typeof renderAssets==='function') renderAssets();
+      _refreshActiveCalendar();
     });
   }
 }
@@ -9404,7 +10082,7 @@ function _applyRestoredData(d, makeAuthoritative){
   const curToken = localStorage.getItem('syncToken') || sessionStorage.getItem('syncToken') || readSyncTokenFromCookie() || DB.syncToken || '';
   const curNotifs = DB.notifsEnabled, curThresh = DB.notifThreshold;
   const curTheme = DB.theme, curPrivacy = DB.privacyMode;
-  ['expenses','incomes','assets','templates','deposits','investments','credits',
+  ['expenses','incomes','assets','templates','deposits','investments','credits','plannedEvents',
     'categories','catIds','banks','creditBanks','incomeTags','incomeTagOrder'].forEach(k => {
     DB[k] = Array.isArray(d[k]) ? d[k] : [];
   });
@@ -9420,7 +10098,7 @@ function _applyRestoredData(d, makeAuthoritative){
   DB.theme = curTheme; DB.privacyMode = curPrivacy;
   if(makeAuthoritative){
     const now = Date.now();
-    ['expenses','incomes','assets','templates','deposits','investments','credits'].forEach(k => {
+    ['expenses','incomes','assets','templates','deposits','investments','credits','plannedEvents'].forEach(k => {
       (DB[k]||[]).forEach(it => { if(it) it.updatedAt = now; });
     });
     ['categories','banks','creditBanks','incomeTags','incomeTagOrder','catOblig','oneoffThreshold'].forEach(l => touchList(l));
@@ -10004,8 +10682,8 @@ function _aboutIconTap(){
 // набор воспроизводим от прогона к прогону и при этом не устаревает.
 // Покрыты ВСЕ сущности схемы: вклады (месячная капитализация с ручной
 // правкой начисления, «сумма в конце», закрытый по сроку, удалённый),
-// инвестиции с выводом средств, грейс и сплит, шаблоны, бронь особых,
-// тумбстоуны, 14 месяцев истории.
+// инвестиции с выводом средств, грейс и сплит, шаблоны, ручные планы,
+// бронь особых, тумбстоуны, 14 месяцев истории.
 const DEMO_MONTHS = 14;
 
 function buildDemoDB(now){
@@ -10219,9 +10897,16 @@ function buildDemoDB(now){
   // подписки ещё ждём.
   const specPlan = { [mkey(0)]: { [catIds[0]]: 0, [catIds[9]]: 900 } };
 
+  const plannedEvents = [
+    { id:'demo-plan-rent', type:'expense', title:'Аренда', amount:42000.50, startDate:dstr(1, 1), repeat:'monthly', until:null, catId:catIds[0], tag:'', comment:'За следующий месяц', exceptions:{}, _deleted:false, updatedAt:TS },
+    { id:'demo-plan-salary', type:'income', title:'Зарплата', amount:100000.25, startDate:dstr(0, 5), repeat:'monthly', until:null, catId:'', tag:'Оплата труда', comment:'', exceptions:{}, _deleted:false, updatedAt:TS },
+    { id:'demo-plan-classes', type:'expense', title:'Занятия', amount:1250.50, startDate:shift(-14), repeat:'weekly', until:shift(28), catId:catIds[7], tag:'', comment:'Четыре занятия вперёд', exceptions:{}, _deleted:false, updatedAt:TS },
+    { id:'demo-plan-cashback', type:'income', title:'Годовой кэшбэк', amount:799.99, startDate:(Y - 1) + '-12-31', repeat:'yearly', until:null, catId:'', tag:'Кэшбэк', comment:'', exceptions:{}, _deleted:false, updatedAt:TS },
+  ];
+
   return {
     categories, catIds, catColors, catOblig, expenses, incomes, assets,
-    banks, creditBanks, limits, templates, deposits, investments, credits,
+    banks, creditBanks, limits, templates, deposits, investments, credits, plannedEvents,
     incomeTags, incomeTagColors,
     incomeTagOrder: ['Оплата труда', 'Подработка', 'Проценты', 'Кэшбэк', ''],
     specPlan,
@@ -10230,7 +10915,7 @@ function buildDemoDB(now){
 }
 
 function fillTestData(){
-  const hasData = ['expenses','incomes','assets','deposits','investments','templates'].some(k => (DB[k]||[]).length > 0);
+  const hasData = ['expenses','incomes','assets','deposits','investments','templates','plannedEvents'].some(k => (DB[k]||[]).length > 0);
   if(hasData){ toast('Сначала очистите данные'); return; }
   Object.assign(DB, buildDemoDB(new Date()));
   _ensureCatIds();
@@ -10245,7 +10930,7 @@ function fillTestData(){
 // listsMeta — вклады задваивались при заливке демо, а старые метки списков
 // при повторном подключении синка не давали списку с Drive победить дефолтный.
 function doClearData(){
-  ['expenses','incomes','assets','templates','deposits','investments','credits'].forEach(k => { DB[k] = []; });
+  ['expenses','incomes','assets','templates','deposits','investments','credits','plannedEvents'].forEach(k => { DB[k] = []; });
   DB.limits      = {};
   DB.specPlan    = {};
   DB.categories  = [...DEFAULT_CATS];
@@ -10401,7 +11086,7 @@ async function syncRequest(action, data, opts) {
 // Приложение знает, какой Code.gs ему нужен (APPS_SCRIPT_VERSION), а скрипт
 // подписывает ответы своей версией. Расхождение раньше было невидимым: после
 // обновления приложения синк молча работал по-старому, без хэша и копий.
-const APPS_SCRIPT_VERSION = '11.2';
+const APPS_SCRIPT_VERSION = '11.3';
 let _remoteScriptVersion = uiGet('scriptVersion', '');
 function _verLess(a, b){ // '10.4' < '10.5'; '<10.5' — заведомо старый
   if(String(a).startsWith('<')) return true;
@@ -10556,6 +11241,7 @@ async function testSync(){
 // ── Перерисовать активную вкладку (после merge данных с другого устройства) ──
 function renderCurrentPage(){
   if(currentPage==='budget') renderBudget();
+  else if(currentPage==='calendar') renderCalendar();
   else if(currentPage==='day') renderDay();
   else if(currentPage==='stats') renderStats();
   else if(currentPage==='assets') renderAssets();
@@ -11710,7 +12396,7 @@ function mergePullData(d){
 
   // ID-based arrays: last-write-wins by updatedAt — переносит правки и удаления.
   // Pull идёт до push, поэтому при равенстве побеждает локальное (строгое >).
-  ['expenses','incomes','assets','templates','deposits','investments','credits'].forEach(key => {
+  ['expenses','incomes','assets','templates','deposits','investments','credits','plannedEvents'].forEach(key => {
     if(!d[key]) return;
     const map = new Map();
     (DB[key]||[]).forEach(it => { if(it && it.id != null) map.set(it.id, it); });

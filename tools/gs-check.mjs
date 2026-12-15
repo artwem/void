@@ -732,6 +732,32 @@ check('callback отменяет только bot-расход и идемпот
   eq(typeof rejected.text, 'string', 'текст ошибки отмены');
 });
 
+check('не-force push старого клиента сохраняет plannedEvents независимо от Telegram.gs', () => {
+  for (const telegram of [true, false]) {
+    const current = { plannedEvents: [{ id: 'plan1', updatedAt: 100 }], expenses: [] };
+    const { context, state } = loadGs({ db: current, telegram });
+    const result = context.saveData(JSON.stringify({ expenses: [] }), false);
+    eq(result.ok, true, 'не-force push старого клиента принят');
+    eq(state.db.plannedEvents?.[0]?.id, 'plan1', 'plannedEvents сохранены без Telegram.gs: ' + !telegram);
+  }
+});
+
+check('не-force push нового клиента сохраняет явный пустой plannedEvents', () => {
+  const current = { plannedEvents: [{ id: 'plan1', updatedAt: 100 }], expenses: [] };
+  const { context, state } = loadGs({ db: current });
+  const result = context.saveData(JSON.stringify({ expenses: [], plannedEvents: [] }), false);
+  eq(result.ok, true, 'не-force push нового клиента принят');
+  eq(state.db.plannedEvents.length, 0, 'явный пустой plannedEvents не восстановлен с Drive');
+});
+
+check('force-restore без plannedEvents полностью заменяет файл', () => {
+  const current = { plannedEvents: [{ id: 'plan1', updatedAt: 100 }], expenses: [] };
+  const { context, state } = loadGs({ db: current });
+  const result = context.saveData(JSON.stringify({ expenses: [] }), true);
+  eq(result.ok, true, 'force-restore принят');
+  eq(Object.prototype.hasOwnProperty.call(state.db, 'plannedEvents'), false, 'старая коллекция plannedEvents не сохранена');
+});
+
 check('не-force push сохраняет bot-записи по id и updatedAt', () => {
   const current = { expenses: [
     { id: 'add100', amount: 100, updatedAt: 100, source: 'telegram' },

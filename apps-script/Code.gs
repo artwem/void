@@ -1,4 +1,4 @@
-// ===== BUDGET TRACKER APPS SCRIPT v11.2 — Drive Storage =====
+// ===== BUDGET TRACKER APPS SCRIPT v11.3 — Drive Storage =====
 // Деплой: Расширения → Apps Script → Развернуть → Новое развертывание
 // Тип: Веб-приложение | Выполнять как: Я | Доступ: Все
 // Данные хранятся в файле nto_data.json в Google Drive (не в таблице)
@@ -10,9 +10,9 @@
 
 const FILE_DATA = 'nto_data.json';
 const SECRET = '';
-// Версия скрипта уходит в каждом JSON-ответе (v11.2): приложение сверяет её со
+// Версия скрипта уходит в каждом JSON-ответе (v11.3): приложение сверяет её со
 // своей и в Настройках подсказывает, что скрипт пора переразвернуть.
-const VERSION = '11.2';
+const VERSION = '11.3';
 const BAK_PREFIX = 'nto_data.bak.';   // nto_data.bak.YYYY-MM-DD.json
 const BAK_KEEP = 7;                    // суточных копий храним столько
 
@@ -63,6 +63,13 @@ function getDataFile() {
   return null;
 }
 
+function _preservePlannedEvents(currentDb, incomingDb) {
+  if (!Object.prototype.hasOwnProperty.call(incomingDb, 'plannedEvents')) {
+    incomingDb.plannedEvents = currentDb.plannedEvents;
+  }
+  return incomingDb;
+}
+
 function saveData(content, force) {
   const lock = LockService.getScriptLock();
   try {
@@ -76,11 +83,13 @@ function saveData(content, force) {
         if (oldSize > 20000 && content.length < oldSize * 0.3) {
           return { error: 'Push отклонён: локальных данных заметно меньше, чем на Drive. Проверьте данные и нажмите «Выгрузить в Drive».' };
         }
+        // Старые клиенты не знают plannedEvents: сохраняем планы до merge bot-записей.
+        const currentDb = JSON.parse(file.getBlob().getDataAsString());
+        let incomingDb = _preservePlannedEvents(currentDb, JSON.parse(content));
         if (typeof _mergeTelegramExpenses === 'function') {
-          const currentDb = JSON.parse(file.getBlob().getDataAsString());
-          const incomingDb = JSON.parse(content);
-          content = JSON.stringify(_mergeTelegramExpenses(currentDb, incomingDb));
+          incomingDb = _mergeTelegramExpenses(currentDb, incomingDb);
         }
+        content = JSON.stringify(incomingDb);
       }
       backupIfDue(file);
       file.setContent(content);
