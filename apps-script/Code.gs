@@ -1,4 +1,4 @@
-// ===== BUDGET TRACKER APPS SCRIPT v11.3 — Drive Storage =====
+// ===== BUDGET TRACKER APPS SCRIPT v11.4 — Drive Storage =====
 // Деплой: Расширения → Apps Script → Развернуть → Новое развертывание
 // Тип: Веб-приложение | Выполнять как: Я | Доступ: Все
 // Данные хранятся в файле nto_data.json в Google Drive (не в таблице)
@@ -10,9 +10,9 @@
 
 const FILE_DATA = 'nto_data.json';
 const SECRET = '';
-// Версия скрипта уходит в каждом JSON-ответе (v11.3): приложение сверяет её со
+// Версия скрипта уходит в каждом JSON-ответе (v11.4): приложение сверяет её со
 // своей и в Настройках подсказывает, что скрипт пора переразвернуть.
-const VERSION = '11.3';
+const VERSION = '11.4';
 const BAK_PREFIX = 'nto_data.bak.';   // nto_data.bak.YYYY-MM-DD.json
 const BAK_KEEP = 7;                    // суточных копий храним столько
 
@@ -70,6 +70,14 @@ function _preservePlannedEvents(currentDb, incomingDb) {
   return incomingDb;
 }
 
+function _preserveTelegramNotifs(currentDb, incomingDb) {
+  if (!Object.prototype.hasOwnProperty.call(incomingDb, 'telegramNotifs') &&
+      Object.prototype.hasOwnProperty.call(currentDb, 'telegramNotifs')) {
+    incomingDb.telegramNotifs = currentDb.telegramNotifs;
+  }
+  return incomingDb;
+}
+
 function saveData(content, force) {
   const lock = LockService.getScriptLock();
   try {
@@ -86,6 +94,7 @@ function saveData(content, force) {
         // Старые клиенты не знают plannedEvents: сохраняем планы до merge bot-записей.
         const currentDb = JSON.parse(file.getBlob().getDataAsString());
         let incomingDb = _preservePlannedEvents(currentDb, JSON.parse(content));
+        incomingDb = _preserveTelegramNotifs(currentDb, incomingDb);
         if (typeof _mergeTelegramExpenses === 'function') {
           incomingDb = _mergeTelegramExpenses(currentDb, incomingDb);
         }

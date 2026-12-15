@@ -1,5 +1,8 @@
 // Проверки геометрии десктопной раскладки. Запуск: node tools/dt-check.mjs
 import { withPage, rect, cssOf, isVisible, scrollDown, resetScroll } from './harness.mjs';
+import { readFileSync } from 'node:fs';
+
+const TELEGRAM_GS_SOURCE = readFileSync(new URL('../apps-script/Telegram.gs', import.meta.url), 'utf8');
 
 const results = [];
 let current = null;
@@ -3976,12 +3979,12 @@ suite(390, 'идеи v1.83.0', () => {
       DB.syncUrl = 'http://sync.test/x'; renderSettings();
       const row = () => document.getElementById('sync-script-version').textContent;
       _noteScriptVersion('10.4'); res.old = row();
-      _noteScriptVersion('11.3'); res.cur = row();
+      _noteScriptVersion('11.4'); res.cur = row();
       res.less = [_verLess('10.4', '10.5'), _verLess('10.5', '10.5'), _verLess('10.10', '10.9'), _verLess('<10.5', '10.5')].join(',');
       const realFetch = window.fetch;
       window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true }) });
       await syncRequest('ping'); res.legacy = _remoteScriptVersion + '|' + row();
-      window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true, version: '11.3' }) });
+      window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true, version: '11.4' }) });
       await syncRequest('push', {}); res.signed = _remoteScriptVersion;
       // полный pull — файл данных без подписи: версию не трогает
       window.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ expenses: [] }) });
@@ -3991,13 +3994,13 @@ suite(390, 'идеи v1.83.0', () => {
       DB.syncUrl = ''; renderSettings();
       return res;
     });
-    if (!/v10\.4 · нужен v11\.3, обновите/.test(got.old)) throw new Error('старый скрипт: ' + got.old);
-    if (!/v11\.3 ✓/.test(got.cur)) throw new Error('актуальный скрипт: ' + got.cur);
+    if (!/v10\.4 · нужен v11\.4, обновите/.test(got.old)) throw new Error('старый скрипт: ' + got.old);
+    if (!/v11\.4 ✓/.test(got.cur)) throw new Error('актуальный скрипт: ' + got.cur);
     eq(got.less, 'true,false,false,true', 'сравнение версий');
     if (!/^<10\.5\|старый/.test(got.legacy)) throw new Error('ответ без version → старый: ' + got.legacy);
-    eq(got.signed, '11.3', 'версия из подписанного ответа');
-    eq(got.afterPull, '11.3', 'файл данных версию не сбивает');
-    eq(got.stored, '11.3', 'версия сохранена между запусками');
+    eq(got.signed, '11.4', 'версия из подписанного ответа');
+    eq(got.afterPull, '11.4', 'файл данных версию не сбивает');
+    eq(got.stored, '11.4', 'версия сохранена между запусками');
   });
 
   check('копии на Drive: список, восстановление, force-push', async p => {
@@ -4046,7 +4049,7 @@ suite(390, 'идеи v1.83.0', () => {
       closeModal('modal-backups');
       return document.getElementById('backups-list').textContent;
     });
-    if (!/разверните Apps Script v11\.3/.test(got)) throw new Error('подсказка: ' + got);
+    if (!/разверните Apps Script v11\.4/.test(got)) throw new Error('подсказка: ' + got);
   });
 
   check('в отчёте без прошлого года колонки «vs» нет', async p => {
@@ -4057,6 +4060,187 @@ suite(390, 'идеи v1.83.0', () => {
     });
     eq(got.yoy, 0, 'дельт нет — данных за прошлый год в фикстуре нет');
     eq(got.hdr, false, 'заголовок без «vs»');
+  });
+});
+
+suite(390, 'Telegram server parity — fixture', () => {
+  check('месячный прогноз совпадает в браузере и Apps Script', async p => {
+    const got = await p.evaluate(source => {
+      eval(source);
+      const now = new Date(), dayKey = today();
+      const client = _monthForecast(now.getFullYear(), now.getMonth());
+      const server = _telegramMonthForecast(DB, now.getFullYear(), now.getMonth(), dayKey);
+      return { client:client && client.total, server:server && server.total };
+    }, TELEGRAM_GS_SOURCE);
+    eq(got.server, got.client, 'total fixture');
+  });
+});
+
+suite(390, 'Telegram server parity — demo', () => {
+  check('прогноз и стоимость всех вкладов совпадают с клиентом', async p => {
+    const got = await p.evaluate(source => {
+      eval(source);
+      const now = new Date(), dayKey = today();
+      const client = _monthForecast(now.getFullYear(), now.getMonth());
+      const server = _telegramMonthForecast(DB, now.getFullYear(), now.getMonth(), dayKey);
+      return {
+        forecast:[client && client.total, server && server.total],
+        deposits:DB.deposits.map(d => [depositValueAt(d, d.endDate), _telegramDepositValueAt(d, d.endDate)]),
+      };
+    }, TELEGRAM_GS_SOURCE);
+    eq(got.forecast[0], got.forecast[1], 'total demo');
+    eq(JSON.stringify(got.deposits.map(pair => pair[0])), JSON.stringify(got.deposits.map(pair => pair[1])), 'depositValueAt demo');
+  });
+}, { demo:true });
+
+suite(390, 'Telegram-уведомления — настройки', () => {
+  const labels = ['Планы расходов','Планы доходов','Вклады','Грейс-период','Платежи сплитов','Обновление счетов','Инвестиционные снимки','День без расходов','Дневная сводка','Недельная сводка','Отрицательный прогноз'];
+  check('страница открывается из Settings и содержит master + 11 типов', async p => {
+    const got = await p.evaluate(expected => {
+      showPage('settings', document.getElementById('nav-settings'));
+      document.getElementById('telegram-notif-settings-row').click();
+      const buttons = [...document.querySelectorAll('#page-telegram-notifs button.sw-track')];
+      return {
+        page:currentPage,
+        active:document.getElementById('page-telegram-notifs').classList.contains('active'),
+        labels:[...document.querySelectorAll('.telegram-notif-type-row .setting-label')].map(el => el.textContent),
+        count:buttons.length,
+        aria:buttons.every(b => b.hasAttribute('aria-pressed') && b.type === 'button'),
+        master:document.getElementById('telegram-notifs-master').getAttribute('aria-pressed'),
+        hint:document.getElementById('telegram-notif-hint').textContent.toLowerCase(),
+        threshold:document.querySelectorAll('#page-telegram-notifs #notif-threshold').length,
+      };
+    }, labels);
+    eq(got.page, 'telegram-notifs', 'page name');
+    eq(got.active, true, 'page active');
+    eq(JSON.stringify(got.labels), JSON.stringify(labels), 'точные подписи типов');
+    eq(got.count, 12, 'master + 11 switches');
+    eq(got.aria, true, 'кнопки и aria-pressed');
+    eq(got.master, 'false', 'общий opt-in выключен');
+    eq(['drive','бот','09:00','21:00'].every(s => got.hint.includes(s)), true, 'подсказка: ' + got.hint);
+    eq(got.threshold, 0, 'лимита на Telegram-странице нет');
+  });
+
+  check('переключатели сохраняют значения, updatedAt и один syncCycle', async p => {
+    const got = await p.evaluate(() => {
+      DB.telegramNotifs = _defaultTelegramNotifs();
+      DB.syncUrl = 'http://sync.test/x';
+      let saves = 0, syncs = 0;
+      const realSave = window.saveDB, realSync = window.syncCycle;
+      window.saveDB = () => { saves++; };
+      window.syncCycle = () => { syncs++; return Promise.resolve(); };
+      toggleTelegramNotifs();
+      const master = DB.telegramNotifs.enabled && DB.telegramNotifs.updatedAt > 0;
+      toggleTelegramNotifType('assets');
+      const type = DB.telegramNotifs.types.assets === false && DB.telegramNotifs.types.deposits === true;
+      renderTelegramNotifSettings();
+      const enabledControls = [...document.querySelectorAll('#telegram-notif-types button')].every(b => !b.disabled);
+      toggleTelegramNotifs();
+      const disabledControls = [...document.querySelectorAll('#telegram-notif-types button')].every(b => b.disabled);
+      const preserved = DB.telegramNotifs.types.assets === false && DB.telegramNotifs.types.deposits === true;
+      DB.telegramNotifs.enabled = true;
+      DB.syncUrl = '';
+      toggleTelegramNotifType('deposits');
+      const offline = DB.telegramNotifs.types.deposits === false && syncs === 3;
+      window.saveDB = realSave; window.syncCycle = realSync;
+      return { master, type, enabledControls, disabledControls, preserved, offline, saves, syncs };
+    });
+    eq(got.master, true, 'master и timestamp');
+    eq(got.type, true, 'меняется только выбранный тип');
+    eq(got.enabledControls, true, 'controls доступны при enabled');
+    eq(got.disabledControls, true, 'controls disabled при master off');
+    eq(got.preserved, true, 'master off не сбрасывает типы');
+    eq(got.offline, true, 'без URL нет syncCycle: ' + JSON.stringify(got));
+    eq(got.saves, 4, 'saveDB на каждое изменение');
+    eq(got.syncs, 3, 'по одному syncCycle при каждом изменении с URL');
+  });
+
+  check('возврат в Settings, сохранение render и отсутствие overflow', async p => {
+    const got = await p.evaluate(() => {
+      showPage('telegram-notifs');
+      DB.telegramNotifs.types.weeklySummary = false;
+      renderTelegramNotifSettings();
+      const before = document.getElementById('telegram-notif-type-weeklySummary').getAttribute('aria-pressed');
+      document.getElementById('telegram-notifs-back').click();
+      const back = currentPage;
+      const threshold = DB.notifThreshold;
+      saveNotifThreshold(77);
+      return { before, back, threshold, after:DB.notifThreshold, overflow:document.documentElement.scrollWidth > innerWidth };
+    });
+    eq(got.before, 'false', 'render сохраняет выбор');
+    eq(got.back, 'settings', 'назад в настройки');
+    eq(got.after, 77, 'старый browser threshold работает');
+    eq(got.overflow, false, 'нет horizontal overflow 390');
+  });
+});
+
+suite(1280, 'Telegram-уведомления — настройки десктоп', () => {
+  check('подстраница не переполняет широкий экран', async p => {
+    const got = await p.evaluate(() => {
+      showPage('telegram-notifs');
+      const r = document.getElementById('page-telegram-notifs').getBoundingClientRect();
+      return { width:r.width, overflow:document.documentElement.scrollWidth > innerWidth, active:document.getElementById('page-telegram-notifs').classList.contains('active') };
+    });
+    eq(got.active, true, 'страница активна');
+    eq(got.width > 0, true, 'ширина страницы');
+    eq(got.overflow, false, 'нет horizontal overflow 1280');
+  });
+});
+
+suite(390, 'Telegram-уведомления — данные и синхронизация', () => {
+  check('клиент ожидает Apps Script 11.4', async p => {
+    eq(await p.evaluate(() => APPS_SCRIPT_VERSION), '11.4', 'APPS_SCRIPT_VERSION');
+  });
+  const keys = ['plannedExpenses','plannedIncomes','deposits','grace','splits','assets','investments','missedExpenses','dailySummary','weeklySummary','negativeForecast'];
+  check('defaults независимы, все типы включены до общего opt-in и попадают в payload', async p => {
+    const got = await p.evaluate(keys => {
+      const a = _defaultTelegramNotifs(), b = _defaultTelegramNotifs();
+      a.types.assets = false;
+      DB.telegramNotifs = a;
+      return { enabled:a.enabled, updatedAt:a.updatedAt, other:b.types.assets, keys:keys.filter(k => k !== 'assets' && a.types[k] !== true), payload:buildPayload().telegramNotifs };
+    }, keys);
+    eq(got.enabled, false, 'общий выключатель по умолчанию');
+    eq(got.updatedAt, 0, 'updatedAt по умолчанию');
+    eq(got.other, true, 'types не делят ссылки');
+    eq(got.keys.length, 0, 'все 11 типов есть и включены');
+    eq(got.payload.enabled, false, 'настройки в payload');
+  });
+
+  check('merge Telegram-настроек использует строгий LWW и сохраняет local при отсутствии поля', async p => {
+    const got = await p.evaluate(() => {
+      DB.telegramNotifs = { enabled:false, updatedAt:100, types:{assets:true} };
+      mergePullData({ telegramNotifs:{ enabled:true, updatedAt:200, types:{assets:false} } });
+      const newer = DB.telegramNotifs.enabled === true && DB.telegramNotifs.types.assets === false;
+      mergePullData({ telegramNotifs:{ enabled:false, updatedAt:100, types:{assets:true} } });
+      const older = DB.telegramNotifs.enabled;
+      mergePullData({ telegramNotifs:{ enabled:false, updatedAt:200, types:{assets:true} } });
+      const equal = DB.telegramNotifs.enabled;
+      mergePullData({});
+      return { newer, older, equal, missing:DB.telegramNotifs.enabled, changed:_mergeTelegramNotifs({}) };
+    });
+    eq(got.newer, true, 'более свежий remote выиграл');
+    eq(got.older, true, 'старый remote не перезаписал');
+    eq(got.equal, true, 'равный updatedAt оставил local');
+    eq(got.missing, true, 'отсутствующее поле не затирает local');
+    eq(got.changed, false, 'пустой merge не сообщает изменение');
+  });
+
+  check('backup восстанавливает Telegram-настройки, старая копия сохраняет текущие, очистка выключает отправку', async p => {
+    const got = await p.evaluate(() => {
+      const base = { categories:['Копия'], catIds:['solo'], expenses:[], incomes:[], assets:[], banks:[], creditBanks:[], limits:{} };
+      DB.telegramNotifs = { enabled:false, updatedAt:100, types:{assets:true} };
+      _applyRestoredData({ ...base, telegramNotifs:{ enabled:true, updatedAt:100, types:{assets:false} } }, true);
+      const restored = DB.telegramNotifs.enabled === true && DB.telegramNotifs.types.assets === false && DB.telegramNotifs.updatedAt > 100;
+      const before = DB.telegramNotifs;
+      _applyRestoredData(base, false);
+      const preserved = DB.telegramNotifs === before;
+      doClearData();
+      return { restored, preserved, cleared:DB.telegramNotifs.enabled, types:Object.keys(DB.telegramNotifs.types).length };
+    });
+    eq(got.restored, true, 'поле восстановлено и перештамповано');
+    eq(got.preserved, true, 'старая копия не меняет настройки');
+    eq(got.cleared, false, 'очистка выключает отправку');
+    eq(got.types, 11, 'очистка восстанавливает все типы');
   });
 });
 

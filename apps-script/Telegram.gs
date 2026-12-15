@@ -1,17 +1,29 @@
 // ===== TELEGRAM BOT — необязательный модуль Code.gs =====
 // Для бота оба файла находятся в одном Apps Script-проекте и глобальном контексте.
 
+function _telegramSafeError(err) {
+  const token = PropertiesService.getScriptProperties().getProperty('TELEGRAM_BOT_TOKEN');
+  let text = String(err && err.message || err || '');
+  if (token) text = text.split(token).join('[redacted]');
+  return text.replace(/(https:\/\/api\.telegram\.org\/bot)[^\/\s]+/g, '$1[redacted]');
+}
+
 function _telegramApi(method, payload) {
   const token = PropertiesService.getScriptProperties().getProperty('TELEGRAM_BOT_TOKEN');
-  const response = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, {
-    method: 'post',
-    contentType: 'application/json',
-    payload: JSON.stringify(payload),
-    muteHttpExceptions: true,
-  });
+  let response;
+  try {
+    response = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true,
+    });
+  } catch(err) {
+    throw new Error(_telegramSafeError(err));
+  }
   const result = JSON.parse(response.getContentText());
   if (!result || result.ok !== true) {
-    throw new Error('Telegram API ' + method + ': ' + (result && result.description || 'ok:false'));
+    throw new Error('Telegram API ' + method + ': ' + _telegramSafeError(result && result.description || 'ok:false'));
   }
   return result;
 }
@@ -22,17 +34,17 @@ function deleteTelegramWebhook() {
 
 function disableTelegram() {
   ScriptApp.getProjectTriggers().forEach(function(trigger) {
-    if (trigger.getHandlerFunction() === 'pollTelegramUpdates') ScriptApp.deleteTrigger(trigger);
+    const handler = trigger.getHandlerFunction();
+    if (handler === 'pollTelegramUpdates' || handler === 'sendTelegramNotifications') ScriptApp.deleteTrigger(trigger);
   });
   deleteTelegramWebhook();
 }
 
 function setupTelegramPolling() {
   deleteTelegramWebhook();
-  const exists = ScriptApp.getProjectTriggers().some(function(trigger) {
-    return trigger.getHandlerFunction() === 'pollTelegramUpdates';
-  });
-  if (!exists) ScriptApp.newTrigger('pollTelegramUpdates').timeBased().everyMinutes(1).create();
+  const handlers = ScriptApp.getProjectTriggers().map(function(trigger) { return trigger.getHandlerFunction(); });
+  if (handlers.indexOf('pollTelegramUpdates') < 0) ScriptApp.newTrigger('pollTelegramUpdates').timeBased().everyMinutes(1).create();
+  if (handlers.indexOf('sendTelegramNotifications') < 0) ScriptApp.newTrigger('sendTelegramNotifications').timeBased().everyHours(1).create();
 }
 
 function pollTelegramUpdates() {
@@ -52,6 +64,643 @@ function pollTelegramUpdates() {
     }
     props.setProperty('TELEGRAM_UPDATE_OFFSET', String(update.update_id + 1));
   });
+}
+
+function _telegramCalDateStr(date) {
+  return date.getUTCFullYear() + '-' + String(date.getUTCMonth() + 1).padStart(2, '0') + '-' + String(date.getUTCDate()).padStart(2, '0');
+}
+
+function _telegramCalDate(dateStr) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr || '');
+  if (!match) return null;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12));
+  return _telegramCalDateStr(date) === dateStr ? date : null;
+}
+
+function _telegramCalAddDays(dateStr, days) {
+  const date = _telegramCalDate(dateStr);
+  if (!date) return '';
+  date.setUTCDate(date.getUTCDate() + days);
+  return _telegramCalDateStr(date);
+}
+
+function _telegramCalDiff(from, to) {
+  const start = _telegramCalDate(from), end = _telegramCalDate(to);
+  return start && end ? Math.round((end - start) / 86400000) : null;
+}
+
+function _telegramCalMatchesDate(series, dateStr) {
+  if (!series) return false;
+  const start = _telegramCalDate(series.startDate), target = _telegramCalDate(dateStr);
+  if (!start || !target || dateStr < series.startDate || (series.until && dateStr > series.until)) return false;
+  const repeat = series.repeat || 'none';
+  if (repeat === 'none') return dateStr === series.startDate;
+  if (repeat === 'weekly') return Math.round((target - start) / 86400000) % 7 === 0;
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0, 12)).getUTCDate();
+  if (repeat === 'monthly') return target.getUTCDate() === Math.min(start.getUTCDate(), lastDay);
+  if (repeat === 'yearly') return target.getUTCMonth() === start.getUTCMonth() && target.getUTCDate() === Math.min(start.getUTCDate(), lastDay);
+  return false;
+}
+
+function _telegramCalendarFact(occurrence, db) {
+  if (!occurrence || !occurrence.factId) return null;
+  const list = occurrence.type === 'income' ? (db.incomes || []) : (db.expenses || []);
+  return list.find(function(item) { return item && item.id === occurrence.factId && !item._deleted; }) || null;
+}
+
+function _telegramCalendarOccurrences(db, y, m) {
+  const out = [];
+  const fields = ['amount', 'title', 'comment', 'catId', 'tag'];
+  const apply = function(occ, src, includeDate) {
+    if (!src || typeof src !== 'object') return;
+    fields.forEach(function(key) { if (Object.prototype.hasOwnProperty.call(src, key)) occ[key] = src[key]; });
+    if (includeDate && Object.prototype.hasOwnProperty.call(src, 'date')) occ.date = src.date;
+  };
+  const make = function(plan, originDate, rawEx) {
+    const ex = rawEx && typeof rawEx === 'object' ? rawEx : {};
+    const occ = {
+      key: plan.id + ':' + originDate,
+      planId: plan.id,
+      originDate: originDate,
+      date: ex.date || originDate,
+      type: plan.type,
+      title: plan.title || '',
+      amount: plan.amount,
+      catId: plan.catId || '',
+      tag: plan.tag || '',
+      comment: plan.comment || '',
+      factId: ex.factId || null,
+      confirmed: false,
+    };
+    apply(occ, ex, false);
+    occ.confirmed = !!_telegramCalendarFact(occ, db);
+    if (occ.confirmed && ex.snapshot && typeof ex.snapshot === 'object' && !Array.isArray(ex.snapshot)) apply(occ, ex.snapshot, true);
+    return occ;
+  };
+  const month = y + '-' + String(m + 1).padStart(2, '0');
+  const days = new Date(Date.UTC(y, m + 1, 0, 12)).getUTCDate();
+  const plans = Array.isArray(db.plannedEvents) ? db.plannedEvents : [];
+  plans.forEach(function(plan) {
+    if (!plan || plan._deleted || !_telegramCalDate(plan.startDate)) return;
+    const exceptions = plan.exceptions && typeof plan.exceptions === 'object' && !Array.isArray(plan.exceptions) ? plan.exceptions : {};
+    for (let day = 1; day <= days; day++) {
+      const date = month + '-' + String(day).padStart(2, '0');
+      if (!_telegramCalMatchesDate(plan, date)) continue;
+      const ex = exceptions[date] || {};
+      if (ex.skip || (ex.date && ex.date !== date)) continue;
+      out.push(make(plan, date, ex));
+    }
+    Object.keys(exceptions).forEach(function(originDate) {
+      const ex = exceptions[originDate];
+      if (!ex || ex.skip || !ex.date || ex.date === originDate || !_telegramCalDate(originDate)) return;
+      const moved = _telegramCalDate(ex.date);
+      if (!moved || _telegramCalDateStr(moved).slice(0, 7) !== month) return;
+      if (!_telegramCalMatchesDate(plan, originDate)) {
+        const snapshot = ex.snapshot && typeof ex.snapshot === 'object' && !Array.isArray(ex.snapshot) ? ex.snapshot : null;
+        const effectiveDate = snapshot && _telegramCalDate(snapshot.date) ? snapshot.date : ex.date;
+        const confirmedBeforeUntil = plan.until && originDate > plan.until && effectiveDate <= plan.until && _telegramCalendarFact({ type:plan.type, factId:ex.factId }, db);
+        if (!confirmedBeforeUntil) return;
+      }
+      out.push(make(plan, originDate, ex));
+    });
+  });
+  return out.sort(function(a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+}
+
+function _telegramFmtMoney(value) {
+  const rounded = Math.round((Number(value) || 0) * 100) / 100;
+  const parts = rounded.toFixed(2).split('.');
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return parts.join(',') + ' ₽';
+}
+
+function _telegramFmtDate(dateStr) {
+  const parts = String(dateStr || '').split('-');
+  return parts.length === 3 ? parts[2] + '.' + parts[1] + '.' + parts[0] : String(dateStr || '');
+}
+
+function _telegramDatedCandidate(base, dayKey) {
+  const diff = _telegramCalDiff(base.date, dayKey);
+  let stage = null, status = '';
+  if (diff === -3) { stage = 'upcoming'; status = 'Скоро'; }
+  else if (diff === 0) { stage = 'due'; status = 'Сегодня'; }
+  else if (diff >= 1 && diff <= 30) { stage = 'overdue'; status = 'Просрочено'; }
+  if (!stage) return null;
+  return {
+    key: base.key + ':' + stage,
+    type: base.type,
+    text: (base.title || 'Событие') + ' — ' + _telegramFmtMoney(base.amount) + '\n' + status + ': ' + _telegramFmtDate(base.date) + (stage === 'overdue' && base.note ? '\n' + base.note : ''),
+    cooldownDays: stage === 'overdue' ? 3 : 0,
+  };
+}
+
+function _telegramDepDays(from, to) {
+  const days = _telegramCalDiff(from, to);
+  return days === null ? 0 : Math.max(0, days);
+}
+
+function _telegramDepAccrualDates(deposit) {
+  if (!_telegramCalDate(deposit.openDate) || !_telegramCalDate(deposit.endDate) || deposit.endDate < deposit.openDate) return [];
+  const dates = [];
+  const parts = deposit.openDate.split('-').map(Number);
+  let y = parts[0], m = parts[1];
+  const openDay = parts[2];
+  for (;;) {
+    m++;
+    if (m > 12) { m = 1; y++; }
+    const last = new Date(Date.UTC(y, m, 0, 12)).getUTCDate();
+    const date = y + '-' + String(m).padStart(2, '0') + '-' + String(Math.min(openDay, last)).padStart(2, '0');
+    if (date >= deposit.endDate) break;
+    dates.push(date);
+  }
+  dates.push(deposit.endDate);
+  return dates;
+}
+
+function _telegramDepAccrualRows(deposit, uptoStr, rate) {
+  const r = (Number(rate) || 0) / 100;
+  const stop = uptoStr < deposit.endDate ? uptoStr : deposit.endDate;
+  const contributions = (deposit.contributions || []).filter(function(c) { return c && _telegramCalDate(c.date) && c.date <= stop; });
+  const rows = [];
+  let body = Number(deposit.amount) || 0, previous = deposit.openDate, index = 0;
+  _telegramDepAccrualDates(deposit).forEach(function(accrualDate) {
+    if (accrualDate > stop) return;
+    let interest = 0, segmentStart = previous, currentBody = body;
+    while (index < contributions.length && contributions[index].date <= accrualDate) {
+      interest += currentBody * r * _telegramDepDays(segmentStart, contributions[index].date) / 365;
+      currentBody += Number(contributions[index].amount) || 0;
+      segmentStart = contributions[index].date;
+      index++;
+    }
+    interest += currentBody * r * _telegramDepDays(segmentStart, accrualDate) / 365;
+    const override = deposit.accruals ? deposit.accruals[accrualDate] : undefined;
+    if (override != null) interest = Number(override) || 0;
+    rows.push({ date:accrualDate, interest:interest, override:override != null });
+    body = currentBody + interest;
+    previous = accrualDate;
+  });
+  while (index < contributions.length) { body += Number(contributions[index].amount) || 0; index++; }
+  return { rows:rows, value:body };
+}
+
+function _telegramDepositValueAt(deposit, dateStr) {
+  if (!deposit || !_telegramCalDate(dateStr) || !_telegramCalDate(deposit.openDate) || !_telegramCalDate(deposit.endDate)) return 0;
+  if (deposit.finalAmount && dateStr >= deposit.endDate) return Math.round(deposit.finalAmount);
+  const stop = dateStr < deposit.endDate ? dateStr : deposit.endDate;
+  const rate = (Number(deposit.rate) || 0) / 100;
+  const contributions = (deposit.contributions || []).filter(function(c) { return c && _telegramCalDate(c.date) && c.date <= stop; });
+  if (deposit.capitalization === 'end') {
+    if (dateStr < deposit.endDate) return Math.round((Number(deposit.amount) || 0) + contributions.reduce(function(sum, c) { return sum + (Number(c.amount) || 0); }, 0));
+    const value = (Number(deposit.amount) || 0) * (1 + rate * _telegramDepDays(deposit.openDate, deposit.endDate) / 365) +
+      contributions.reduce(function(sum, c) { return sum + (Number(c.amount) || 0) * (1 + rate * _telegramDepDays(c.date, deposit.endDate) / 365); }, 0);
+    return Math.round(value);
+  }
+  return Math.round(_telegramDepAccrualRows(deposit, dateStr, deposit.rate).value);
+}
+
+function _telegramDatedCandidates(db, dayKey) {
+  const date = _telegramCalDate(dayKey);
+  if (!date) return [];
+  const occurrences = [];
+  for (let offset = -1; offset <= 1; offset++) {
+    const shifted = new Date(date.getTime());
+    shifted.setUTCMonth(shifted.getUTCMonth() + offset);
+    occurrences.push.apply(occurrences, _telegramCalendarOccurrences(db, shifted.getUTCFullYear(), shifted.getUTCMonth()));
+  }
+  const seen = {};
+  const out = [];
+  const add = function(base) {
+    const candidate = _telegramDatedCandidate(base, dayKey);
+    if (candidate) out.push(candidate);
+  };
+  occurrences.forEach(function(occ) {
+    if (occ.confirmed || seen[occ.key]) return;
+    seen[occ.key] = true;
+    add({
+      key: 'plan:' + occ.planId + ':' + occ.originDate,
+      type: occ.type === 'income' ? 'plannedIncomes' : 'plannedExpenses',
+      title: occ.title,
+      amount: occ.amount,
+      date: occ.date,
+    });
+  });
+  (db.deposits || []).forEach(function(deposit) {
+    if (!deposit || deposit._deleted || deposit.closedAt || !_telegramCalDate(deposit.openDate) || !_telegramCalDate(deposit.endDate) || deposit.openDate > deposit.endDate) return;
+    add({
+      key: 'deposit:' + deposit.id + ':' + deposit.endDate,
+      type: 'deposits',
+      title: 'Вклад ' + (deposit.name || ''),
+      amount: _telegramDepositValueAt(deposit, deposit.endDate),
+      date: deposit.endDate,
+      note: 'Откройте приложение и перенесите вклад в банк.',
+    });
+  });
+  (db.credits || []).forEach(function(credit) {
+    if (!credit || credit._deleted) return;
+    if (credit.kind === 'grace' && _telegramCalDate(credit.graceEnd)) {
+      add({ key:'grace:' + credit.id + ':' + credit.graceEnd, type:'grace', title:'Грейс ' + (credit.bank || ''), amount:credit.payoffAmount, date:credit.graceEnd });
+    } else if (credit.kind === 'split') {
+      (credit.payments || []).forEach(function(payment, index) {
+        if (!payment || payment.paid || !_telegramCalDate(payment.date)) return;
+        add({ key:'split:' + credit.id + ':' + index + ':' + payment.date, type:'splits', title:'Сплит ' + (credit.name || ''), amount:payment.amount, date:payment.date });
+      });
+    }
+  });
+  return out;
+}
+
+function _telegramInvValueAt(investment, dateStr) {
+  const dates = Object.keys(investment.snapshots || {}).sort();
+  const past = dates.filter(function(date) { return date <= dateStr; });
+  if (!past.length) return 0;
+  const base = past[past.length - 1];
+  const included = investment.snapshotContribs && investment.snapshotContribs[base];
+  const later = (investment.contributions || []).filter(function(c) {
+    return c && !c._deleted && _telegramCalDate(c.date) && c.date <= dateStr &&
+      (c.date > base || (c.date === base && Array.isArray(included) && included.indexOf(c.id) < 0));
+  }).reduce(function(sum, c) { return sum + (Number(c.amount) || 0); }, 0);
+  return Math.round(((Number(investment.snapshots[base]) || 0) + later) * 100) / 100;
+}
+
+function _telegramInvIsArchived(investment, dayKey) {
+  if (investment._deleted) return false;
+  const hasSnapshot = Object.keys(investment.snapshots || {}).some(function(date) { return date <= dayKey; });
+  return hasSnapshot && _telegramInvValueAt(investment, dayKey) === 0;
+}
+
+function _telegramActivityCandidates(db, dayKey, slot) {
+  if (slot !== 'morning' || !_telegramCalDate(dayKey)) return [];
+  const out = [];
+  const day = Number(dayKey.slice(-2));
+  const hasSnapshot = (db.assets || []).some(function(asset) { return asset && !asset._deleted && asset.date === dayKey; });
+  if ((day === 1 || day === 16) && !hasSnapshot) {
+    out.push({ key:'assets:' + dayKey, type:'assets', text:'Обновите остатки по счетам за ' + _telegramFmtDate(dayKey), cooldownDays:0 });
+  }
+  (db.investments || []).forEach(function(investment) {
+    if (!investment || investment._deleted || !investment.snapshots || typeof investment.snapshots !== 'object') return;
+    const dates = Object.keys(investment.snapshots).filter(_telegramCalDate).sort();
+    if (!dates.length || _telegramInvIsArchived(investment, dayKey)) return;
+    const last = dates[dates.length - 1];
+    const age = _telegramCalDiff(last, dayKey);
+    if (age <= 30) return;
+    out.push({
+      key:'investment:' + investment.id + ':' + last,
+      type:'investments',
+      text:'Обновите стоимость ' + (investment.name || 'инвестсчёта') + '. Последний снимок: ' + _telegramFmtDate(last),
+      cooldownDays:7,
+    });
+  });
+  return out;
+}
+
+function _telegramFactTotals(db, from, to) {
+  const totals = { expenses:0, expenseCount:0, incomes:0, incomeCount:0 };
+  (db.expenses || []).forEach(function(expense) {
+    if (!expense || expense._deleted || !_telegramCalDate(expense.date) || expense.date < from || expense.date > to) return;
+    totals.expenses += Number(expense.amount) || 0;
+    totals.expenseCount++;
+  });
+  (db.incomes || []).forEach(function(income) {
+    if (!income || income._deleted || !_telegramCalDate(income.date) || income.date < from || income.date > to) return;
+    totals.incomes += Number(income.amount) || 0;
+    totals.incomeCount++;
+  });
+  totals.balance = totals.incomes - totals.expenses;
+  return totals;
+}
+
+function _telegramFmtSignedMoney(value) {
+  return (value > 0 ? '+' : '') + _telegramFmtMoney(value);
+}
+
+function _telegramSummaryCandidates(db, dayKey, slot) {
+  if (slot !== 'evening' || !_telegramCalDate(dayKey)) return [];
+  const out = [];
+  const daily = _telegramFactTotals(db, dayKey, dayKey);
+  if (!daily.expenseCount) {
+    out.push({ key:'missed:' + dayKey, type:'missedExpenses', text:'Сегодня нет расходов. Если они были — не забудьте внести.', cooldownDays:0 });
+  }
+  out.push({
+    key:'daily:' + dayKey,
+    type:'dailySummary',
+    text:'Сводка за ' + _telegramFmtDate(dayKey) +
+      '\nРасходы: ' + daily.expenseCount + ' · ' + _telegramFmtMoney(daily.expenses) +
+      '\nДоходы: ' + daily.incomeCount + ' · ' + _telegramFmtMoney(daily.incomes) +
+      '\nБаланс: ' + _telegramFmtSignedMoney(daily.balance),
+    cooldownDays:0,
+  });
+  const date = _telegramCalDate(dayKey);
+  if (date.getUTCDay() === 0) {
+    const from = _telegramCalAddDays(dayKey, -6);
+    const weekly = _telegramFactTotals(db, from, dayKey);
+    const categories = {};
+    (db.expenses || []).forEach(function(expense) {
+      if (!expense || expense._deleted || !_telegramCalDate(expense.date) || expense.date < from || expense.date > dayKey) return;
+      const index = Number(expense.cat);
+      const name = (db.categories || [])[index] || 'Без категории';
+      if (!categories[name]) categories[name] = 0;
+      categories[name] += Number(expense.amount) || 0;
+    });
+    const top = Object.keys(categories).map(function(name) { return { name:name, amount:categories[name] }; })
+      .sort(function(a, b) { return b.amount - a.amount || a.name.localeCompare(b.name, 'ru'); }).slice(0, 3);
+    out.push({
+      key:'weekly:' + dayKey,
+      type:'weeklySummary',
+      text:'Сводка недели ' + _telegramFmtDate(from) + ' — ' + _telegramFmtDate(dayKey) +
+        '\nРасходы: ' + weekly.expenseCount + ' · ' + _telegramFmtMoney(weekly.expenses) +
+        '\nДоходы: ' + weekly.incomeCount + ' · ' + _telegramFmtMoney(weekly.incomes) +
+        '\nБаланс: ' + _telegramFmtSignedMoney(weekly.balance) +
+        (top.length ? '\n' + top.map(function(item) { return item.name + ': ' + _telegramFmtMoney(item.amount); }).join('\n') : ''),
+      cooldownDays:0,
+    });
+  }
+  return out;
+}
+
+function _telegramNotificationCandidates(db, dayKey, slot) {
+  const out = slot === 'morning' ? _telegramDatedCandidates(db, dayKey) : [];
+  return out.concat(_telegramActivityCandidates(db, dayKey, slot), _telegramSummaryCandidates(db, dayKey, slot));
+}
+
+function _telegramMonthExpenses(db, y, m) {
+  const key = y + '-' + String(m + 1).padStart(2, '0');
+  return (db.expenses || []).filter(function(e) { return e && !e._deleted && _telegramCalDate(e.date) && e.date.slice(0, 7) === key; });
+}
+
+function _telegramIsObligCat(db, ci) {
+  const id = (db.catIds || [])[ci];
+  return !!(id && db.catOblig && db.catOblig[id]);
+}
+
+function _telegramIsOneoff(db, e) {
+  return !!e.oneoff || (!!e.special && !_telegramIsObligCat(db, e.cat));
+}
+
+function _telegramIsOblig(db, e) {
+  return _telegramIsObligCat(db, e.cat) && !_telegramIsOneoff(db, e);
+}
+
+function _telegramIsSpec(db, e) {
+  return _telegramIsOneoff(db, e) || _telegramIsObligCat(db, e.cat);
+}
+
+function _telegramSpecialCatStats(db, exps) {
+  const map = {};
+  exps.forEach(function(e) {
+    if (!_telegramIsOblig(db, e)) return;
+    if (!map[e.cat]) map[e.cat] = { sum:0, topDay:0, topAmt:-1 };
+    map[e.cat].sum += Number(e.amount) || 0;
+    if ((Number(e.amount) || 0) > map[e.cat].topAmt) {
+      map[e.cat].topAmt = Number(e.amount) || 0;
+      map[e.cat].topDay = Number(e.date.slice(-2));
+    }
+  });
+  return map;
+}
+
+function _telegramGuessSpecialDay(days) {
+  if (!days.length) return null;
+  if (days.length === 1) return days[0];
+  const sorted = days.slice().sort(function(a, b) { return a - b; });
+  if (sorted[sorted.length - 1] - sorted[0] > 3) return null;
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+}
+
+function _telegramSpecialForecastByCat(db, curExps, histMonthsExps) {
+  const curMap = _telegramSpecialCatStats(db, curExps);
+  const monthsWithData = Math.max(1, histMonthsExps.filter(function(h) { return h.exps.length; }).length);
+  const histByCat = {};
+  histMonthsExps.forEach(function(h) {
+    const map = _telegramSpecialCatStats(db, h.exps);
+    Object.keys(map).forEach(function(ci) {
+      if (!histByCat[ci]) histByCat[ci] = [];
+      histByCat[ci].push(map[ci]);
+    });
+  });
+  const result = [];
+  Object.keys(histByCat).forEach(function(ciStr) {
+    const ci = Number(ciStr), hist = histByCat[ciStr];
+    if (hist.length < 2) return;
+    const avgSum = hist.reduce(function(sum, h) { return sum + h.sum; }, 0) / hist.length;
+    const plan = avgSum * (Math.min(hist.length, monthsWithData) / monthsWithData);
+    const spent = (curMap[ci] && curMap[ci].sum) || 0;
+    const unpaid = Math.max(0, plan - spent);
+    if (unpaid <= 0) return;
+    result.push({ cat:ci, unpaid:unpaid, guessDay:_telegramGuessSpecialDay(hist.map(function(h) { return h.topDay; })) });
+  });
+  return result;
+}
+
+function _telegramApplySpecPlan(db, y, m, forecast) {
+  const overrides = (db.specPlan || {})[y + '-' + String(m + 1).padStart(2, '0')] || {};
+  const ids = Object.keys(overrides).filter(function(id) { return _telegramIsObligCat(db, (db.catIds || []).indexOf(id)); });
+  if (!ids.length) return forecast;
+  const out = forecast.map(function(item) {
+    const id = (db.catIds || [])[item.cat];
+    return id && overrides[id] != null ? { ...item, unpaid:Math.max(0, overrides[id]), manual:true, autoUnpaid:item.unpaid } : item;
+  });
+  ids.forEach(function(id) {
+    const ci = (db.catIds || []).indexOf(id);
+    if (ci < 0 || out.some(function(item) { return item.cat === ci; })) return;
+    out.push({ cat:ci, unpaid:Math.max(0, overrides[id]), guessDay:null, manual:true, autoUnpaid:0 });
+  });
+  return out;
+}
+
+function _telegramSpecialForecastCumLine(forecast, currentDay, daysInMonth) {
+  const extra = Array.from({ length:daysInMonth }, function() { return 0; });
+  forecast.forEach(function(item) {
+    const unpaid = item.unpaid, guessDay = item.guessDay;
+    if (guessDay != null && guessDay >= currentDay + 1) {
+      const index = Math.min(guessDay, daysInMonth) - 1;
+      if (index >= 0) extra[index] += unpaid;
+    } else if (guessDay != null) {
+      const index = Math.min(currentDay + 1, daysInMonth) - 1;
+      if (index >= 0) extra[index] += unpaid;
+    } else {
+      const remainDays = daysInMonth - currentDay;
+      if (remainDays > 0) {
+        const per = unpaid / remainDays;
+        for (let day = currentDay + 1; day <= daysInMonth; day++) extra[day - 1] += per;
+      }
+    }
+  });
+  let acc = 0;
+  return extra.map(function(value) { acc += value; return acc; });
+}
+
+function _telegramMonthForecast(db, y, m, dayKey) {
+  const todayDate = _telegramCalDate(dayKey);
+  if (!todayDate || todayDate.getUTCFullYear() !== y || todayDate.getUTCMonth() !== m) return null;
+  const currentDay = Number(dayKey.slice(-2));
+  const daysInMonth = new Date(Date.UTC(y, m + 1, 0, 12)).getUTCDate();
+  const exps = _telegramMonthExpenses(db, y, m);
+  let fact = 0, regular = 0, futPlanned = 0;
+  exps.forEach(function(e) {
+    const amount = Number(e.amount) || 0;
+    if (e.date > dayKey) {
+      const day = Number(e.date.slice(-2));
+      if (day < 1 || day > daysInMonth) return;
+      futPlanned += amount;
+      return;
+    }
+    fact += amount;
+    if (!_telegramIsSpec(db, e)) regular += amount;
+  });
+  if (fact + futPlanned <= 0) return null;
+  const histMonths = [];
+  for (let k = 1; k <= 6; k++) {
+    let hm = m - k, hy = y;
+    if (hm < 0) { hm += 12; hy--; }
+    histMonths.push({ y:hy, m:hm, exps:_telegramMonthExpenses(db, hy, hm) });
+  }
+  const histPaces = histMonths.filter(function(h) { return h.exps.length; }).map(function(h) {
+    let sum = 0;
+    h.exps.forEach(function(e) { if (!_telegramIsSpec(db, e)) sum += Number(e.amount) || 0; });
+    return sum / new Date(Date.UTC(h.y, h.m + 1, 0, 12)).getUTCDate();
+  }).sort(function(a, b) { return a - b; });
+  let pace = regular / currentDay;
+  if (histPaces.length) {
+    const n = histPaces.length, mid = Math.floor(n / 2);
+    const prior = n % 2 ? histPaces[mid] : (histPaces[mid - 1] + histPaces[mid]) / 2;
+    pace = (regular + prior * 10) / (currentDay + 10);
+  }
+  const forecast = _telegramApplySpecPlan(db, y, m, _telegramSpecialForecastByCat(db, exps, histMonths));
+  const specLine = _telegramSpecialForecastCumLine(forecast, currentDay, daysInMonth);
+  const specRemain = specLine[daysInMonth - 1] || 0;
+  return {
+    cD:currentDay,
+    daysInMonth:daysInMonth,
+    fact:fact,
+    pace:pace,
+    futPlanned:futPlanned,
+    specRemain:specRemain,
+    forecast:forecast,
+    total:Math.round(fact + futPlanned + pace * (daysInMonth - currentDay) + specRemain),
+  };
+}
+
+function _telegramNegativeForecast(db, dayKey) {
+  const date = _telegramCalDate(dayKey);
+  if (!date) return null;
+  const y = date.getUTCFullYear(), m = date.getUTCMonth();
+  const forecast = _telegramMonthForecast(db, y, m, dayKey);
+  if (!forecast) return null;
+  const month = dayKey.slice(0, 7);
+  const income = (db.incomes || []).reduce(function(sum, item) {
+    return item && !item._deleted && _telegramCalDate(item.date) && item.date.slice(0, 7) === month
+      ? sum + (Number(item.amount) || 0) : sum;
+  }, 0);
+  if (forecast.total <= income) return null;
+  return { income:income, expenses:forecast.total, deficit:forecast.total - income };
+}
+
+function _telegramNotifConfig(db) {
+  const saved = db && db.telegramNotifs && typeof db.telegramNotifs === 'object' ? db.telegramNotifs : {};
+  const defaults = {
+    plannedExpenses: true,
+    plannedIncomes: true,
+    deposits: true,
+    grace: true,
+    splits: true,
+    assets: true,
+    investments: true,
+    missedExpenses: true,
+    dailySummary: true,
+    weeklySummary: true,
+    negativeForecast: true,
+  };
+  const types = {};
+  Object.keys(defaults).forEach(function(key) {
+    types[key] = saved.types && typeof saved.types[key] === 'boolean' ? saved.types[key] : defaults[key];
+  });
+  return { enabled: saved.enabled === true, types: types };
+}
+
+function _telegramNotificationSlot(dayKey, hour) {
+  if (Number(hour) === 9) return 'morning';
+  if (Number(hour) === 21) return 'evening';
+  return null;
+}
+
+function _telegramCleanupNotificationMarkers(props, now) {
+  const all = props.getProperties();
+  Object.keys(all).forEach(function(key) {
+    if (key.indexOf('telegram-notif:') !== 0) return;
+    const timestamp = Number(all[key]);
+    if (!timestamp || now.getTime() - timestamp >= 120 * 86400000) props.deleteProperty(key);
+  });
+}
+
+function _telegramSendNegativeForecast(db, dayKey, slot, config, props, chatId, now) {
+  if (slot !== 'morning' || config.types.negativeForecast !== true) return;
+  const key = 'telegram-notif-forecast-state';
+  const month = dayKey.slice(0, 7);
+  let state = { month:month, negative:false, lastSent:0 };
+  try {
+    const saved = JSON.parse(props.getProperty(key) || 'null');
+    if (saved && saved.month === month) state = saved;
+  } catch(_) {}
+  const negative = _telegramNegativeForecast(db, dayKey);
+  if (!negative) {
+    if (state.negative || props.getProperty(key)) props.setProperty(key, JSON.stringify({ month:month, negative:false, lastSent:0 }));
+    return;
+  }
+  if (state.negative && state.lastSent && now.getTime() - Number(state.lastSent) < 7 * 86400000) return;
+  try {
+    _telegramApi('sendMessage', {
+      chat_id:chatId,
+      text:'Прогноз месяца: расходы превысят доходы' +
+        '\nДоходы: ' + _telegramFmtMoney(negative.income) +
+        '\nПрогноз расходов: ' + _telegramFmtMoney(negative.expenses) +
+        '\nДефицит: ' + _telegramFmtMoney(negative.deficit),
+    });
+    props.setProperty(key, JSON.stringify({ month:month, negative:true, lastSent:now.getTime() }));
+  } catch(err) {
+    Logger.log('Telegram notification negativeForecast: ' + _telegramSafeError(err));
+  }
+}
+
+function sendTelegramNotifications() {
+  const props = PropertiesService.getScriptProperties();
+  const chatId = props.getProperty('TELEGRAM_ALLOWED_USER_ID');
+  if (!props.getProperty('TELEGRAM_BOT_TOKEN') || !chatId) return;
+  const now = new Date();
+  const dayKey = Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const hour = Number(Utilities.formatDate(now, Session.getScriptTimeZone(), 'H'));
+  const slot = _telegramNotificationSlot(dayKey, hour);
+  if (!slot) return;
+  const file = getDataFile();
+  if (!file) return;
+  let db;
+  try {
+    db = JSON.parse(file.getBlob().getDataAsString());
+  } catch(err) {
+    Logger.log('Telegram notifications: не удалось прочитать данные: ' + err.message);
+    return;
+  }
+  const config = _telegramNotifConfig(db);
+  if (!config.enabled) return;
+  const candidates = _telegramNotificationCandidates(db, dayKey, slot) || [];
+  candidates.forEach(function(candidate) {
+    if (!candidate || !candidate.key || config.types[candidate.type] !== true) return;
+    const marker = 'telegram-notif:' + candidate.key;
+    const lastSent = Number(props.getProperty(marker) || 0);
+    const cooldown = Math.max(0, Number(candidate.cooldownDays) || 0);
+    if (lastSent && (!cooldown || now.getTime() - lastSent < cooldown * 86400000)) return;
+    try {
+      _telegramApi('sendMessage', {
+        chat_id: chatId,
+        text: String(candidate.text || '').slice(0, 4000),
+      });
+      props.setProperty(marker, String(now.getTime()));
+    } catch(err) {
+      Logger.log('Telegram notification ' + candidate.key + ': ' + _telegramSafeError(err));
+    }
+  });
+  _telegramSendNegativeForecast(db, dayKey, slot, config, props, chatId, now);
+  _telegramCleanupNotificationMarkers(props, now);
 }
 
 function _telegramTemplateLabel(template) {

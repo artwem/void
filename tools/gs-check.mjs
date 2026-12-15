@@ -152,6 +152,7 @@ export function loadGs(options = {}) {
         return [...createHash('sha256').update(String(value), 'utf8').digest()];
       },
       formatDate(date, timeZone, format) {
+        if (format === 'H') return new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' }).format(date);
         if (format !== 'yyyy-MM-dd') throw new Error('Неизвестный формат даты: ' + format);
         return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
       },
@@ -166,6 +167,13 @@ export function loadGs(options = {}) {
       },
       newTrigger: name => ({
         timeBased: () => ({
+          everyHours: hours => ({
+            create: () => {
+              const trigger = { handlerFunction: name, hours, getHandlerFunction: () => name };
+              (options.triggers || (options.triggers = [])).push(trigger);
+              return trigger;
+            },
+          }),
           everyMinutes: minutes => ({
             create: () => {
               const trigger = { handlerFunction: name, minutes, getHandlerFunction: () => name };
@@ -258,21 +266,23 @@ check('delete отключает webhook без раскрытия токена'
   eq(calls.urlFetch.filter(call => call.log).length, 0, 'delete ничего не печатает');
 });
 
-check('polling setup отключает webhook и создаёт один минутный триггер', () => {
+check('polling setup отключает webhook и создаёт polling и notification триггеры', () => {
   const triggers = [];
   const { context, calls } = loadGs({ db, triggers });
   context.setupTelegramPolling();
   eq(calls.urlFetch[0].url, 'https://api.telegram.org/bottest-token/deleteWebhook', 'webhook отключён');
-  eq(triggers.length, 1, 'один триггер');
+  eq(triggers.length, 2, 'два триггера');
   eq(triggers[0].handlerFunction, 'pollTelegramUpdates', 'обработчик polling');
   eq(triggers[0].minutes, 1, 'интервал минуты');
+  eq(triggers[1].handlerFunction, 'sendTelegramNotifications', 'обработчик уведомлений');
+  eq(triggers[1].hours, 1, 'интервал уведомлений — час');
   context.setupTelegramPolling();
-  eq(triggers.length, 1, 'повторный setup не дублирует триггер');
+  eq(triggers.length, 2, 'повторный setup не дублирует триггеры');
 });
 
 check('disable удаляет polling и webhook, сохраняет настройки и позволяет включить бота снова', () => {
   const trigger = handlerFunction => ({ handlerFunction, getHandlerFunction: () => handlerFunction });
-  const triggers = [trigger('pollTelegramUpdates'), trigger('unrelated'), trigger('pollTelegramUpdates')];
+  const triggers = [trigger('pollTelegramUpdates'), trigger('sendTelegramNotifications'), trigger('unrelated'), trigger('pollTelegramUpdates'), trigger('sendTelegramNotifications')];
   const { context, state, calls } = loadGs({ db, triggers });
   context.disableTelegram();
   eq(triggers.length, 1, 'удалены все polling-триггеры');
@@ -284,6 +294,7 @@ check('disable удаляет polling и webhook, сохраняет настр�
   eq(state.properties.TELEGRAM_ALLOWED_USER_ID, '42', 'user ID сохранён');
   context.setupTelegramPolling();
   eq(triggers.filter(item => item.handlerFunction === 'pollTelegramUpdates').length, 1, 'повторное включение создаёт один polling-триггер');
+  eq(triggers.filter(item => item.handlerFunction === 'sendTelegramNotifications').length, 1, 'повторное включение создаёт один notification-триггер');
   eq(triggers.some(item => item.handlerFunction === 'unrelated'), true, 'повторное включение сохраняет посторонний триггер');
 });
 
@@ -325,7 +336,7 @@ check('polling после ошибки повторяет update и подтве
   fail = false;
   context.pollTelegramUpdates();
   eq(state.properties.TELEGRAM_UPDATE_OFFSET, '101', 'offset после успешной обработки');
-  eq(calls.urlFetch.filter(call => call.url.endsWith('/sendMessage')).length, 2, 'одна повторная отправка');
+  eq(calls.urlFetch.filter(call => call.url && call.url.endsWith('/sendMessage')).length, 2, 'одна повторная отправка');
 });
 
 check('подпись клавиатуры учитывает поля шаблонов и сохраняется после /start', () => {
@@ -914,6 +925,554 @@ for (const method of ['answerCallbackQuery', 'editMessageText']) {
     eq(JSON.stringify(state.db), after, 'повтор не меняет durable tombstone');
   });
 }
+
+function notificationDb(enabled = true) {
+  return { expenses:[], telegramNotifs:{ enabled, updatedAt:1, types:{ assets:true, investments:true } } };
+}
+
+function notificationCandidate(overrides = {}) {
+  return { key:'asset:one', type:'assets', text:'Проверка', cooldownDays:0, ...overrides };
+}
+
+check('notification slots и setup часового триггера', () => {
+  const { context } = loadGs({ db:notificationDb() });
+  eq(context._telegramNotificationSlot('2026-12-15', 9), 'morning', 'утренний слот');
+  eq(context._telegramNotificationSlot('2026-12-15', 21), 'evening', 'вечерний слот');
+  [8,10,20,22].forEach(hour => eq(context._telegramNotificationSlot('2026-12-15', hour), null, 'нет слота для ' + hour));
+});
+
+check('dispatcher фильтрует config и передаёт dayKey и slot', () => {
+  const { context, calls } = loadGs({ db:notificationDb(), now:'2026-12-15T09:30:00+03:00' });
+  let received;
+  context._telegramNotificationCandidates = (db, dayKey, slot) => {
+    received = dayKey + '|' + slot;
+    return [notificationCandidate()];
+  };
+  context.sendTelegramNotifications();
+  eq(received, '2026-12-15|morning', 'аргументы candidates');
+  eq(sentPayload(calls).text, 'Проверка', 'сообщение отправлено');
+  context.sendTelegramNotifications();
+  eq(calls.urlFetch.filter(call => call.url && call.url.endsWith('/sendMessage')).length, 1, 'повтор часа не дублирует');
+
+  const disabled = loadGs({ db:notificationDb(false), now:'2026-12-15T09:30:00+03:00' });
+  disabled.context._telegramNotificationCandidates = () => [notificationCandidate()];
+  disabled.context.sendTelegramNotifications();
+  eq(disabled.calls.urlFetch.length, 0, 'общий выключатель');
+
+  const offDb = notificationDb();
+  offDb.telegramNotifs.types.assets = false;
+  const typeOff = loadGs({ db:offDb, now:'2026-12-15T09:30:00+03:00' });
+  typeOff.context._telegramNotificationCandidates = () => [notificationCandidate()];
+  typeOff.context.sendTelegramNotifications();
+  eq(typeOff.calls.urlFetch.length, 0, 'выключенный тип');
+
+  const noToken = loadGs({ db:notificationDb(), properties:{ TELEGRAM_BOT_TOKEN:null }, now:'2026-12-15T09:30:00+03:00' });
+  noToken.context._telegramNotificationCandidates = () => [notificationCandidate()];
+  noToken.context.sendTelegramNotifications();
+  eq(noToken.calls.urlFetch.length, 0, 'нет token — нет Bot API');
+
+  const noUser = loadGs({ db:notificationDb(), properties:{ TELEGRAM_ALLOWED_USER_ID:null }, now:'2026-12-15T09:30:00+03:00' });
+  noUser.context._telegramNotificationCandidates = () => [notificationCandidate()];
+  noUser.context.sendTelegramNotifications();
+  eq(noUser.calls.urlFetch.length, 0, 'нет user ID — нет Bot API');
+
+  const noFile = loadGs({ db:null, now:'2026-12-15T09:30:00+03:00' });
+  noFile.context._telegramNotificationCandidates = () => [notificationCandidate()];
+  noFile.context.sendTelegramNotifications();
+  eq(noFile.calls.urlFetch.length, 0, 'нет Drive file — нет Bot API');
+});
+
+check('notification cooldown и 120-дневная очистка markers', () => {
+  let now = new Date('2026-12-15T09:00:00+03:00').getTime();
+  const { context, state, calls } = loadGs({ db:notificationDb(), now:() => now });
+  context._telegramNotificationCandidates = () => [notificationCandidate({ key:'repeat', cooldownDays:3 })];
+  context.sendTelegramNotifications();
+  now = new Date('2026-12-17T09:00:00+03:00').getTime();
+  context.sendTelegramNotifications();
+  eq(calls.urlFetch.filter(call => call.url && call.url.endsWith('/sendMessage')).length, 1, '48 часов — cooldown активен');
+  now = new Date('2026-12-18T09:00:00+03:00').getTime();
+  context.sendTelegramNotifications();
+  eq(calls.urlFetch.filter(call => call.url && call.url.endsWith('/sendMessage')).length, 2, '72 часа — повтор разрешён');
+
+  state.properties['telegram-notif:old'] = String(now - 121 * 86400000);
+  state.properties['telegram-notif:new'] = String(now - 86400000);
+  state.properties.unrelated = 'keep';
+  context._telegramNotificationCandidates = () => [];
+  context.sendTelegramNotifications();
+  eq(state.properties['telegram-notif:old'], undefined, 'старый marker удалён');
+  eq(typeof state.properties['telegram-notif:new'], 'string', 'свежий marker сохранён');
+  eq(state.properties.unrelated, 'keep', 'постороннее свойство сохранено');
+});
+
+check('ошибка одной отправки оставляет retry и не блокирует остальные', () => {
+  const { context, state, calls } = loadGs({
+    db:notificationDb(), now:'2026-12-15T09:00:00+03:00',
+    failTelegram:(method, payload) => method === 'sendMessage' && payload.text === 'fail',
+  });
+  context._telegramNotificationCandidates = () => [
+    notificationCandidate({ key:'failed', text:'fail' }),
+    notificationCandidate({ key:'sent', type:'investments', text:'ok' }),
+  ];
+  context.sendTelegramNotifications();
+  eq(state.properties['telegram-notif:failed'], undefined, 'failed key без marker');
+  eq(typeof state.properties['telegram-notif:sent'], 'string', 'successful key получил marker');
+  context.sendTelegramNotifications();
+  const texts = calls.urlFetch.filter(call => call.url && call.url.endsWith('/sendMessage')).map(call => JSON.parse(call.options.payload).text);
+  eq(texts.join(','), 'fail,ok,fail', 'повторяется только failed');
+});
+
+check('notification text ограничен 4000 символами', () => {
+  const { context, calls } = loadGs({ db:notificationDb(), now:'2026-12-15T09:00:00+03:00' });
+  context._telegramNotificationCandidates = () => [notificationCandidate({ text:'x'.repeat(5000) })];
+  context.sendTelegramNotifications();
+  eq(sentPayload(calls).text.length, 4000, 'длина до Bot API');
+});
+
+function plannedDb(plans, extra = {}) {
+  return { plannedEvents:plans, expenses:[], incomes:[], ...extra };
+}
+
+check('calendar occurrences: повторения, короткие месяцы и until', () => {
+  const { context } = loadGs({ db:plannedDb([]) });
+  const monthly = { id:'m', type:'expense', title:'Месяц', amount:1, startDate:'2026-01-31', repeat:'monthly', until:'2026-05-31' };
+  eq(context._telegramCalendarOccurrences(plannedDb([monthly]), 2026, 1).map(o => o.date).join(','), '2026-02-28', '31-е в феврале');
+  eq(context._telegramCalendarOccurrences(plannedDb([monthly]), 2026, 2).map(o => o.date).join(','), '2026-03-31', 'возврат к 31-му');
+  eq(context._telegramCalendarOccurrences(plannedDb([monthly]), 2026, 4).map(o => o.date).join(','), '2026-05-31', 'until включительно');
+  eq(context._telegramCalendarOccurrences(plannedDb([monthly]), 2026, 5).length, 0, 'после until пусто');
+
+  const yearly = { id:'y', type:'income', title:'Год', amount:1, startDate:'2024-02-29', repeat:'yearly', until:null };
+  eq(context._telegramCalendarOccurrences(plannedDb([yearly]), 2026, 1)[0].date, '2026-02-28', '29 февраля в невисокосном году');
+  const weekly = { id:'w', type:'expense', title:'Неделя', amount:1, startDate:'2026-12-01', repeat:'weekly', until:'2026-12-15' };
+  eq(context._telegramCalendarOccurrences(plannedDb([weekly]), 2026, 11).map(o => o.date).join(','), '2026-12-01,2026-12-08,2026-12-15', 'weekly и until');
+  const once = { id:'o', type:'expense', title:'Раз', amount:1, startDate:'2026-12-09', repeat:'none', until:null };
+  eq(context._telegramCalendarOccurrences(plannedDb([once]), 2026, 11).map(o => o.date).join(','), '2026-12-09', 'одноразовый план');
+});
+
+check('calendar occurrences: переносы, skip, overrides и подтверждение', () => {
+  const plan = { id:'p', type:'income', title:'База', amount:100, startDate:'2026-01-10', repeat:'monthly', until:null, exceptions:{
+    '2026-01-10':{ date:'2026-02-11', amount:123, title:'Перенос' },
+    '2026-03-10':{ skip:true },
+  } };
+  const { context } = loadGs({ db:plannedDb([plan]) });
+  eq(context._telegramCalendarOccurrences(plannedDb([plan]), 2026, 0).length, 0, 'исходная дата перенесена');
+  const feb = context._telegramCalendarOccurrences(plannedDb([plan]), 2026, 1);
+  eq(feb.length, 2, 'перенесённый январь и обычный февральский occurrence');
+  const moved = feb.find(o => o.originDate === '2026-01-10');
+  eq(moved.originDate + '|' + moved.date + '|' + moved.title + '|' + moved.amount, '2026-01-10|2026-02-11|Перенос|123', 'override переноса');
+  eq(context._telegramCalendarOccurrences(plannedDb([plan]), 2026, 2).length, 0, 'skip исключает occurrence');
+
+  const confirmedPlan = { id:'c', type:'income', title:'База', amount:100, startDate:'2026-01-10', repeat:'monthly', until:null, exceptions:{
+    '2026-01-10':{ date:'2026-02-11', factId:'fact', snapshot:{ date:'2026-02-11', amount:555, title:'Snapshot' } },
+  } };
+  const active = plannedDb([confirmedPlan], { incomes:[{ id:'fact', amount:555, _deleted:false }] });
+  const confirmed = context._telegramCalendarOccurrences(active, 2026, 1).find(o => o.originDate === '2026-01-10');
+  eq(confirmed.confirmed, true, 'активный факт подтверждает');
+  eq(confirmed.title + '|' + confirmed.amount, 'Snapshot|555', 'snapshot после подтверждения');
+  const deleted = plannedDb([confirmedPlan], { incomes:[{ id:'fact', amount:0, _deleted:true }] });
+  const reopened = context._telegramCalendarOccurrences(deleted, 2026, 1).find(o => o.originDate === '2026-01-10');
+  eq(reopened.confirmed, false, 'tombstone открывает план');
+  eq(reopened.amount, 100, 'snapshot не применяется без факта');
+});
+
+check('calendar occurrences игнорируют повреждённые записи', () => {
+  const { context } = loadGs({ db:plannedDb([]) });
+  const db = plannedDb([null, { id:'bad', startDate:'не-дата', repeat:'monthly' }, { id:'ok', type:'expense', title:'Ок', amount:1, startDate:'2026-12-01', repeat:'none', exceptions:{ '2026-12-01':{ date:'bad' } } }]);
+  eq(context._telegramCalendarOccurrences(db, 2026, 11).length, 0, 'невалидные даты пропущены без исключения');
+});
+
+check('dated candidates: expense и income, стадии и граница 30 дней', () => {
+  const { context } = loadGs({ db:plannedDb([]) });
+  const expense = { id:'p1', type:'expense', title:'Аренда', amount:42000.50, startDate:'2026-12-18', repeat:'none', until:null };
+  const db = plannedDb([expense]);
+  const upcoming = context._telegramDatedCandidates(db, '2026-12-15')[0];
+  eq(upcoming.key, 'plan:p1:2026-12-18:upcoming', 'upcoming key');
+  eq(upcoming.type, 'plannedExpenses', 'expense type');
+  eq(upcoming.cooldownDays, 0, 'upcoming одноразовый');
+  eq(['Аренда','42 000,50','18.12.2026','скоро'].every(s => upcoming.text.toLowerCase().includes(s.toLowerCase())), true, 'upcoming text');
+  eq(context._telegramDatedCandidates(db, '2026-12-18')[0].key, 'plan:p1:2026-12-18:due', 'due key');
+  ['2026-12-19','2026-12-22','2027-01-17'].forEach(day => {
+    const candidate = context._telegramDatedCandidates(db, day)[0];
+    eq(candidate.key, 'plan:p1:2026-12-18:overdue', 'overdue key ' + day);
+    eq(candidate.cooldownDays, 3, 'overdue cooldown ' + day);
+  });
+  eq(context._telegramDatedCandidates(db, '2027-01-18').length, 0, '31 день просрочки не отправляется');
+  eq(context._telegramNotificationCandidates(db, '2026-12-15', 'morning').length, 1, 'morning включает планы');
+  const evening = context._telegramNotificationCandidates(db, '2026-12-15', 'evening');
+  eq(evening.some(c => c.type === 'plannedExpenses' || c.type === 'plannedIncomes'), false, 'evening исключает планы');
+
+  const income = { id:'i1', type:'income', title:'Зарплата', amount:100000, startDate:'2026-12-18', repeat:'none', until:null };
+  eq(context._telegramDatedCandidates(plannedDb([income]), '2026-12-15')[0].type, 'plannedIncomes', 'income type');
+  const inactive = plannedDb([
+    { ...expense, id:'deleted', _deleted:true },
+    { ...expense, id:'skip', exceptions:{ '2026-12-18':{ skip:true } } },
+    { ...expense, id:'confirmed', exceptions:{ '2026-12-18':{ factId:'f' } } },
+  ], { expenses:[{ id:'f', amount:1, _deleted:false }] });
+  eq(context._telegramDatedCandidates(inactive, '2026-12-15').length, 0, 'deleted, skip и confirmed исключены');
+});
+
+check('deposit valuation: end, contribution и finalAmount', () => {
+  const { context } = loadGs({ db:{} });
+  const deposit = { amount:100000, rate:10, openDate:'2025-01-01', endDate:'2026-01-01', capitalization:'end', contributions:[] };
+  eq(context._telegramDepositValueAt(deposit, '2025-12-31'), 100000, 'до окончания тело');
+  eq(context._telegramDepositValueAt(deposit, '2026-01-01'), 110000, 'simple interest за 365 дней');
+  const withContribution = { ...deposit, contributions:[{ date:'2025-07-02', amount:10000 }] };
+  eq(context._telegramDepositValueAt(withContribution, '2026-01-01'), 120501, 'пополнение растёт со своей даты');
+  eq(context._telegramDepositValueAt({ ...deposit, finalAmount:123456 }, '2026-01-02'), 123456, 'finalAmount точный после endDate');
+});
+
+check('deposit valuation: monthly, короткий месяц и ручное начисление', () => {
+  const { context } = loadGs({ db:{} });
+  const deposit = { amount:100000, rate:12, openDate:'2025-01-31', endDate:'2025-04-30', capitalization:'monthly', contributions:[] };
+  eq(context._telegramDepositValueAt(deposit, '2025-04-30'), 102955, 'капитализация 28/31/30 дней');
+  const corrected = { ...deposit, contributions:[{ date:'2025-02-15', amount:10000 }], accruals:{ '2025-02-28':1000 } };
+  eq(context._telegramDepositValueAt(corrected, '2025-02-28'), 111000, 'manual accrual заменяет расчёт');
+  eq(context._telegramDepositValueAt(corrected, '2025-03-31'), 112131, 'override компаундится дальше');
+});
+
+function systemEventDb() {
+  return {
+    plannedEvents:[], expenses:[], incomes:[],
+    deposits:[{ id:'d1', name:'Годовой', amount:100000, rate:10, openDate:'2025-12-18', endDate:'2026-12-18', capitalization:'end', contributions:[], _deleted:false }],
+    credits:[
+      { id:'g1', kind:'grace', bank:'Банк', payoffAmount:50000, graceEnd:'2026-12-18', _deleted:false },
+      { id:'s1', kind:'split', name:'Телефон', payments:[{ date:'2026-12-18', amount:25000, paid:false }, { date:'2026-12-19', amount:25000, paid:true }], _deleted:false },
+    ],
+  };
+}
+
+check('system dated candidates: deposit, grace и split', () => {
+  const { context } = loadGs({ db:systemEventDb() });
+  const db = systemEventDb();
+  const upcoming = context._telegramDatedCandidates(db, '2026-12-15');
+  eq(upcoming.length, 3, 'три системных события');
+  const deposit = upcoming.find(c => c.type === 'deposits');
+  const grace = upcoming.find(c => c.type === 'grace');
+  const split = upcoming.find(c => c.type === 'splits');
+  eq(deposit.key, 'deposit:d1:2026-12-18:upcoming', 'deposit key');
+  eq(deposit.text.includes('110 000,00'), true, 'deposit amount to end');
+  eq(grace.key, 'grace:g1:2026-12-18:upcoming', 'grace key');
+  eq(grace.text.includes('50 000,00'), true, 'grace amount');
+  eq(split.key, 'split:s1:0:2026-12-18:upcoming', 'split key');
+  eq(split.text.includes('25 000,00'), true, 'split amount');
+  ['deposits','grace','splits'].forEach(type => {
+    eq(context._telegramDatedCandidates(db, '2026-12-18').filter(c => c.type === type)[0].key.endsWith(':due'), true, type + ' due');
+    eq(context._telegramDatedCandidates(db, '2026-12-19').filter(c => c.type === type)[0].key.endsWith(':overdue'), true, type + ' overdue');
+    eq(context._telegramDatedCandidates(db, '2027-01-17').filter(c => c.type === type).length, 1, type + ' 30 дней');
+    eq(context._telegramDatedCandidates(db, '2027-01-18').filter(c => c.type === type).length, 0, type + ' 31 день');
+  });
+});
+
+check('system dated candidates исключают закрытые, удалённые и оплаченные', () => {
+  const { context } = loadGs({ db:{} });
+  const db = systemEventDb();
+  db.deposits[0]._deleted = true;
+  db.deposits[0].closedAt = '2026-12-18';
+  db.credits[0]._deleted = true;
+  db.credits[1].payments[0].paid = true;
+  db.deposits.push({ id:'bad', name:'Bad', amount:1, openDate:'bad', endDate:'bad', capitalization:'end' });
+  eq(context._telegramDatedCandidates(db, '2026-12-15').length, 0, 'нет активных системных событий');
+});
+
+check('routine candidates: активы 1/16 и suppression снимком', () => {
+  const { context } = loadGs({ db:{} });
+  const db = { assets:[], investments:[] };
+  eq(context._telegramActivityCandidates(db, '2026-12-01', 'morning').filter(c => c.type === 'assets').length, 1, 'первое число');
+  eq(context._telegramActivityCandidates(db, '2026-12-16', 'morning').filter(c => c.type === 'assets').length, 1, 'шестнадцатое число');
+  eq(context._telegramActivityCandidates(db, '2026-12-02', 'morning').filter(c => c.type === 'assets').length, 0, 'обычный день');
+  eq(context._telegramActivityCandidates(db, '2026-12-01', 'evening').filter(c => c.type === 'assets').length, 0, 'не evening');
+  db.assets.push({ id:'snap', bank:'A', date:'2026-12-01', amount:100, _deleted:false });
+  eq(context._telegramActivityCandidates(db, '2026-12-01', 'morning').filter(c => c.type === 'assets').length, 0, 'снимок уже внесён');
+  eq(context._telegramNotificationCandidates({ plannedEvents:[], ...db }, '2026-12-16', 'morning').some(c => c.type === 'assets'), true, 'общий morning включает активы');
+});
+
+check('routine candidates: инвестиции старше 30 дней и новый key снимка', () => {
+  const { context } = loadGs({ db:{} });
+  const inv = { id:'inv1', name:'Брокер', snapshots:{ '2026-11-14':100, 'bad':50 }, contributions:[], _deleted:false };
+  const db = { assets:[], investments:[inv] };
+  eq(context._telegramActivityCandidates(db, '2026-12-14', 'morning').filter(c => c.type === 'investments').length, 0, '30 дней — рано');
+  const stale = context._telegramActivityCandidates(db, '2026-12-15', 'morning').find(c => c.type === 'investments');
+  eq(stale.key, 'investment:inv1:2026-11-14', 'key последнего валидного снимка');
+  eq(stale.cooldownDays, 7, 'повтор через неделю');
+  inv.snapshots['2026-11-20'] = 200;
+  eq(context._telegramActivityCandidates(db, '2026-12-21', 'morning').find(c => c.type === 'investments').key, 'investment:inv1:2026-11-20', 'новый снимок — новый key');
+  eq(context._telegramActivityCandidates({ assets:[], investments:[{ id:'empty', snapshots:{} }] }, '2026-12-21', 'morning').filter(c => c.type === 'investments').length, 0, 'без снимков пусто');
+  eq(context._telegramActivityCandidates(db, '2026-12-21', 'evening').filter(c => c.type === 'investments').length, 0, 'не evening');
+});
+
+check('missed expenses: evening, активная запись и tombstone', () => {
+  const { context } = loadGs({ db:{} });
+  const empty = { expenses:[], incomes:[], plannedEvents:[] };
+  const missed = context._telegramSummaryCandidates(empty, '2026-12-20', 'evening').find(c => c.type === 'missedExpenses');
+  eq(missed.key, 'missed:2026-12-20', 'key пропущенного дня');
+  eq(context._telegramSummaryCandidates(empty, '2026-12-20', 'morning').some(c => c.type === 'missedExpenses'), false, 'morning не напоминает');
+  eq(context._telegramSummaryCandidates({ ...empty, expenses:[{ id:'e', date:'2026-12-20', amount:1 }] }, '2026-12-20', 'evening').some(c => c.type === 'missedExpenses'), false, 'активный расход подавляет');
+  eq(context._telegramSummaryCandidates({ ...empty, expenses:[{ id:'e', date:'2026-12-20', amount:0, _deleted:true }] }, '2026-12-20', 'evening').some(c => c.type === 'missedExpenses'), true, 'tombstone не подавляет');
+  const malformed = context._telegramSummaryCandidates({ ...empty, expenses:[null, { date:'bad', amount:10 }] }, '2026-12-20', 'evening');
+  eq(malformed.some(c => c.type === 'dailySummary'), true, 'повреждённые записи не блокируют сводку');
+});
+
+function summaryDb() {
+  return {
+    categories:['Продукты','Кафе','Транспорт','Одежда'], catIds:['c0','c1','c2','c3'], plannedEvents:[{ id:'plan', type:'expense', amount:99999, startDate:'2026-12-20' }],
+    expenses:[
+      { id:'e0', date:'2026-12-14', cat:0, amount:100.10 },
+      { id:'e1', date:'2026-12-15', cat:1, amount:300 },
+      { id:'e2', date:'2026-12-16', cat:2, amount:300 },
+      { id:'e3', date:'2026-12-20', cat:0, amount:200.20 },
+      { id:'e4', date:'2026-12-20', cat:3, amount:50 },
+      { id:'deleted', date:'2026-12-20', cat:1, amount:0, _deleted:true },
+      { id:'before', date:'2026-12-13', cat:0, amount:999 },
+    ],
+    incomes:[
+      { id:'i0', date:'2026-12-14', amount:1000 },
+      { id:'i1', date:'2026-12-20', amount:500.25 },
+      { id:'ideleted', date:'2026-12-20', amount:0, _deleted:true },
+    ],
+  };
+}
+
+check('daily summary: count, суммы, баланс и нулевой день', () => {
+  const { context } = loadGs({ db:summaryDb() });
+  const daily = context._telegramSummaryCandidates(summaryDb(), '2026-12-20', 'evening').find(c => c.type === 'dailySummary');
+  eq(daily.key, 'daily:2026-12-20', 'daily key');
+  eq(['2','250,20','500,25','+250,05'].every(s => daily.text.includes(s)), true, 'daily totals: ' + daily.text);
+  const zero = context._telegramSummaryCandidates({ expenses:[], incomes:[] }, '2026-12-20', 'evening').find(c => c.type === 'dailySummary');
+  eq(zero.text.includes('0,00'), true, 'нулевой день содержит нулевые суммы');
+  eq(context._telegramNotificationCandidates(summaryDb(), '2026-12-20', 'evening').some(c => c.type === 'dailySummary'), true, 'общий evening включает daily');
+});
+
+check('weekly summary: понедельник–воскресенье и топ-3 с tie по имени', () => {
+  const { context } = loadGs({ db:summaryDb() });
+  const weekly = context._telegramSummaryCandidates(summaryDb(), '2026-12-20', 'evening').find(c => c.type === 'weeklySummary');
+  eq(weekly.key, 'weekly:2026-12-20', 'weekly key');
+  eq(['950,30','1 500,25','+549,95','14.12.2026','20.12.2026'].every(s => weekly.text.includes(s)), true, 'weekly totals и период: ' + weekly.text);
+  const lines = weekly.text.split('\n').filter(line => /Продукты|Кафе|Транспорт|Одежда/.test(line));
+  eq(lines.length, 3, 'только три категории');
+  eq(lines[0].includes('Продукты') && lines[1].includes('Кафе') && lines[2].includes('Транспорт'), true, 'суммы desc, tie по имени: ' + lines.join('|'));
+  eq(context._telegramSummaryCandidates(summaryDb(), '2026-12-21', 'evening').some(c => c.type === 'weeklySummary'), false, 'понедельник без weekly');
+  eq(context._telegramSummaryCandidates(summaryDb(), '2026-12-20', 'morning').some(c => c.type === 'weeklySummary'), false, 'morning без weekly');
+});
+
+function forecastDb(expenses, incomes = []) {
+  return {
+    categories:['Аренда','Обычное'], catIds:['c0','c1'], catOblig:{}, specPlan:{}, plannedEvents:[],
+    expenses, incomes,
+  };
+}
+
+check('server forecast: прозрачный total и фактические доходы', () => {
+  const { context } = loadGs({ db:{} });
+  const base = forecastDb([{ id:'e', date:'2026-12-01', cat:1, catId:'c1', amount:100 }]);
+  eq(context._telegramMonthForecast(base, 2026, 11, '2026-12-15').total, 207, '100 + 100/15 × 16');
+  base.incomes = [{ id:'i', date:'2026-12-05', amount:100 }];
+  const negative = context._telegramNegativeForecast(base, '2026-12-15');
+  eq(negative.income + '|' + negative.expenses + '|' + negative.deficit, '100|207|107', 'deficit');
+  base.incomes[0].amount = 207;
+  eq(context._telegramNegativeForecast(base, '2026-12-15'), null, 'нулевой deficit не отправляется');
+  base.incomes[0].amount = 208;
+  eq(context._telegramNegativeForecast(base, '2026-12-15'), null, 'положительный баланс');
+  base.incomes = [{ id:'future', date:'2026-12-25', amount:100 }, { id:'deleted', date:'2026-12-01', amount:0, _deleted:true }];
+  base.plannedEvents = [{ id:'plan', type:'income', date:'2026-12-20', startDate:'2026-12-20', amount:100000 }];
+  eq(context._telegramNegativeForecast(base, '2026-12-15').deficit, 107, 'future actual учитывается, planned и tombstone — нет');
+  base.expenses.push(null, { id:'bad', date:'bad', amount:1000 });
+  eq(context._telegramMonthForecast(base, 2026, 11, '2026-12-15').total, 207, 'повреждённые расходы пропущены');
+});
+
+check('server forecast: futPlanned, one-off и median historical pace', () => {
+  const { context } = loadGs({ db:{} });
+  const current = [{ id:'e', date:'2026-12-01', cat:1, catId:'c1', amount:100 }];
+  const future = forecastDb(current.concat({ id:'f', date:'2026-12-20', cat:1, catId:'c1', amount:50 }));
+  eq(context._telegramMonthForecast(future, 2026, 11, '2026-12-15').total, 257, 'future expense добавляется один раз');
+  const oneoff = forecastDb(current.concat({ id:'o', date:'2026-12-02', cat:1, catId:'c1', amount:100, oneoff:true }));
+  eq(context._telegramMonthForecast(oneoff, 2026, 11, '2026-12-15').total, 307, 'one-off в fact, но не в pace');
+  const median = forecastDb(current.concat([
+    { id:'h1', date:'2026-11-01', cat:1, catId:'c1', amount:300 },
+    { id:'h2', date:'2026-10-01', cat:1, catId:'c1', amount:620 },
+    { id:'h3', date:'2026-09-01', cat:1, catId:'c1', amount:900 },
+  ]));
+  eq(context._telegramMonthForecast(median, 2026, 11, '2026-12-15').total, 292, 'median pace 20: (100+200)/25');
+});
+
+check('server forecast: obligatory history ≥2 и specPlan overrides', () => {
+  const { context } = loadGs({ db:{} });
+  const current = [{ id:'e', date:'2026-12-01', cat:1, catId:'c1', amount:100 }];
+  const oneHistory = forecastDb(current.concat({ id:'h1', date:'2026-11-01', cat:0, catId:'c0', amount:1000 }));
+  oneHistory.catOblig = { c0:true };
+  eq(context._telegramMonthForecast(oneHistory, 2026, 11, '2026-12-15').total, 164, 'одна особая история не резервируется');
+  const twoHistory = forecastDb(current.concat([
+    { id:'h1', date:'2026-11-01', cat:0, catId:'c0', amount:1000 },
+    { id:'h2', date:'2026-10-01', cat:0, catId:'c0', amount:1000 },
+  ]));
+  twoHistory.catOblig = { c0:true };
+  eq(context._telegramMonthForecast(twoHistory, 2026, 11, '2026-12-15').total, 1164, 'mean×frequency = 1000');
+  twoHistory.specPlan = { '2026-12':{ c0:0 } };
+  eq(context._telegramMonthForecast(twoHistory, 2026, 11, '2026-12-15').total, 164, 'нулевой override');
+  twoHistory.specPlan['2026-12'].c0 = 500;
+  eq(context._telegramMonthForecast(twoHistory, 2026, 11, '2026-12-15').total, 664, 'ручная бронь 500');
+  twoHistory.specPlan = {};
+  twoHistory.expenses.push({ id:'future-oblig', date:'2026-12-20', cat:0, catId:'c0', amount:2000 });
+  eq(context._telegramMonthForecast(twoHistory, 2026, 11, '2026-12-15').total, 2164, 'future obligatory гасит reserve и живёт в futPlanned');
+});
+
+check('forecast delivery: episode, 7 дней, reset и месяц', () => {
+  let now = new Date('2026-12-15T09:00:00+03:00').getTime();
+  const db = forecastDb([{ id:'e', date:'2026-12-01', cat:1, catId:'c1', amount:100 }], [{ id:'i', date:'2026-12-01', amount:100 }]);
+  db.telegramNotifs = { enabled:true, updatedAt:1, types:{ negativeForecast:true } };
+  const { context, state, calls } = loadGs({ db, now:() => now });
+  const sendCount = () => calls.urlFetch.filter(call => call.url && call.url.endsWith('/sendMessage') && JSON.parse(call.options.payload).text.indexOf('Прогноз месяца') === 0).length;
+  context.sendTelegramNotifications();
+  eq(sendCount(), 1, 'negative отправлен');
+  eq(sentPayload(calls).text.includes('107,00'), true, 'сумма дефицита');
+  let episode = JSON.parse(state.properties['telegram-notif-forecast-state']);
+  eq(episode.month + '|' + episode.negative, '2026-12|true', 'negative episode');
+  ['2026-12-16','2026-12-21'].forEach(day => { now = new Date(day + 'T09:00:00+03:00').getTime(); context.sendTelegramNotifications(); });
+  eq(sendCount(), 1, '6 дней — без повтора');
+  now = new Date('2026-12-22T09:00:00+03:00').getTime();
+  context.sendTelegramNotifications();
+  eq(sendCount(), 2, '7 дней — повтор');
+
+  db.incomes[0].amount = 500;
+  Object.values(state.files)[0].setContent(JSON.stringify(db));
+  now = new Date('2026-12-23T09:00:00+03:00').getTime();
+  context.sendTelegramNotifications();
+  episode = JSON.parse(state.properties['telegram-notif-forecast-state']);
+  eq(episode.negative, false, 'неотрицательный результат сбрасывает episode');
+  db.incomes[0].amount = 100;
+  Object.values(state.files)[0].setContent(JSON.stringify(db));
+  now = new Date('2026-12-24T09:00:00+03:00').getTime();
+  context.sendTelegramNotifications();
+  eq(sendCount(), 3, 'новый negative сразу');
+
+  db.expenses[0].date = '2027-01-01';
+  db.incomes = [];
+  Object.values(state.files)[0].setContent(JSON.stringify(db));
+  now = new Date('2027-01-01T09:00:00+03:00').getTime();
+  context.sendTelegramNotifications();
+  eq(sendCount(), 4, 'новый месяц отправляет независимо');
+  eq(JSON.parse(state.properties['telegram-notif-forecast-state']).month, '2027-01', 'месяц state обновлён');
+});
+
+check('forecast delivery: type off, non-morning и send failure', () => {
+  const make = (options = {}, typeEnabled = false) => {
+    const db = forecastDb([{ id:'e', date:'2026-12-01', cat:1, catId:'c1', amount:100 }]);
+    db.telegramNotifs = { enabled:true, updatedAt:1, types:{ negativeForecast:typeEnabled } };
+    return loadGs({ db, now:'2026-12-15T09:00:00+03:00', ...options });
+  };
+  const off = make();
+  off.context.sendTelegramNotifications();
+  eq(off.state.properties['telegram-notif-forecast-state'], undefined, 'type off не меняет state');
+  const evening = make({ now:'2026-12-15T21:00:00+03:00' });
+  evening.context.sendTelegramNotifications();
+  eq(evening.state.properties['telegram-notif-forecast-state'], undefined, 'morning-only');
+  const failed = make({ failTelegram:method => method === 'sendMessage' }, true);
+  failed.context.sendTelegramNotifications();
+  const state = failed.state.properties['telegram-notif-forecast-state'];
+  eq(!state || !JSON.parse(state).lastSent, true, 'failure не ставит lastSent');
+});
+
+check('review: невалидные даты внутри месяца не влияют на прогноз и доходы', () => {
+  const { context } = loadGs({ db:{} });
+  const db = forecastDb([{ id:'valid', date:'2026-12-01', cat:1, catId:'c1', amount:100 }], [{ id:'income', date:'2026-12-01', amount:100 }]);
+  ['2026-12-xx','2026-12-00',''].forEach((date, index) => {
+    db.expenses.push({ id:'bad-exp-' + index, date, cat:1, catId:'c1', amount:1000 });
+    db.incomes.push({ id:'bad-inc-' + index, date, amount:10000 });
+  });
+  eq(context._telegramMonthForecast(db, 2026, 11, '2026-12-15').total, 207, 'только валидный расход');
+  eq(context._telegramNegativeForecast(db, '2026-12-15').deficit, 107, 'только валидный доход');
+});
+
+check('review: вклад с невалидным openDate пропускается, валидный план остаётся', () => {
+  const { context } = loadGs({ db:{} });
+  const db = plannedDb([{ id:'valid', type:'expense', title:'План', amount:100, startDate:'2026-12-18', repeat:'none', until:null }]);
+  db.deposits = [
+    { id:'bad-open', name:'Broken', amount:1000, openDate:'bad', endDate:'2026-12-18', capitalization:'end' },
+    { id:'reverse', name:'Reverse', amount:1000, openDate:'2027-01-01', endDate:'2026-12-18', capitalization:'end' },
+  ];
+  const candidates = context._telegramDatedCandidates(db, '2026-12-15');
+  eq(candidates.length, 1, 'только валидный план');
+  eq(candidates[0].type, 'plannedExpenses', 'повреждённые вклады не создают 0 ₽');
+});
+
+check('review: архивные инвестиции не напоминают, пополнение реактивирует', () => {
+  const { context } = loadGs({ db:{} });
+  const old = '2026-11-01';
+  const db = { assets:[], investments:[
+    { id:'archived-zero', name:'Zero', snapshots:{ [old]:0 }, contributions:[], _deleted:false },
+    { id:'archived-withdrawn', name:'Withdrawn', snapshots:{ [old]:100 }, contributions:[{ id:'w', date:'2026-11-02', amount:-100 }], _deleted:false },
+    { id:'active', name:'Active', snapshots:{ [old]:100 }, contributions:[], _deleted:false },
+    { id:'reactivated', name:'Reactivated', snapshots:{ [old]:0 }, contributions:[{ id:'r', date:'2026-11-02', amount:50 }], _deleted:false },
+    { id:'included', name:'Included', snapshots:{ [old]:0 }, snapshotContribs:{ [old]:['c'] }, contributions:[{ id:'c', date:old, amount:100 }], _deleted:false },
+  ] };
+  const candidates = context._telegramActivityCandidates(db, '2026-12-15', 'morning').filter(c => c.type === 'investments');
+  eq(candidates.map(c => c.key).join(','), 'investment:active:2026-11-01,investment:reactivated:2026-11-01', 'только ненулевые счета');
+});
+
+check('review: ошибка с Bot API URL не пишет token в журнал', () => {
+  const { context, calls } = loadGs({ db:notificationDb(), now:'2026-12-15T09:00:00+03:00' });
+  const error = new Error('Address unavailable: https://api.telegram.org/bottest-token/sendMessage');
+  eq(context._telegramSafeError(error).includes('test-token'), false, 'sanitized error');
+  context._telegramApi = () => { throw error; };
+  context._telegramNotificationCandidates = () => [notificationCandidate()];
+  context.sendTelegramNotifications();
+  const logs = calls.urlFetch.filter(call => call.log).map(call => String(call.log)).join('\n');
+  eq(logs.includes('test-token'), false, 'journal без token');
+  eq(logs.includes('asset:one'), true, 'есть обычный candidate error');
+});
+
+check('полный morning/evening run: отдельные сообщения, фильтры и отсутствие budget-limit', () => {
+  let now = new Date('2026-12-15T09:00:00+03:00').getTime();
+  const db = forecastDb([{ id:'e', date:'2026-12-01', cat:1, catId:'c1', amount:100 }]);
+  db.plannedEvents = [{ id:'p', type:'expense', title:'Аренда', amount:1000, startDate:'2026-12-18', repeat:'none', until:null }];
+  db.investments = [{ id:'inv', name:'Брокер', snapshots:{ '2026-11-01':100 }, _deleted:false }];
+  db.limits = { '2026-12':{ c1:1 } };
+  db.syncToken = 'secret-sync';
+  db.telegramNotifs = { enabled:true, updatedAt:1, types:{ dailySummary:false } };
+  const { context, calls } = loadGs({ db, now:() => now });
+  context.sendTelegramNotifications();
+  let payloads = calls.urlFetch.filter(call => call.url && call.url.endsWith('/sendMessage')).map(call => JSON.parse(call.options.payload));
+  eq(payloads.length, 3, 'план, инвестиция и прогноз отдельно');
+  eq(payloads.some(p => p.text.includes('Аренда')), true, 'план отправлен');
+  eq(payloads.some(p => p.text.includes('Брокер')), true, 'инвестиция отправлена');
+  eq(payloads.some(p => p.text.includes('Прогноз месяца')), true, 'прогноз отправлен');
+  eq(payloads.some(p => p.text.includes('Бюджет:')), false, 'budget-limit не создаётся');
+  eq(payloads.every(p => !p.text.includes('test-token') && !p.text.includes('secret-sync')), true, 'payload без токенов');
+  eq(calls.urlFetch.filter(call => call.log).every(call => !String(call.log).includes('test-token') && !String(call.log).includes('secret-sync')), true, 'логи без токенов');
+
+  now = new Date('2026-12-15T21:00:00+03:00').getTime();
+  context.sendTelegramNotifications();
+  payloads = calls.urlFetch.filter(call => call.url && call.url.endsWith('/sendMessage')).map(call => JSON.parse(call.options.payload));
+  eq(payloads.length, 4, 'вечером добавлен только missedExpenses');
+  eq(payloads[3].text.includes('Сегодня нет расходов'), true, 'без трат сегодня missedExpenses приходит');
+  eq(payloads.some(p => p.text.includes('Сводка за')), false, 'dailySummary выключен');
+  eq(payloads.length, 4, 'выключенные daily/missed не добавляют вечерние сообщения');
+  const result = JSON.parse(post(context, { action:'ping' }).getData());
+  eq(result.version, '11.4', 'backend version');
+});
+
+check('старый клиент не затирает Telegram-настройки, явное поле и force сохраняют семантику', () => {
+  const settings = { enabled:true, updatedAt:100, types:{assets:true} };
+  const oldClient = loadGs({ db:{ expenses:[], telegramNotifs:settings } });
+  const preserved = oldClient.context.saveData(JSON.stringify({ expenses:[] }), false);
+  eq(preserved.ok, true, 'не-force push старого клиента принят');
+  eq(oldClient.state.db.telegramNotifs.enabled, true, 'Drive-настройки сохранены без поля в payload');
+
+  const explicit = oldClient.context.saveData(JSON.stringify({ expenses:[], telegramNotifs:{ enabled:false, updatedAt:200, types:{assets:true} } }), false);
+  eq(explicit.ok, true, 'явное поле принято');
+  eq(oldClient.state.db.telegramNotifs.enabled, false, 'явное выключение не заменяется Drive-значением');
+
+  const forced = oldClient.context.saveData(JSON.stringify({ expenses:[{ id:'new', amount:1 }] }), true);
+  eq(forced.ok, true, 'force-restore принят');
+  eq(oldClient.state.db.telegramNotifs, undefined, 'force полностью заменяет базу');
+});
+
+check('merge bot-расходов сохраняет Telegram-настройки', () => {
+  const current = { expenses:[{ id:'bot', amount:10, updatedAt:100, source:'telegram' }], telegramNotifs:{ enabled:true, updatedAt:100, types:{} } };
+  const incoming = { expenses:[], telegramNotifs:{ enabled:false, updatedAt:200, types:{} } };
+  const { context } = loadGs({ db:current });
+  const merged = context._mergeTelegramExpenses(current, incoming);
+  eq(merged.telegramNotifs.enabled, false, 'настройки входящего snapshot сохранены');
+  eq(merged.expenses[0].id, 'bot', 'bot-расход по-прежнему объединён');
+});
 
 check('прежний action ping продолжает работать', () => {
   const { context } = loadGs({ db });
