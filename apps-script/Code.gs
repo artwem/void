@@ -1,4 +1,4 @@
-// ===== BUDGET TRACKER APPS SCRIPT v11.4 — Drive Storage =====
+// ===== BUDGET TRACKER APPS SCRIPT v11.5 — Drive Storage =====
 // Деплой: Расширения → Apps Script → Развернуть → Новое развертывание
 // Тип: Веб-приложение | Выполнять как: Я | Доступ: Все
 // Данные хранятся в файле nto_data.json в Google Drive (не в таблице)
@@ -10,9 +10,9 @@
 
 const FILE_DATA = 'nto_data.json';
 const SECRET = '';
-// Версия скрипта уходит в каждом JSON-ответе (v11.4): приложение сверяет её со
+// Версия скрипта уходит в каждом JSON-ответе (v11.5): приложение сверяет её со
 // своей и в Настройках подсказывает, что скрипт пора переразвернуть.
-const VERSION = '11.4';
+const VERSION = '11.5';
 const BAK_PREFIX = 'nto_data.bak.';   // nto_data.bak.YYYY-MM-DD.json
 const BAK_KEEP = 7;                    // суточных копий храним столько
 

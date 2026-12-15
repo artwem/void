@@ -619,8 +619,8 @@ function _telegramNotifConfig(db) {
 }
 
 function _telegramNotificationSlot(dayKey, hour) {
-  if (Number(hour) === 9) return 'morning';
-  if (Number(hour) === 21) return 'evening';
+  if (hour >= 9 && hour < 12) return 'morning';
+  if (hour >= 21 && hour < 23) return 'evening';
   return null;
 }
 
@@ -671,6 +671,18 @@ function sendTelegramNotifications() {
   const hour = Number(Utilities.formatDate(now, Session.getScriptTimeZone(), 'H'));
   const slot = _telegramNotificationSlot(dayKey, hour);
   if (!slot) return;
+  // Триггер и ручной запуск владельца не должны одновременно отправить один marker.
+  // Отдельный user lock не задерживает запись данных под script lock.
+  const lock = LockService.getUserLock();
+  if (!lock.tryLock(0)) return;
+  try {
+    _telegramDispatchNotifications(props, chatId, now, dayKey, slot);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function _telegramDispatchNotifications(props, chatId, now, dayKey, slot) {
   const file = getDataFile();
   if (!file) return;
   let db;

@@ -123,6 +123,7 @@ export function loadGs(options = {}) {
       }),
     },
     LockService: {
+      getUserLock: () => ({ tryLock: () => true, releaseLock() {} }),
       getScriptLock: () => ({
         waitLock() { if (options.onLockWait) options.onLockWait(); },
         releaseLock() {},
@@ -938,7 +939,9 @@ check('notification slots и setup часового триггера', () => {
   const { context } = loadGs({ db:notificationDb() });
   eq(context._telegramNotificationSlot('2026-12-15', 9), 'morning', 'утренний слот');
   eq(context._telegramNotificationSlot('2026-12-15', 21), 'evening', 'вечерний слот');
-  [8,10,20,22].forEach(hour => eq(context._telegramNotificationSlot('2026-12-15', hour), null, 'нет слота для ' + hour));
+  [10,11].forEach(hour => eq(context._telegramNotificationSlot('2026-12-15', hour), 'morning', 'утренний повтор'));
+  eq(context._telegramNotificationSlot('2026-12-15', 22), 'evening', 'вечерний повтор');
+  [0,8,12,20,23].forEach(hour => eq(context._telegramNotificationSlot('2026-12-15', hour), null, 'нет слота для ' + hour));
 });
 
 check('dispatcher фильтрует config и передаёт dayKey и slot', () => {
@@ -1005,9 +1008,10 @@ check('notification cooldown и 120-дневная очистка markers', () =
 });
 
 check('ошибка одной отправки оставляет retry и не блокирует остальные', () => {
+  let hour = 9;
   const { context, state, calls } = loadGs({
-    db:notificationDb(), now:'2026-12-15T09:00:00+03:00',
-    failTelegram:(method, payload) => method === 'sendMessage' && payload.text === 'fail',
+    db:notificationDb(), now:() => new Date('2026-12-15T00:00:00+03:00').getTime() + hour * 3600000,
+    failTelegram:(method, payload) => method === 'sendMessage' && payload.text === 'fail' && hour === 9,
   });
   context._telegramNotificationCandidates = () => [
     notificationCandidate({ key:'failed', text:'fail' }),
@@ -1016,6 +1020,9 @@ check('ошибка одной отправки оставляет retry и не
   context.sendTelegramNotifications();
   eq(state.properties['telegram-notif:failed'], undefined, 'failed key без marker');
   eq(typeof state.properties['telegram-notif:sent'], 'string', 'successful key получил marker');
+  hour = 10;
+  context.sendTelegramNotifications();
+  hour = 11;
   context.sendTelegramNotifications();
   const texts = calls.urlFetch.filter(call => call.url && call.url.endsWith('/sendMessage')).map(call => JSON.parse(call.options.payload).text);
   eq(texts.join(','), 'fail,ok,fail', 'повторяется только failed');
@@ -1446,7 +1453,7 @@ check('полный morning/evening run: отдельные сообщения, 
   eq(payloads.some(p => p.text.includes('Сводка за')), false, 'dailySummary выключен');
   eq(payloads.length, 4, 'выключенные daily/missed не добавляют вечерние сообщения');
   const result = JSON.parse(post(context, { action:'ping' }).getData());
-  eq(result.version, '11.4', 'backend version');
+  eq(result.version, '11.5', 'backend version');
 });
 
 check('старый клиент не затирает Telegram-настройки, явное поле и force сохраняют семантику', () => {

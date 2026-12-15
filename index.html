@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.96.0">
+<link rel="stylesheet" href="css/app.css?v=1.97.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -77,10 +77,9 @@ if ('serviceWorker' in navigator) {
 <!-- PAGE: BUDGET -->
 <div id="page-budget" class="page">
   <div class="hdr">
-    <div class="hdr-row" style="justify-content:flex-start;gap:10px">
+    <div class="hdr-row">
       <h1>Бюджет</h1>
-      <button type="button" id="open-calendar-btn" class="calendar-open-btn" onclick="openCalendar()" aria-label="Календарь" title="Календарь"><svg class="ico"><use href="#i-calendar"/></svg></button>
-      <button type="button" id="open-purchase-price-budget" class="calendar-open-btn" onclick="openPurchasePrice()" aria-label="Цена покупки" title="Цена покупки"><svg class="ico"><use href="#i-purchase"/></svg></button>
+      <button type="button" id="open-calendar-btn" class="calendar-link" onclick="openCalendar()">Календарь планов</button>
     </div>
     <div class="month-nav">
       <button class="mn-btn" onclick="changeMonth(-1)">‹</button>
@@ -93,7 +92,10 @@ if ('serviceWorker' in navigator) {
   </div>
   <!-- Две главные цифры месяца (v1.85.0): остаток дня и прогноз. Идут ПЕРЕД
        тремя карточками: это ответ на «как дела», карточки — справка. -->
-  <div id="budget-days-row" class="bh" style="display:none"></div>
+  <div class="bh">
+    <div id="budget-days-row" class="bh-metrics" hidden></div>
+    <button type="button" id="open-purchase-price-budget" class="purchase-action" onclick="openPurchasePrice()">Оценить покупку<span aria-hidden="true">›</span></button>
+  </div>
   <div class="summary-grid">
     <div class="s-card"><div class="s-lbl">Потрачено</div><div class="s-val" id="sum-spent">0₽</div></div>
     <div class="s-card"><div class="s-lbl">Лимит</div><div class="s-val" id="sum-limit">0₽</div></div>
@@ -139,7 +141,7 @@ if ('serviceWorker' in navigator) {
 <!-- PAGE: DAY -->
 <div id="page-day" class="page active">
   <div class="day-hdr">
-    <div class="hdr-row" style="justify-content:flex-start;gap:10px"><h1>День</h1><button type="button" id="open-purchase-price-day" class="calendar-open-btn" onclick="openPurchasePrice()" aria-label="Цена покупки" title="Цена покупки"><svg class="ico"><use href="#i-purchase"/></svg></button></div>
+    <div class="hdr-row"><h1>День</h1></div>
     <div class="date-nav">
       <button class="mn-btn" onclick="changeDay(-1)">‹</button>
       <label style="position:relative;flex:1;display:flex;align-items:center;justify-content:center;cursor:pointer" for="day-cal-input" onclick="if(document.getElementById('day-cal-input').showPicker)event.preventDefault(),document.getElementById('day-cal-input').showPicker()">
@@ -161,6 +163,7 @@ if ('serviceWorker' in navigator) {
       <div class="bh-sub" id="day-total-sub" style="display:none"></div>
     </div>
     <div class="bh-cell" id="day-envelope" style="display:none"></div>
+    <button type="button" id="open-purchase-price-day" class="purchase-action" onclick="openPurchasePrice()">Оценить покупку<span aria-hidden="true">›</span></button>
   </div>
   <div id="template-chips" style="display:flex;flex-wrap:wrap;gap:6px;padding:8px 16px 10px"></div>
   <!-- Быстрый ввод: категория+сумма+✓ одной строкой; комментарий подъезжает при фокусе -->
@@ -758,7 +761,12 @@ if ('serviceWorker' in navigator) {
       <button type="button" id="telegram-notifs-master" class="sw-track" aria-label="Telegram-уведомления" aria-pressed="false" onclick="toggleTelegramNotifs()" style="padding:0;border:0;cursor:pointer"><div class="sw-thumb"></div></button>
     </div>
   </div>
-  <p id="telegram-notif-hint" style="margin:10px 16px 0;color:var(--muted);font-size:12px;line-height:1.5">Бот использует последние данные, синхронизированные с Drive. Напоминания приходят около 09:00, вечерние сводки — около 21:00. Суммы видны в сообщениях Telegram.</p>
+  <p id="telegram-notif-hint" style="margin:10px 16px 0;color:var(--muted);font-size:12px;line-height:1.5">Бот использует последние данные, синхронизированные с Drive. Напоминания приходят около 09:00, вечерние сводки — около 21:00 по Москве. При пропуске бот повторяет попытку до 12:00 утром и до 23:00 вечером. Суммы видны в сообщениях Telegram.</p>
+  <div class="sec-hdr"><span class="sec-title">Готовые наборы</span></div>
+  <div id="telegram-presets" class="seg seg-12" role="group" aria-label="Готовые наборы уведомлений">
+    <button type="button" data-preset="dates" aria-pressed="false" onclick="applyTelegramPreset(this.dataset.preset)">Только сроки</button>
+    <button type="button" data-preset="summaries" aria-pressed="false" onclick="applyTelegramPreset(this.dataset.preset)">Сроки и сводки</button>
+  </div>
   <div class="sec-hdr"><span class="sec-title">Что отправлять</span></div>
   <div class="settings-list" id="telegram-notif-types"></div>
   <div class="page-end"></div>
@@ -1576,7 +1584,7 @@ if ('serviceWorker' in navigator) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.96.0</div>
+        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.97.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -3058,10 +3066,10 @@ function renderBudget(){
         if(f.reserve > 0 || specList.length || Object.keys(DB.catOblig || {}).length)
           html += _oblRowHtml(f, specList);
       }
-      daysRow.style.display = html ? 'flex' : 'none';
+      daysRow.hidden = !html;
       daysRow.innerHTML = html;
     } else {
-      daysRow.style.display = 'none';
+      daysRow.hidden = true;
     }
   }
   const progressBar = document.getElementById('budget-progress-bar');
@@ -10373,6 +10381,19 @@ const TELEGRAM_NOTIF_LABELS = {
   investments:'Инвестиционные снимки', missedExpenses:'День без расходов',
   dailySummary:'Дневная сводка', weeklySummary:'Недельная сводка', negativeForecast:'Отрицательный прогноз'
 };
+const TELEGRAM_DATED_TYPES = ['plannedExpenses','plannedIncomes','deposits','grace','splits'];
+const TELEGRAM_PRESETS = {
+  dates: TELEGRAM_DATED_TYPES,
+  summaries: [...TELEGRAM_DATED_TYPES,'dailySummary','weeklySummary']
+};
+function applyTelegramPreset(preset){
+  const selected = TELEGRAM_PRESETS[preset];
+  if(!DB.telegramNotifs.enabled || !Array.isArray(selected)) return;
+  for(const type of Object.keys(TELEGRAM_NOTIF_LABELS)){
+    DB.telegramNotifs.types[type] = selected.includes(type);
+  }
+  _telegramNotifsChanged();
+}
 function renderTelegramNotifSettings(){
   if(!DB.telegramNotifs) DB.telegramNotifs = _defaultTelegramNotifs();
   const enabled = DB.telegramNotifs.enabled === true;
@@ -10380,6 +10401,13 @@ function renderTelegramNotifSettings(){
   if(!master) return;
   master.classList.toggle('on', enabled);
   master.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+  document.querySelectorAll('#telegram-presets button').forEach(button => {
+    const selected = TELEGRAM_PRESETS[button.dataset.preset];
+    const matches = Object.keys(TELEGRAM_NOTIF_LABELS).every(type =>
+      selected.includes(type) === (DB.telegramNotifs.types[type] !== false));
+    button.setAttribute('aria-pressed',String(matches));
+    button.disabled = !enabled;
+  });
   const list = document.getElementById('telegram-notif-types');
   list.innerHTML = Object.entries(TELEGRAM_NOTIF_LABELS).map(([type,label]) => {
     const on = DB.telegramNotifs.types[type] !== false;
@@ -11356,7 +11384,7 @@ async function syncRequest(action, data, opts) {
 // Приложение знает, какой Code.gs ему нужен (APPS_SCRIPT_VERSION), а скрипт
 // подписывает ответы своей версией. Расхождение раньше было невидимым: после
 // обновления приложения синк молча работал по-старому, без хэша и копий.
-const APPS_SCRIPT_VERSION = '11.4';
+const APPS_SCRIPT_VERSION = '11.5';
 let _remoteScriptVersion = uiGet('scriptVersion', '');
 function _verLess(a, b){ // '10.4' < '10.5'; '<10.5' — заведомо старый
   if(String(a).startsWith('<')) return true;

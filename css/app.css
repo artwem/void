@@ -111,7 +111,12 @@ body{max-width:430px;margin:0 auto;min-height:100vh;padding-top:var(--tg-content
 /* Подпись переносится, а не режется троеточием (v1.86.1): «из 111 900₽ · сверх
    на 5 766₽» в половине 390 px терял именно сумму превышения. */
 .bh-sub,.day-env-sub{font-size:11px;color:var(--hint);margin-top:2px}
-#budget-days-row.bh{padding:0}
+.bh-metrics{flex:1 1 100%;display:flex;flex-wrap:wrap;min-width:0}
+.bh-metrics[hidden]{display:none}
+.purchase-action{flex:1 1 100%;min-height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;border:0;border-top:0.5px solid var(--border);border-radius:0 0 var(--r) var(--r);background:transparent;color:var(--text);font:500 13px var(--font-text);cursor:pointer}
+.bh-metrics[hidden]+.purchase-action{border-top:0;border-radius:var(--r)}
+.purchase-action span{font-size:18px;font-weight:400;color:var(--muted)}
+.purchase-action:active{background:var(--bg)}
 /* Третья ячейка героя «Бюджета» — обязательные (v1.86.0). До 600 px это полоса
    под двумя цифрами (три суммы по 20 px в 390 px не помещаются), шире — равная
    ячейка справа. Вся ячейка — тап-зона модалки брони, как и прежняя строка. */
@@ -271,6 +276,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--text)}
    Подсветку активного ставит _segActive инлайном, как и прежде. */
 .seg{display:flex;font-size:11px;border:1px solid var(--border);border-radius:4px;user-select:none}
 .seg-12{font-size:12px}
+#telegram-presets{margin:0 16px}
+#telegram-presets button{min-height:44px}
+#telegram-presets button[aria-pressed="true"]{background:var(--text);color:var(--card)}
+#telegram-presets button:disabled{opacity:.45;cursor:default}
 .seg>button{padding:2px 7px;cursor:pointer;border:none;border-left:1px solid var(--border);border-radius:0;background:none;color:var(--muted);font:inherit;line-height:inherit;white-space:nowrap;transition:background .12s}
 .seg>button:first-child{border-left:none;border-radius:3px 0 0 3px}
 .seg>button:last-child{border-radius:0 3px 3px 0}
@@ -441,10 +450,10 @@ body.sync-ready #sync-help:not(.open){display:none}
    суммы последних категорий. На «Дне» FAB снят (v1.86.0) — там строка ввода. */
 #page-budget .page-end{height:max(156px,calc(140px + var(--safe-bottom)))}
 
-.calendar-open-btn,.calendar-back{width:40px;height:40px;flex-shrink:0;border:none;border-radius:var(--r-sm);background:none;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;font:inherit}
-.calendar-open-btn .ico{width:21px;height:21px}
+.calendar-link{min-height:44px;margin:-8px 0;padding:0 2px;border:0;background:transparent;color:var(--blue);font:500 13px var(--font-text);cursor:pointer}
+.calendar-back{width:40px;height:40px;flex-shrink:0;border:none;border-radius:var(--r-sm);background:none;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;font:inherit}
 .calendar-back{font-size:26px;line-height:1;color:var(--text)}
-.calendar-open-btn:active,.calendar-back:active{background:var(--bg)}
+.calendar-link:active,.calendar-back:active{background:var(--bg)}
 .calendar-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
 .calendar-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:0 16px;min-width:0}
 .calendar-month-card,.calendar-day-card{margin:0;min-width:0}
