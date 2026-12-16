@@ -451,7 +451,7 @@ body.sync-ready #sync-help:not(.open){display:none}
 #page-budget .page-end{height:max(156px,calc(140px + var(--safe-bottom)))}
 
 #page-budget .hdr-row{gap:8px;flex-wrap:wrap}
-#page-budget .sync-widget{position:static}
+.hdr-row > .sync-widget{position:static}
 .calendar-link{min-height:44px;margin:-8px 0 -8px auto;padding:0 2px;border:0;background:transparent;color:var(--blue);font:500 13px var(--font-text);cursor:pointer}
 .calendar-back{width:40px;height:40px;flex-shrink:0;border:none;border-radius:var(--r-sm);background:none;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;font:inherit}
 .calendar-back{font-size:26px;line-height:1;color:var(--text)}

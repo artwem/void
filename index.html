@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.97.1">
+<link rel="stylesheet" href="css/app.css?v=1.97.2">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -141,7 +141,13 @@ if ('serviceWorker' in navigator) {
 <!-- PAGE: DAY -->
 <div id="page-day" class="page active">
   <div class="day-hdr">
-    <div class="hdr-row"><h1>День</h1></div>
+    <div class="hdr-row">
+      <h1>День</h1>
+      <div class="sync-widget" id="sync-widget" onclick="syncWidgetTap()" style="display:none">
+        <div class="sync-dot none" id="sync-dot"></div>
+        <span class="sync-text" id="sync-text">Синхр.</span>
+      </div>
+    </div>
     <div class="date-nav">
       <button class="mn-btn" onclick="changeDay(-1)">‹</button>
       <label style="position:relative;flex:1;display:flex;align-items:center;justify-content:center;cursor:pointer" for="day-cal-input" onclick="if(document.getElementById('day-cal-input').showPicker)event.preventDefault(),document.getElementById('day-cal-input').showPicker()">
@@ -809,12 +815,6 @@ if ('serviceWorker' in navigator) {
     <span class="nav-lbl">Настройки</span>
   </button>
 </nav>
-
-<!-- SYNC WIDGET fixed top-right -->
-<div class="sync-widget" id="sync-widget" onclick="syncWidgetTap()" style="display:none">
-  <div class="sync-dot none" id="sync-dot"></div>
-  <span class="sync-text" id="sync-text">Синхр.</span>
-</div>
 
 <!-- FAB -->
 <button class="fab" onclick="openAddExpense()" id="fab"></button>
@@ -1584,7 +1584,7 @@ if ('serviceWorker' in navigator) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.97.1</div>
+        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.97.2</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -2525,8 +2525,8 @@ function showPage(name,btn){
     _calendarSelectedDate = _calendarDefaultDate(currentMonth.y,currentMonth.m);
   }
   const widget = document.getElementById('sync-widget');
-  if(name === 'budget') document.querySelector('#page-budget .hdr-row').append(widget);
-  else if(currentPage === 'budget') document.getElementById('fab').before(widget);
+  if(name === 'day' || name === 'budget') pageEl.querySelector('.hdr-row').append(widget);
+  else if(currentPage === 'day' || currentPage === 'budget') document.getElementById('fab').before(widget);
   currentPage = name;
   // FAB — только на «Бюджете» (v1.86.0). На «Дне» три способа добавить трату
   // на одном экране (чипы, строка ввода, FAB) — лишнее, а кнопка ещё и ложилась
