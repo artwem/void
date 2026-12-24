@@ -1087,34 +1087,55 @@ check('calendar occurrences игнорируют повреждённые зап
   eq(context._telegramCalendarOccurrences(db, 2026, 11).length, 0, 'невалидные даты пропущены без исключения');
 });
 
-check('dated candidates: expense и income, стадии и граница 30 дней', () => {
+check('dated candidates: расходы и доходы только в день плана', () => {
   const { context } = loadGs({ db:plannedDb([]) });
   const expense = { id:'p1', type:'expense', title:'Аренда', amount:42000.50, startDate:'2026-12-18', repeat:'none', until:null };
   const db = plannedDb([expense]);
-  const upcoming = context._telegramDatedCandidates(db, '2026-12-15')[0];
-  eq(upcoming.key, 'plan:p1:2026-12-18:upcoming', 'upcoming key');
-  eq(upcoming.type, 'plannedExpenses', 'expense type');
-  eq(upcoming.cooldownDays, 0, 'upcoming одноразовый');
-  eq(['Аренда','42 000,50','18.12.2026','скоро'].every(s => upcoming.text.toLowerCase().includes(s.toLowerCase())), true, 'upcoming text');
-  eq(context._telegramDatedCandidates(db, '2026-12-18')[0].key, 'plan:p1:2026-12-18:due', 'due key');
-  ['2026-12-19','2026-12-22','2027-01-17'].forEach(day => {
-    const candidate = context._telegramDatedCandidates(db, day)[0];
-    eq(candidate.key, 'plan:p1:2026-12-18:overdue', 'overdue key ' + day);
-    eq(candidate.cooldownDays, 3, 'overdue cooldown ' + day);
+  const due = context._telegramDatedCandidates(db, '2026-12-18')[0];
+  eq(due.key, 'plan:p1:2026-12-18:due', 'due key');
+  eq(due.type, 'plannedExpenses', 'expense type');
+  eq(due.cooldownDays, 0, 'напоминание одноразовое');
+  eq(['Аренда','42 000,50','18.12.2026','Сегодня'].every(s => due.text.includes(s)), true, 'текст напоминания');
+  ['2026-12-15','2026-12-19','2026-12-22','2027-01-17'].forEach(day => {
+    eq(context._telegramDatedCandidates(db, day).length, 0, 'без напоминания ' + day);
   });
-  eq(context._telegramDatedCandidates(db, '2027-01-18').length, 0, '31 день просрочки не отправляется');
-  eq(context._telegramNotificationCandidates(db, '2026-12-15', 'morning').length, 1, 'morning включает планы');
-  const evening = context._telegramNotificationCandidates(db, '2026-12-15', 'evening');
+  eq(context._telegramNotificationCandidates(db, '2026-12-18', 'morning').length, 1, 'morning включает планы');
+  const evening = context._telegramNotificationCandidates(db, '2026-12-18', 'evening');
   eq(evening.some(c => c.type === 'plannedExpenses' || c.type === 'plannedIncomes'), false, 'evening исключает планы');
 
   const income = { id:'i1', type:'income', title:'Зарплата', amount:100000, startDate:'2026-12-18', repeat:'none', until:null };
-  eq(context._telegramDatedCandidates(plannedDb([income]), '2026-12-15')[0].type, 'plannedIncomes', 'income type');
+  eq(context._telegramDatedCandidates(plannedDb([income]), '2026-12-18')[0].type, 'plannedIncomes', 'income type');
   const inactive = plannedDb([
     { ...expense, id:'deleted', _deleted:true },
     { ...expense, id:'skip', exceptions:{ '2026-12-18':{ skip:true } } },
     { ...expense, id:'confirmed', exceptions:{ '2026-12-18':{ factId:'f' } } },
   ], { expenses:[{ id:'f', amount:1, _deleted:false }] });
-  eq(context._telegramDatedCandidates(inactive, '2026-12-15').length, 0, 'deleted, skip и confirmed исключены');
+  eq(context._telegramDatedCandidates(inactive, '2026-12-18').length, 0, 'deleted, skip и confirmed исключены');
+});
+
+check('dated candidates: однозначный факт, повторения и неоднозначные совпадения', () => {
+  const { context } = loadGs({ db:{} });
+  const day = '2027-01-01';
+  const income = { id:'i', type:'income', title:'Моя зарплата', amount:1234.56, startDate:'2026-12-31', repeat:'none', exceptions:{ '2026-12-31':{ date:day } } };
+  const expense = { id:'e', type:'expense', title:'Аренда', catId:'rent', amount:5000, startDate:day, repeat:'monthly' };
+  const actualIncome = { id:'income', source:'  МОЯ  зарплата ', amount:1234.56, date:day };
+  const actualExpense = { id:'expense', source:'telegram', comment:'Аренда', catId:'rent', amount:5000, date:day };
+  const db = plannedDb([income, expense], { incomes:[actualIncome], expenses:[actualExpense] });
+  const before = JSON.stringify(db);
+  eq(context._telegramDatedCandidates(db, day).length, 0, 'оба факта совпали, доход перенесён с прошлого месяца');
+  eq(JSON.stringify(db), before, 'совпадение не сохраняет связь');
+  eq(context._telegramDatedCandidates(db, '2027-02-01').length, 1, 'факт не закрывает следующее повторение');
+  db.incomes.push({ ...actualIncome, id:'duplicate' });
+  db.expenses = [{ ...actualExpense, catId:'other' }];
+  eq(context._telegramDatedCandidates(db, day).length, 2, 'два дохода и расход другой категории не засчитываются');
+  db.incomes = [{ ...actualIncome, _deleted:true }, { ...actualIncome, id:'other-amount', amount:1234.57 }, { ...actualIncome, id:'other-day', date:'2026-12-31' }];
+  eq(context._telegramDatedCandidates(db, day).length, 2, 'удалённый факт, другая сумма или дата не подходят');
+  db.incomes = [actualIncome];
+  db.plannedEvents.push({ ...income, id:'another-plan' });
+  eq(context._telegramDatedCandidates(db, day).filter(c => c.type === 'plannedIncomes').length, 2, 'одна запись не закрывает два одинаковых плана');
+  db.plannedEvents.pop();
+  db.plannedEvents.push({ ...income, id:'prior', startDate:'2026-12-31', exceptions:{ '2026-12-31':{ factId:actualIncome.id } } });
+  eq(context._telegramDatedCandidates(db, day).filter(c => c.type === 'plannedIncomes').length, 1, 'запись уже связана с другим планом');
 });
 
 check('deposit valuation: end, contribution и finalAmount', () => {
@@ -1142,7 +1163,7 @@ function systemEventDb() {
     deposits:[{ id:'d1', name:'Годовой', amount:100000, rate:10, openDate:'2025-12-18', endDate:'2026-12-18', capitalization:'end', contributions:[], _deleted:false }],
     credits:[
       { id:'g1', kind:'grace', bank:'Банк', payoffAmount:50000, graceEnd:'2026-12-18', _deleted:false },
-      { id:'s1', kind:'split', name:'Телефон', payments:[{ date:'2026-12-18', amount:25000, paid:false }, { date:'2026-12-19', amount:25000, paid:true }], _deleted:false },
+      { id:'s1', kind:'split', name:'Телефон', payments:[{ date:'2026-12-18', amount:25000, paid:false }, { date:'2026-12-18', amount:25000, paid:true }], _deleted:false },
     ],
   };
 }
@@ -1150,22 +1171,19 @@ function systemEventDb() {
 check('system dated candidates: deposit, grace и split', () => {
   const { context } = loadGs({ db:systemEventDb() });
   const db = systemEventDb();
-  const upcoming = context._telegramDatedCandidates(db, '2026-12-15');
-  eq(upcoming.length, 3, 'три системных события');
-  const deposit = upcoming.find(c => c.type === 'deposits');
-  const grace = upcoming.find(c => c.type === 'grace');
-  const split = upcoming.find(c => c.type === 'splits');
-  eq(deposit.key, 'deposit:d1:2026-12-18:upcoming', 'deposit key');
+  const due = context._telegramDatedCandidates(db, '2026-12-18');
+  eq(due.length, 3, 'три системных события');
+  const deposit = due.find(c => c.type === 'deposits');
+  const grace = due.find(c => c.type === 'grace');
+  const split = due.find(c => c.type === 'splits');
+  eq(deposit.key, 'deposit:d1:2026-12-18:due', 'deposit key');
   eq(deposit.text.includes('110 000,00'), true, 'deposit amount to end');
-  eq(grace.key, 'grace:g1:2026-12-18:upcoming', 'grace key');
+  eq(grace.key, 'grace:g1:2026-12-18:due', 'grace key');
   eq(grace.text.includes('50 000,00'), true, 'grace amount');
-  eq(split.key, 'split:s1:0:2026-12-18:upcoming', 'split key');
+  eq(split.key, 'split:s1:0:2026-12-18:due', 'split key');
   eq(split.text.includes('25 000,00'), true, 'split amount');
-  ['deposits','grace','splits'].forEach(type => {
-    eq(context._telegramDatedCandidates(db, '2026-12-18').filter(c => c.type === type)[0].key.endsWith(':due'), true, type + ' due');
-    eq(context._telegramDatedCandidates(db, '2026-12-19').filter(c => c.type === type)[0].key.endsWith(':overdue'), true, type + ' overdue');
-    eq(context._telegramDatedCandidates(db, '2027-01-17').filter(c => c.type === type).length, 1, type + ' 30 дней');
-    eq(context._telegramDatedCandidates(db, '2027-01-18').filter(c => c.type === type).length, 0, type + ' 31 день');
+  ['2026-12-15','2026-12-19','2027-01-17'].forEach(day => {
+    eq(context._telegramDatedCandidates(db, day).length, 0, 'без напоминания ' + day);
   });
 });
 
@@ -1177,7 +1195,7 @@ check('system dated candidates исключают закрытые, удалён
   db.credits[0]._deleted = true;
   db.credits[1].payments[0].paid = true;
   db.deposits.push({ id:'bad', name:'Bad', amount:1, openDate:'bad', endDate:'bad', capitalization:'end' });
-  eq(context._telegramDatedCandidates(db, '2026-12-15').length, 0, 'нет активных системных событий');
+  eq(context._telegramDatedCandidates(db, '2026-12-18').length, 0, 'нет активных системных событий');
 });
 
 check('routine candidates: активы 1/16 и suppression снимком', () => {
@@ -1395,7 +1413,7 @@ check('review: вклад с невалидным openDate пропускает�
     { id:'bad-open', name:'Broken', amount:1000, openDate:'bad', endDate:'2026-12-18', capitalization:'end' },
     { id:'reverse', name:'Reverse', amount:1000, openDate:'2027-01-01', endDate:'2026-12-18', capitalization:'end' },
   ];
-  const candidates = context._telegramDatedCandidates(db, '2026-12-15');
+  const candidates = context._telegramDatedCandidates(db, '2026-12-18');
   eq(candidates.length, 1, 'только валидный план');
   eq(candidates[0].type, 'plannedExpenses', 'повреждённые вклады не создают 0 ₽');
 });
@@ -1429,7 +1447,7 @@ check('review: ошибка с Bot API URL не пишет token в журнал
 check('полный morning/evening run: отдельные сообщения, фильтры и отсутствие budget-limit', () => {
   let now = new Date('2026-12-15T09:00:00+03:00').getTime();
   const db = forecastDb([{ id:'e', date:'2026-12-01', cat:1, catId:'c1', amount:100 }]);
-  db.plannedEvents = [{ id:'p', type:'expense', title:'Аренда', amount:1000, startDate:'2026-12-18', repeat:'none', until:null }];
+  db.plannedEvents = [{ id:'p', type:'expense', title:'Аренда', amount:1000, startDate:'2026-12-15', repeat:'none', until:null }];
   db.investments = [{ id:'inv', name:'Брокер', snapshots:{ '2026-11-01':100 }, _deleted:false }];
   db.limits = { '2026-12':{ c1:1 } };
   db.syncToken = 'secret-sync';
@@ -1453,7 +1471,7 @@ check('полный morning/evening run: отдельные сообщения, 
   eq(payloads.some(p => p.text.includes('Сводка за')), false, 'dailySummary выключен');
   eq(payloads.length, 4, 'выключенные daily/missed не добавляют вечерние сообщения');
   const result = JSON.parse(post(context, { action:'ping' }).getData());
-  eq(result.version, '11.5', 'backend version');
+  eq(result.version, '11.6', 'backend version');
 });
 
 check('старый клиент не затирает Telegram-настройки, явное поле и force сохраняют семантику', () => {

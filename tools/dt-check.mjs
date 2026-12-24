@@ -3979,12 +3979,12 @@ suite(390, 'идеи v1.83.0', () => {
       DB.syncUrl = 'http://sync.test/x'; renderSettings();
       const row = () => document.getElementById('sync-script-version').textContent;
       _noteScriptVersion('10.4'); res.old = row();
-      _noteScriptVersion('11.5'); res.cur = row();
+      _noteScriptVersion('11.6'); res.cur = row();
       res.less = [_verLess('10.4', '10.5'), _verLess('10.5', '10.5'), _verLess('10.10', '10.9'), _verLess('<10.5', '10.5')].join(',');
       const realFetch = window.fetch;
       window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true }) });
       await syncRequest('ping'); res.legacy = _remoteScriptVersion + '|' + row();
-      window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true, version: '11.5' }) });
+      window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true, version: '11.6' }) });
       await syncRequest('push', {}); res.signed = _remoteScriptVersion;
       // полный pull — файл данных без подписи: версию не трогает
       window.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ expenses: [] }) });
@@ -3994,13 +3994,13 @@ suite(390, 'идеи v1.83.0', () => {
       DB.syncUrl = ''; renderSettings();
       return res;
     });
-    if (!/v10\.4 · нужен v11\.5, обновите/.test(got.old)) throw new Error('старый скрипт: ' + got.old);
-    if (!/v11\.5 ✓/.test(got.cur)) throw new Error('актуальный скрипт: ' + got.cur);
+    if (!/v10\.4 · нужен v11\.6, обновите/.test(got.old)) throw new Error('старый скрипт: ' + got.old);
+    if (!/v11\.6 ✓/.test(got.cur)) throw new Error('актуальный скрипт: ' + got.cur);
     eq(got.less, 'true,false,false,true', 'сравнение версий');
     if (!/^<10\.5\|старый/.test(got.legacy)) throw new Error('ответ без version → старый: ' + got.legacy);
-    eq(got.signed, '11.5', 'версия из подписанного ответа');
-    eq(got.afterPull, '11.5', 'файл данных версию не сбивает');
-    eq(got.stored, '11.5', 'версия сохранена между запусками');
+    eq(got.signed, '11.6', 'версия из подписанного ответа');
+    eq(got.afterPull, '11.6', 'файл данных версию не сбивает');
+    eq(got.stored, '11.6', 'версия сохранена между запусками');
   });
 
   check('копии на Drive: список, восстановление, force-push', async p => {
@@ -4049,7 +4049,7 @@ suite(390, 'идеи v1.83.0', () => {
       closeModal('modal-backups');
       return document.getElementById('backups-list').textContent;
     });
-    if (!/разверните Apps Script v11\.5/.test(got)) throw new Error('подсказка: ' + got);
+    if (!/разверните Apps Script v11\.6/.test(got)) throw new Error('подсказка: ' + got);
   });
 
   check('в отчёте без прошлого года колонки «vs» нет', async p => {
@@ -4211,8 +4211,8 @@ suite(1280, 'Telegram-уведомления — настройки дескто
 });
 
 suite(390, 'Telegram-уведомления — данные и синхронизация', () => {
-  check('клиент ожидает Apps Script 11.5', async p => {
-    eq(await p.evaluate(() => APPS_SCRIPT_VERSION), '11.5', 'APPS_SCRIPT_VERSION');
+  check('клиент ожидает Apps Script 11.6', async p => {
+    eq(await p.evaluate(() => APPS_SCRIPT_VERSION), '11.6', 'APPS_SCRIPT_VERSION');
   });
   const keys = ['plannedExpenses','plannedIncomes','deposits','grace','splits','assets','investments','missedExpenses','dailySummary','weeklySummary','negativeForecast'];
   check('defaults независимы, все типы включены до общего opt-in и попадают в payload', async p => {
@@ -6139,6 +6139,50 @@ suite(390, 'календарь — ручные планы', () => {
 });
 
 suite(390, 'календарь — внесение факта', () => {
+  check('существующий доход другой даты связывается без дублирования', async p => {
+    const got = await p.evaluate(() => {
+      const origin = '2026-06-11', actual = '2026-06-10';
+      const plan = { id:'salary', type:'income', title:'Зарплата', amount:5000, startDate:origin, repeat:'monthly', exceptions:{}, updatedAt:1 };
+      const other = { ...plan, id:'other', startDate:actual, exceptions:{ [actual]:{ factId:'used' } } };
+      DB.plannedEvents = [plan, other];
+      DB.incomes = [
+        { id:'actual', source:'Работа <июнь>', amount:4900.55, date:actual, updatedAt:1 },
+        { id:'used', source:'Работа', amount:100, date:actual },
+        { id:'deleted', source:'Работа', amount:0, date:actual, _deleted:true },
+      ];
+      DB.privacyMode = true;
+      openCalendarEvent(plan.id, origin);
+      const button = text => [...document.querySelectorAll('#calendar-event-actions button')].find(b => b.textContent === text);
+      button('Связать с существующей записью').click();
+      const date = document.getElementById('calendar-fact-date');
+      const records = document.getElementById('calendar-fact-record');
+      const initial = date.value + '/' + records.options.length;
+      date.value = actual;
+      date.dispatchEvent(new Event('change'));
+      const options = [...records.options].map(o => [o.value, o.textContent]);
+      records.value = 'actual';
+      button('Связать').click();
+      openCalendarEvent(other.id, '2026-07-10');
+      button('Связать с существующей записью').click();
+      const otherDate = document.getElementById('calendar-fact-date');
+      otherDate.value = actual;
+      otherDate.dispatchEvent(new Event('change'));
+      return {
+        initial, options, facts:DB.incomes, plan,
+        confirmed:_calendarOccurrence(plan, origin).confirmed,
+        remaining:document.getElementById('calendar-fact-record').options.length,
+      };
+    });
+    eq(got.initial, '2026-06-11/1', 'выбрана дата плана');
+    eq(JSON.stringify(got.options[1]), JSON.stringify(['actual', 'Работа <июнь> · •••']), 'название экранировано, сумма скрыта');
+    eq(got.options.length, 2, 'удалённый и связанный доходы исключены');
+    eq(got.facts.length, 3, 'новый доход не создан');
+    eq(got.facts[0].date + '/' + got.facts[0].amount + '/' + got.facts[0].planDate, '2026-06-10/4900.55/2026-06-11', 'факт сохранил дату и сумму');
+    eq(got.plan.exceptions['2026-06-11'].factId, 'actual', 'сохранена ссылка на существующий факт');
+    eq(got.confirmed && got.plan.updatedAt > 1 && got.facts[0].updatedAt > 1, true, 'связь подтверждена и обе записи отмечены для слияния');
+    eq(got.remaining, 1, 'тот же доход больше не предлагается для другого плана');
+  });
+
   check('расход предзаполнен, отмена нейтральна, сохранение связывает один факт и снимок', async p => {
     const got = await p.evaluate(() => {
       DB.expenses = DB.expenses.filter(e => e.planId !== 'fact-expense');

@@ -180,18 +180,51 @@ function _telegramFmtDate(dateStr) {
 }
 
 function _telegramDatedCandidate(base, dayKey) {
-  const diff = _telegramCalDiff(base.date, dayKey);
-  let stage = null, status = '';
-  if (diff === -3) { stage = 'upcoming'; status = 'Скоро'; }
-  else if (diff === 0) { stage = 'due'; status = 'Сегодня'; }
-  else if (diff >= 1 && diff <= 30) { stage = 'overdue'; status = 'Просрочено'; }
-  if (!stage) return null;
+  if (base.date !== dayKey) return null;
   return {
-    key: base.key + ':' + stage,
+    key: base.key + ':due',
     type: base.type,
-    text: (base.title || 'Событие') + ' — ' + _telegramFmtMoney(base.amount) + '\n' + status + ': ' + _telegramFmtDate(base.date) + (stage === 'overdue' && base.note ? '\n' + base.note : ''),
-    cooldownDays: stage === 'overdue' ? 3 : 0,
+    text: (base.title || 'Событие') + ' — ' + _telegramFmtMoney(base.amount) + '\nСегодня: ' + _telegramFmtDate(base.date),
+    cooldownDays: 0,
   };
+}
+
+function _telegramPlanMatchKey(name, amount, catId) {
+  const label = String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const cents = Math.round(Number(amount) * 100);
+  return label && Number.isFinite(cents) && cents > 0 ? JSON.stringify([label, cents, catId]) : null;
+}
+
+function _telegramMatchedPlans(db, dayKey, occurrences, type) {
+  if (!occurrences.length) return [];
+  const isIncome = type === 'income';
+  const linked = new Set();
+  (db.plannedEvents || []).forEach(function(plan) {
+    if (!plan || plan._deleted || plan.type !== type) return;
+    Object.values(plan.exceptions || {}).forEach(function(ex) {
+      if (ex && ex.factId) linked.add(ex.factId);
+    });
+  });
+  const facts = new Map();
+  const records = db[isIncome ? 'incomes' : 'expenses'];
+  (Array.isArray(records) ? records : []).forEach(function(fact) {
+    if (!fact || !fact.id || fact._deleted || fact.date !== dayKey || linked.has(fact.id)) return;
+    const catId = isIncome ? '' : fact.catId || (db.catIds || [])[fact.cat];
+    if (!isIncome && !catId) return;
+    const key = _telegramPlanMatchKey(isIncome ? fact.source : fact.comment, fact.amount, catId);
+    if (key) facts.set(key, (facts.get(key) || 0) + 1);
+  });
+  const plans = new Map();
+  occurrences.forEach(function(occ) {
+    if (occ.type !== type || (!isIncome && !occ.catId)) return;
+    const key = _telegramPlanMatchKey(occ.title, occ.amount, isIncome ? '' : occ.catId);
+    if (key) plans.set(key, [...(plans.get(key) || []), occ.key]);
+  });
+  const matched = [];
+  plans.forEach(function(keys, key) {
+    if (keys.length === 1 && facts.get(key) === 1) matched.push(keys[0]);
+  });
+  return matched;
 }
 
 function _telegramDepDays(from, to) {
@@ -261,21 +294,21 @@ function _telegramDepositValueAt(deposit, dateStr) {
 function _telegramDatedCandidates(db, dayKey) {
   const date = _telegramCalDate(dayKey);
   if (!date) return [];
-  const occurrences = [];
-  for (let offset = -1; offset <= 1; offset++) {
-    const shifted = new Date(date.getTime());
-    shifted.setUTCMonth(shifted.getUTCMonth() + offset);
-    occurrences.push.apply(occurrences, _telegramCalendarOccurrences(db, shifted.getUTCFullYear(), shifted.getUTCMonth()));
-  }
-  const seen = {};
+  const occurrences = _telegramCalendarOccurrences(db, date.getUTCFullYear(), date.getUTCMonth())
+    .filter(function(occ) { return !occ.confirmed && occ.date === dayKey; });
+  const matched = new Set([
+    ..._telegramMatchedPlans(db, dayKey, occurrences, 'income'),
+    ..._telegramMatchedPlans(db, dayKey, occurrences, 'expense'),
+  ]);
+  const seen = new Set();
   const out = [];
   const add = function(base) {
     const candidate = _telegramDatedCandidate(base, dayKey);
     if (candidate) out.push(candidate);
   };
   occurrences.forEach(function(occ) {
-    if (occ.confirmed || seen[occ.key]) return;
-    seen[occ.key] = true;
+    if (matched.has(occ.key) || seen.has(occ.key)) return;
+    seen.add(occ.key);
     add({
       key: 'plan:' + occ.planId + ':' + occ.originDate,
       type: occ.type === 'income' ? 'plannedIncomes' : 'plannedExpenses',
@@ -285,14 +318,13 @@ function _telegramDatedCandidates(db, dayKey) {
     });
   });
   (db.deposits || []).forEach(function(deposit) {
-    if (!deposit || deposit._deleted || deposit.closedAt || !_telegramCalDate(deposit.openDate) || !_telegramCalDate(deposit.endDate) || deposit.openDate > deposit.endDate) return;
+    if (!deposit || deposit._deleted || deposit.closedAt || deposit.endDate !== dayKey || !_telegramCalDate(deposit.openDate) || deposit.openDate > deposit.endDate) return;
     add({
       key: 'deposit:' + deposit.id + ':' + deposit.endDate,
       type: 'deposits',
       title: 'Вклад ' + (deposit.name || ''),
       amount: _telegramDepositValueAt(deposit, deposit.endDate),
       date: deposit.endDate,
-      note: 'Откройте приложение и перенесите вклад в банк.',
     });
   });
   (db.credits || []).forEach(function(credit) {

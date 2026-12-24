@@ -767,7 +767,7 @@ if ('serviceWorker' in navigator) {
       <button type="button" id="telegram-notifs-master" class="sw-track" aria-label="Telegram-уведомления" aria-pressed="false" onclick="toggleTelegramNotifs()" style="padding:0;border:0;cursor:pointer"><div class="sw-thumb"></div></button>
     </div>
   </div>
-  <p id="telegram-notif-hint" style="margin:10px 16px 0;color:var(--muted);font-size:12px;line-height:1.5">Бот использует последние данные, синхронизированные с Drive. Напоминания приходят около 09:00, вечерние сводки — около 21:00 по Москве. При пропуске бот повторяет попытку до 12:00 утром и до 23:00 вечером. Суммы видны в сообщениях Telegram.</p>
+  <p id="telegram-notif-hint" style="margin:10px 16px 0;color:var(--muted);font-size:12px;line-height:1.5">Бот использует последние данные, синхронизированные с Drive. Напоминания о сроках приходят в день события около 09:00, вечерние сводки — около 21:00 по Москве. При пропуске бот повторяет попытку до 12:00 утром и до 23:00 вечером. Суммы видны в сообщениях Telegram.</p>
   <div class="sec-hdr"><span class="sec-title">Готовые наборы</span></div>
   <div id="telegram-presets" class="seg seg-12" role="group" aria-label="Готовые наборы уведомлений">
     <button type="button" data-preset="dates" aria-pressed="false" onclick="applyTelegramPreset(this.dataset.preset)">Только сроки</button>
@@ -1584,7 +1584,7 @@ if ('serviceWorker' in navigator) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.97.2</div>
+        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.97.3</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -3905,13 +3905,64 @@ function saveCalendarPlan(){
 function _linkCalendarFact(context, fact){
   const plan = _calendarPlan(context && context.planId);
   const occurrence = _calendarOccurrence(plan, context && context.originDate);
-  if(!plan || !occurrence || occurrence.confirmed || !fact || !fact.id) return false;
+  if(!plan || !occurrence || occurrence.confirmed || !fact || !fact.id || fact._deleted) return false;
   fact.planId = context.planId;
   fact.planDate = context.originDate;
+  fact.updatedAt = Date.now();
   const snapshot = {date:occurrence.date, amount:occurrence.amount, title:occurrence.title, comment:occurrence.comment || '', catId:occurrence.catId || '', tag:occurrence.tag || ''};
   plan.exceptions = {...(plan.exceptions || {}), [context.originDate]:{...((plan.exceptions || {})[context.originDate] || {}), factId:fact.id, snapshot}};
   plan.updatedAt = Date.now();
   return true;
+}
+
+function _calendarUnlinkedFacts(type, date){
+  const linked = new Set();
+  (DB.plannedEvents || []).forEach(plan => {
+    if(!plan || plan._deleted || plan.type !== type) return;
+    Object.values(plan.exceptions || {}).forEach(ex => {
+      if(ex && ex.factId) linked.add(ex.factId);
+    });
+  });
+  const list = (type === 'income' ? DB.incomes : DB.expenses) || [];
+  return list.filter(fact => fact && fact.id && !fact._deleted && fact.date === date && !linked.has(fact.id));
+}
+
+function openCalendarFactPicker(planId, originDate){
+  const plan = _calendarPlan(planId);
+  const occurrence = _calendarOccurrence(plan, originDate);
+  if(!occurrence || occurrence.confirmed){ toast('План изменился'); return; }
+  const args = jsArg(planId) + ',' + jsArg(originDate);
+  document.getElementById('calendar-event-actions').innerHTML =
+    '<div class="fgrp"><label class="flbl" for="calendar-fact-date">Дата операции</label>' +
+    '<input type="date" id="calendar-fact-date" value="' + esc(occurrence.date) + '" onchange="renderCalendarFactPicker(' + jsArg(plan.type) + ')"></div>' +
+    '<div class="fgrp"><label class="flbl" for="calendar-fact-record">' + (plan.type === 'income' ? 'Доход' : 'Расход') + '</label>' +
+    '<select id="calendar-fact-record" class="finp"></select></div>' +
+    '<button type="button" class="btn primary" onclick="saveCalendarExistingFact(' + args + ')">Связать</button>' +
+    '<button type="button" class="btn" onclick="openCalendarEvent(' + args + ')">Назад</button>';
+  renderCalendarFactPicker(plan.type);
+}
+
+function renderCalendarFactPicker(type){
+  const date = document.getElementById('calendar-fact-date').value;
+  const select = document.getElementById('calendar-fact-record');
+  const facts = _calendarUnlinkedFacts(type, date);
+  select.innerHTML = '<option value="">' + (facts.length ? 'Выберите операцию' : 'Нет свободных записей на эту дату') + '</option>' +
+    facts.map(fact => {
+      const name = type === 'income' ? fact.source : DB.categories[fact.cat];
+      const label = [name, fact.comment].filter(Boolean).join(' · ');
+      return '<option value="' + esc(fact.id) + '">' + esc((label || 'Без названия') + ' · ' + fmtN(fact.amount)) + '</option>';
+    }).join('');
+}
+
+function saveCalendarExistingFact(planId, originDate){
+  const plan = _calendarPlan(planId);
+  if(!plan){ toast('План не найден'); return; }
+  const date = document.getElementById('calendar-fact-date').value;
+  const id = document.getElementById('calendar-fact-record').value;
+  const fact = _calendarUnlinkedFacts(plan.type, date).find(item => item.id === id);
+  if(!fact){ toast('Выберите доступную операцию'); return; }
+  if(!_linkCalendarFact({planId, originDate}, fact)){ toast('План изменился'); return; }
+  _calendarPlansSaved('Операция связана с планом');
 }
 
 function openCalendarFact(planId, originDate){
@@ -3942,6 +3993,7 @@ function openCalendarEvent(planId, originDate){
   let html = '';
   if(!occurrence.confirmed){
     html += '<button type="button" class="btn primary" onclick="closeModal(\'modal-calendar-event\');openCalendarFact(' + args + ')">Внести факт</button>';
+    html += '<button type="button" class="btn" onclick="openCalendarFactPicker(' + args + ')">Связать с существующей записью</button>';
     html += '<button type="button" class="btn" onclick="closeModal(\'modal-calendar-event\');openCalendarPlanModal(' + args + ',\'occurrence\')">Изменить или перенести эту дату</button>';
   }
   if(plan.repeat && plan.repeat !== 'none'){
@@ -11387,7 +11439,7 @@ async function syncRequest(action, data, opts) {
 // Приложение знает, какой Code.gs ему нужен (APPS_SCRIPT_VERSION), а скрипт
 // подписывает ответы своей версией. Расхождение раньше было невидимым: после
 // обновления приложения синк молча работал по-старому, без хэша и копий.
-const APPS_SCRIPT_VERSION = '11.5';
+const APPS_SCRIPT_VERSION = '11.6';
 let _remoteScriptVersion = uiGet('scriptVersion', '');
 function _verLess(a, b){ // '10.4' < '10.5'; '<10.5' — заведомо старый
   if(String(a).startsWith('<')) return true;
