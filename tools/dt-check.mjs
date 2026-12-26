@@ -15,6 +15,71 @@ export function check(name, fn) { current.checks.push({ name, fn }); }
 
 const SUITES = [];
 
+for(const width of [390,1440]) suite(width,'Точность прогнозов',()=>{
+  check('Снимки, рубеж года, пропуски, факт, выборка и приватность',async p=>{
+    const checks=await p.evaluate(()=>{
+      const RealDate=Date;
+      let clock='2027-01-10';
+      window.Date=class extends RealDate{
+        constructor(...args){ super(...(args.length?args:[clock+'T12:00:00'])); }
+      };
+      DB.categories=['<img src=x>','Б']; DB.catIds=['a','b']; DB.catOblig={}; DB.specPlan={};
+      DB.expenses=[]; DB.limits={'2027-01':{a:500,b:500}};
+      localStorage.removeItem(FC_HISTORY);
+      recordForecast(); renderAccuracy();
+      const box=document.querySelector('#fc-card');
+      const ok=[box.textContent.includes('Снимков пока нет'),!fcReliability()];
+      for(const month of ['2025-12','2026-01','2026-09','2026-11','2026-12']){
+        clock=month+'-10';
+        DB.expenses.push({id:month,amount:100.25,date:month+'-25',catId:'a',cat:0,oneoff:true});
+        recordForecast(); recordForecast();
+        DB.expenses.push({id:month+'b',amount:25.75,date:month+'-12',catId:'b',cat:1,oneoff:true,comment:'<img src=x>новая'},
+          {id:month+'c',amount:5,date:month+'-13',catId:'a',cat:0,oneoff:true,planId:'p',comment:'плановая'},
+          {id:month+'d',amount:50,date:month+'-14',cat:0,_deleted:true});
+      }
+      clock='2027-01-10';
+      DB.expenses.push({id:'now',date:clock,catId:'a',cat:0,amount:20.55});
+      saveDB();
+      const raw=localStorage.getItem(FC_HISTORY);
+      _monthForecast(2027,0,[{date:clock,cat:0,amount:999}]);
+      const h=fcHistory(), rows=fcResults(h,12);
+      ok.push(raw===localStorage.getItem(FC_HISTORY),!h['2025-12'],rows.length===4,fcResults(h,6).length===3,
+        Object.keys(h['2026-12'].days).join()==='10',rows[0].fact===13100,rows[0].days[10].total===10000,
+        fcError(rows,1).n===0,Math.abs(fcError(rows,10).pct-3100/131)<1e-6,!!fcReliability(),
+        !JSON.stringify(buildPayload()).includes(FC_HISTORY));
+      currentMonth={y:2027,m:0}; showPage('budget');
+      document.querySelector('.fc-link').click();
+      ok.push(document.querySelector('#page-stats').classList.contains('active'));
+      fcMonth='2026-12'; renderAccuracy();
+      ok.push(charts.accuracy.data.datasets[0].data[8]===null,charts.accuracy.data.datasets[0].data[9]===100,
+        box.textContent.includes('новая'),!box.textContent.includes('плановая'),!box.querySelector('img'),
+        box.textContent.includes('23,7%'),box.scrollWidth<=box.clientWidth+1);
+      box.querySelector('.seg button').click();
+      ok.push(fcWindow===6);
+      DB.expenses.filter(e=>e.date.startsWith(fcMonth)).forEach(e=>e._deleted=true);
+      renderAccuracy();
+      ok.push(box.textContent.includes('процент не определён'),fcError(fcResults(h,6),10).n===2);
+      DB.privacyMode=true; renderAccuracy();
+      ok.push(!box.querySelector('canvas'),!!box.querySelector('.prv'));
+      DB.catOblig={b:true}; DB.specPlan={'2027-01':{b:42.35}};
+      clock='2027-01-11'; refreshForecastDate(true);
+      const jan=()=>fcHistory()['2027-01'];
+      ok.push(jan().days[11].cats.b===4235,jan().days[11].cats.a===2055);
+      DB.expenses.push({id:'extra',amount:3.14,catId:'a',cat:0,date:clock});
+      saveDB();
+      ok.push(jan().days[11].cats.a===2369,Object.keys(jan().days).join()==='10,11');
+      clock='2027-01-31'; refreshForecastDate(false);
+      ok.push(!jan().days[31].cats.b,jan().days[31].total===2400);
+      clock='2027-02-01'; refreshForecastDate(false);
+      ok.push(!fcHistory()['2027-02'],Object.keys(jan().days).join()==='10,11,31');
+      return ok;
+    });
+    checks.forEach((v,i)=>eq(v,true,'проверка '+i));
+  });
+});
+
+
+
 suite(390,'Наблюдения',()=>{
   check('порог, одинаковые дни, история, фильтры, приватность и настройки',async p=>{
     const result=await p.evaluate(()=>{
