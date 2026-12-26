@@ -707,6 +707,10 @@ if ('serviceWorker' in navigator) {
       <span class="setting-chevron">›</span>
     </div>
     <input type="file" id="restore-input" accept=".json" style="display:none" onchange="restoreDB(this)">
+    <button type="button" class="setting-row" id="undo-restore" style="display:none;width:100%;font:inherit;color:inherit" onclick="undoRestore()">
+      <span class="setting-label">Вернуть данные до восстановления</span>
+      <span class="setting-chevron">›</span>
+    </button>
     <div class="setting-row" onclick="exportExcel()">
       <span class="setting-label">Экспорт Excel</span>
       <span class="setting-chevron">›</span>
@@ -1528,6 +1532,16 @@ if ('serviceWorker' in navigator) {
 </div>
 
 <div class="toast" id="toast"></div>
+<dialog id="save-error" aria-labelledby="save-error-title" oncancel="event.preventDefault()" style="margin:auto;width:min(92vw,390px);border:0;border-radius:18px;padding:20px;background:var(--card);color:var(--text)">
+  <h2 id="save-error-title">Изменения не сохранены</h2>
+  <p id="save-error-text" style="margin:12px 0;line-height:1.5"></p>
+  <button type="button" class="btn primary" style="width:100%" onclick="backupDB()">Скачать данные этой вкладки</button>
+  <p id="save-export-status" role="status"></p>
+  <div class="btn-row">
+    <button type="button" class="btn" onclick="location.reload()">Загрузить с диска</button>
+    <button type="button" class="btn" id="save-retry" onclick="_retryLocalSave()">Повторить запись</button>
+  </div>
+</dialog>
 
 <!-- MODAL: GRACE -->
 <div class="overlay" data-dt="insp" id="modal-grace">
@@ -1584,7 +1598,7 @@ if ('serviceWorker' in navigator) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.97.3</div>
+        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.97.4</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -1601,6 +1615,7 @@ if ('serviceWorker' in navigator) {
   <div class="sheet">
     <h2 id="confirm-title">Подтвердите</h2>
     <p id="confirm-text" style="font-size:14px;color:var(--muted);margin:8px 0 16px;line-height:1.6;white-space:pre-line"></p>
+    <label id="restore-priority" hidden style="font-size:14px"><input type="checkbox" id="restore-main"> При совпадении записей дать приоритет копии перед Drive</label>
     <div class="btn-row">
       <button class="btn" onclick="_confirmAnswer(false)">Отмена</button>
       <button class="btn primary" id="confirm-ok" onclick="_confirmAnswer(true)">OK</button>
@@ -1756,6 +1771,7 @@ let charts = {};
 
 function loadDB(){
   const saved = localStorage.getItem('budgetDB_v2');
+  _diskDB = saved;
   let parsed = false;
   if(saved){
     try{const d=JSON.parse(saved);Object.assign(DB,d);parsed=true;}
@@ -1846,20 +1862,54 @@ function loadDB(){
 }
 
 let _dirtyGen = 0;   // растёт при каждой правке — syncCycle снимает _dirty только если счётчик не изменился
+let _diskDB = null, _saveFailed = false, _afterRetry = null;
+function _retryLocalSave(){
+  if(!saveLocal()) return;
+  if(_afterRetry) _afterRetry();
+  location.reload();
+}
+
+// Сравниваем с прочитанной строкой, до миграций. Событие storage может прийти уже после клика.
+function _diskCurrent(){
+  return localStorage.getItem('budgetDB_v2') === _diskDB;
+}
+window.addEventListener('storage', e => {
+  if(e.storageArea === localStorage && (!e.key || e.key === 'budgetDB_v2') && !_diskCurrent())
+    toast('Обновите вкладку — данные изменились', 'err');
+});
+function _saveError(message, conflict){
+  _saveFailed = true;
+  document.getElementById('toast').classList.remove('show');
+  document.getElementById('save-error-text').textContent = message +
+    ' Перед загрузкой с диска скачайте копию. Несохранённые изменения пропадут при перезагрузке.';
+  document.getElementById('save-retry').style.display = conflict ? 'none' : '';
+  const dialog = document.getElementById('save-error');
+  if(!dialog.open) dialog.showModal();
+  return false;
+}
 
 function saveDB(){
   DB._dirty = true;
   _dirtyGen++;
-  saveLocal();
+  return saveLocal();
 }
 // Записать DB на диск БЕЗ пометки _dirty: для полей, которые buildPayload()
 // вырезает из синка (тема, браузерные уведомления, приватность). Через saveDB() каждая
 // смена темы гнала на Drive полный файл ради поля, которого в нём нет.
-function saveLocal(){
+function saveLocal({restoring=false}={}){
   try {
-    localStorage.setItem('budgetDB_v2', JSON.stringify(DB));
+    const raw = JSON.stringify(DB);
+    if(!_diskCurrent()){
+      if(restoring) throw new Error('В другой вкладке есть изменения');
+      return _saveError('Данные изменились в другой вкладке. Запись остановлена.', true);
+    }
+    localStorage.setItem('budgetDB_v2', raw);
+    _diskDB = raw;
+    _saveFailed = false;
+    return true;
   } catch(e) {
-    toast('Не удалось сохранить: хранилище переполнено', 'err');
+    if(restoring) throw e;
+    return _saveError(e.name === 'QuotaExceededError' ? 'Освободите место и повторите запись.' : 'Проверьте доступ к хранилищу браузера.', false);
   }
 }
 
@@ -2312,6 +2362,7 @@ function getCatSpent(catIdx,y,m){
 // ─── TOAST ──────────────────────────────────────────────────────────
 let _toastTimer = null;
 function toast(msg, type){
+  if(_saveFailed) return;
   if(!type){
     const m=(msg||'').toLowerCase();
     if(/^(введите|нельзя|ошибка|неверный|проверьте|уже существует|уже есть|браузер не|разрешение не|библиотека|банк не найден)/.test(m)) type='err';
@@ -2326,6 +2377,7 @@ function toast(msg, type){
 }
 // Toast with an "Отменить" action button. onUndo fires if tapped within `ms`.
 function toastUndo(msg, onUndo, ms=5000, label='Отменить'){
+  if(_saveFailed) return;
   const el=document.getElementById('toast');
   if(_toastTimer){ clearTimeout(_toastTimer); _toastTimer=null; }
   el.innerHTML='';
@@ -2446,6 +2498,8 @@ function closeModal(id){
 let _confirmResolve = null;
 function confirmDialog(msg, opts){
   opts = opts || {};
+  document.getElementById('restore-priority').hidden = !opts.restorePriority;
+  document.getElementById('restore-main').checked = false;
   const el = document.getElementById('modal-confirm');
   if(!el) return Promise.resolve(window.confirm(msg));
   document.getElementById('confirm-title').textContent = opts.title || 'Подтвердите';
@@ -4582,7 +4636,7 @@ function quickAddSave(btn){
   const comment = (document.getElementById('qa-comment').value || '').trim();
   const rec = {id: uid(), cat, catId: DB.catIds[cat], amount: amt, date: currentDay, comment, updatedAt: Date.now()};
   DB.expenses.push(rec);
-  saveDB();
+  if(!saveDB()) return;
   checkBudgetNotifications();
   vibe(); flash(btn);
   if(!_offerDup(rec) && !_offerOneoff(rec)) toast(fmt(amt) + ' добавлено');
@@ -9347,6 +9401,7 @@ function deleteAssetDateConfirm(){
 
 // ─── RENDER: SETTINGS ───────────────────────────────────────────────
 function renderSettings(){
+  document.getElementById('undo-restore').style.display = sessionStorage.getItem('beforeRestore') ? 'flex' : 'none';
   const hasSyncUrl = !!DB.syncUrl;
   document.body.classList.toggle('sync-ready', hasSyncUrl);
   document.getElementById('sync-url-display').textContent =
@@ -10330,10 +10385,14 @@ function backupDB(){
   // пересылают себе в мессенджер — секрет Apps Script там делать нечего) и без
   // device-local настроек, которые _applyRestoredData всё равно перетирает
   // текущими значениями устройства.
-  const json = JSON.stringify(buildPayload(), null, 2);
-  _saveFile(json, 'budget_backup_' + today() + '.json', 'application/json')
-    .then(r => { if(r === 'shared') toast('Резервная копия сохранена'); else if(r === 'downloaded') toast('Резервная копия скачана'); })
-    .catch(() => toast('Не удалось сохранить копию', 'err'));
+  const json = JSON.stringify({...buildPayload(), backupVersion:1}, null, 2);
+  const report = (msg,type) => {
+    if(_saveFailed) document.getElementById('save-export-status').textContent = msg;
+    else toast(msg,type);
+  };
+  return _saveFile(json, 'budget_backup_' + today() + '.json', 'application/json')
+    .then(r => { if(r === 'shared') report('Резервная копия сохранена'); else if(r === 'downloaded') report('Проверьте файл в загрузках'); })
+    .catch(() => report('Не удалось сохранить копию', 'err'));
 }
 
 // Отдать файл пользователю. В установленной PWA на iOS <a download> молча
@@ -10364,6 +10423,24 @@ async function _saveFile(content, name, type){
 // Применить полный снимок: сохранить device-local поля,
 // при makeAuthoritative — перештамповать updatedAt, чтобы синк не откатил восстановление
 function _applyRestoredData(d, makeAuthoritative){
+  const previous = DB;
+  // Коллекции заменяются целиком. Миграция может менять старый baseline лимитов на месте.
+  DB = {...previous, _lastSyncedLimits:JSON.parse(JSON.stringify(previous._lastSyncedLimits || {}))};
+  try {
+    _prepareRestoredData(d, makeAuthoritative);
+    DB._dirty = true;
+    saveLocal({restoring:true});
+  } catch(e){
+    DB = previous;
+    throw e;
+  }
+  _dirtyGen++;
+  _lastPullHash = '';
+  renderSettings();
+  renderTemplateChips();
+  renderCurrentPage();
+}
+function _prepareRestoredData(d, makeAuthoritative){
   const curUrl   = localStorage.getItem('syncUrl')   || sessionStorage.getItem('syncUrl')   || readSyncUrlFromCookie()   || DB.syncUrl   || '';
   const curToken = localStorage.getItem('syncToken') || sessionStorage.getItem('syncToken') || readSyncTokenFromCookie() || DB.syncToken || '';
   const curNotifs = DB.notifsEnabled, curThresh = DB.notifThreshold;
@@ -10378,8 +10455,8 @@ function _applyRestoredData(d, makeAuthoritative){
   if(d.catOblig && typeof d.catOblig === 'object' && !Array.isArray(d.catOblig)) DB.catOblig = d.catOblig;
   else delete DB.catOblig; // бэкап до v1.79.0 — пусть миграция разметит его данные
   DB.oneoffThreshold = d.oneoffThreshold === undefined ? 6000 : d.oneoffThreshold;
-  DB.syncUrl = curUrl;     if(curUrl)   saveSyncUrlEverywhere(curUrl);
-  DB.syncToken = curToken; if(curToken) saveSyncTokenEverywhere(curToken);
+  DB.syncUrl = curUrl;
+  DB.syncToken = curToken;
   if(Object.prototype.hasOwnProperty.call(d, 'telegramNotifs')){
     const defaults = _defaultTelegramNotifs(), saved = d.telegramNotifs;
     DB.telegramNotifs = {...defaults, ...(saved && typeof saved === 'object' ? saved : {}),
@@ -10399,34 +10476,105 @@ function _applyRestoredData(d, makeAuthoritative){
   }
   _ensureCatIds(); // бэкап может быть старого формата без catId
   if(makeAuthoritative && !DB.catOblig) DB.catOblig = {};
-  saveDB();
-  renderSettings();
-  renderTemplateChips();
-  renderCurrentPage();
 }
 
-function restoreDB(input){
+let _restoring = false;
+const _backupGroups = {
+  expenses:'Расходы', incomes:'Доходы', assets:'Остатки', deposits:'Вклады',
+  investments:'Инвестиции', credits:'Кредиты', plannedEvents:'Планы', templates:'Шаблоны'
+};
+function _validBackup(d){
+  const obj = v => v && typeof v === 'object' && !Array.isArray(v);
+  if(!obj(d) || (d.backupVersion !== undefined && d.backupVersion !== 1)) return false;
+  // Старые копии без версии, catIds, планов и Telegram по-прежнему читаются.
+  if(!['categories','expenses','incomes','assets','banks'].every(k => Array.isArray(d[k])) || !obj(d.limits)) return false;
+  for(const k of ['categories','catIds','banks','creditBanks','incomeTags','incomeTagOrder']){
+    if(k in d && (!Array.isArray(d[k]) || d[k].some(v => typeof v !== 'string'))) return false;
+  }
+  if(d.catIds && (d.catIds.length !== d.categories.length || new Set(d.catIds).size !== d.catIds.length || d.catIds.some(id=>!id))) return false;
+  for(const k of ['catColors','catOblig','incomeTagColors','specPlan','listsMeta','telegramNotifs']){
+    if(k in d && !obj(d[k])) return false;
+  }
+  for(const k of Object.keys(_backupGroups)){
+    if(!(k in d) && !d.backupVersion) continue;
+    if(!Array.isArray(d[k])) return false;
+    const ids = new Set();
+    for(const row of d[k]){
+      if(!obj(row) || !row.id || !['string','number'].includes(typeof row.id) || ids.has(row.id)) return false;
+      ids.add(row.id);
+      if(['expenses','incomes','assets'].includes(k) && (!Number.isFinite(row.amount) || !_calDate(row.date))) return false;
+      if(row._deleted) continue;
+      if(k === 'plannedEvents' && (!_calDate(row.startDate) || !Number.isFinite(row.amount))) return false;
+    }
+  }
+  return true;
+}
+async function _confirmRestore(d, title, drive){
+  const count = rows => (rows || []).filter(r => !r._deleted || r.closedAt).length;
+  let smaller = false;
+  const lines = [];
+  for(const [k,name] of Object.entries(_backupGroups)){
+    const before = count(DB[k]), after = count(d[k]);
+    if(before || after) lines.push(name + '  ' + before + ' → ' + after);
+    if(after < before) smaller = true;
+  }
+  const note = drive ? 'Копия заменит данные здесь и на Drive. Другие устройства могут вернуть отдельные записи.'
+    : 'Копия заменит данные на этом устройстве.' + (DB.syncUrl ? ' При синхронизации записи объединятся с Drive.' : '');
+  if(!await confirmDialog(note + '\n\n' + lines.join('\n') + '\n\nДо закрытия вкладки можно вернуть предыдущие данные в настройках.',
+      {title, ok:smaller ? 'Продолжить' : 'Восстановить', danger:true, restorePriority:!drive && !!DB.syncUrl})) return null;
+  const makeMain = drive || (!!DB.syncUrl && document.getElementById('restore-main').checked);
+  if(smaller && !await confirmDialog('В некоторых разделах станет меньше записей. Продолжить замену?', {title:'В копии меньше данных', ok:'Заменить', danger:true})) return null;
+  return {makeMain};
+}
+
+async function restoreDB(input){
   const file = input.files[0];
   if(!file) return;
-  const reader = new FileReader();
-  reader.onload = async function(e){
-    try{
-      const d = JSON.parse(e.target.result);
-      if(!d.expenses && !d.categories){
-        toast('Неверный формат файла'); return;
-      }
-      // Без перештамповки первый же pull вернёт всё как было — LWW выберет более свежие записи с Drive
-      const makeMain = DB.syncUrl
-        ? await confirmDialog('Копия заменит данные на всех устройствах при следующей синхронизации.\nОтмена — более свежие правки с других устройств останутся.', {ok:'Сделать главными', title:'Сделать копию главной?'})
-        : false;
-      _applyRestoredData(d, makeMain);
-      toast('Данные восстановлены');
-    } catch(err){
-      toast('Ошибка чтения файла');
+  input.value = '';
+  await _restoreSnapshot(async () => JSON.parse(await file.text()), 'Восстановить из файла?');
+}
+function undoRestore(){
+  return _restoreSnapshot(() => JSON.parse(sessionStorage.getItem('beforeRestore')), 'Вернуть предыдущие данные?');
+}
+async function _restoreSnapshot(read, title, drive=false){
+  if(_restoring || _saveFailed) return;
+  _restoring = true;
+  let applied = false;
+  try {
+    if(_syncCyclePromise) await _syncCyclePromise;
+    const d = await read();
+    if(!_validBackup(d)){ toast('Неверная или неполная копия', 'err'); return; }
+    const gen = _dirtyGen;
+    const choice = await _confirmRestore(d, title, drive);
+    if(!choice) return;
+    if(_dirtyGen !== gen || !_diskCurrent()){ toast('Данные изменились. Обновите страницу', 'err'); return; }
+    const previousUndo = sessionStorage.getItem('beforeRestore');
+    sessionStorage.setItem('beforeRestore', JSON.stringify(buildPayload()));
+    try { _applyRestoredData(d, choice.makeMain); }
+    catch(e){
+      if(previousUndo === null) sessionStorage.removeItem('beforeRestore');
+      else sessionStorage.setItem('beforeRestore', previousUndo);
+      throw e;
     }
-    input.value = '';
-  };
-  reader.readAsText(file);
+    applied = true;
+    if(drive){
+      const sentGen = _dirtyGen, payload = buildPayload();
+      const raw = JSON.stringify(payload);
+      const pr = await syncRequest('push', payload, {force:true});
+      if(!pr || pr.error) throw new Error('Ошибка Drive');
+      _lastPullHash = await _sha256(raw);
+      if(_dirtyGen === sentGen){
+        DB._dirty = false;
+        if(!saveLocal()){ DB._dirty = true; return; }
+      }
+      closeModal('modal-backups');
+    }
+    toast('Данные восстановлены');
+  } catch(e){
+    toast(applied ? 'Восстановлено локально. Проверьте Drive' :
+      e.name === 'QuotaExceededError' ? 'Недостаточно места для восстановления' :
+      e instanceof SyntaxError ? 'Неверный формат файла' : 'Не удалось восстановить данные', 'err');
+  } finally { _restoring = false; }
 }
 
 // ─── NOTIFICATIONS ───────────────────────────────────────────────────
@@ -11298,16 +11446,20 @@ function doClearData(){
   DB.listsMeta   = {};
   DB.telegramNotifs = _defaultTelegramNotifs();
   DB.syncUrl     = '';
-  saveSyncUrlEverywhere('');
   DB.syncToken   = '';
-  saveSyncTokenEverywhere('');
   // Лимиты не заполняем и baseline сбрасываем: иначе при повторном подключении
   // синка месяцы старого baseline считались бы «локально удалёнными» (как в loadDB)
   DB._lastSyncedLimits = {};
   DB._lastSyncedSpecPlan = {};
   _lastPullHash = '';
   _ensureCatIds();
-  saveDB();
+  const finishClear = () => {
+    saveSyncUrlEverywhere('');
+    saveSyncTokenEverywhere('');
+    sessionStorage.removeItem('beforeRestore');
+  };
+  if(!saveDB()){ _afterRetry = finishClear; return; }
+  finishClear();
   closeModal('modal-confirm-clear');
   renderBudget();
   renderSettings();
@@ -11377,11 +11529,11 @@ function clearSyncUrl(){
 function saveSyncUrl(){
   const url = document.getElementById('sync-url-input').value.trim();
   DB.syncUrl = url;
-  saveSyncUrlEverywhere(url);
   const token = document.getElementById('sync-token-input').value.trim();
   DB.syncToken = token;
-  saveSyncTokenEverywhere(token);
-  saveDB();
+  const finishSync = () => { saveSyncUrlEverywhere(url); saveSyncTokenEverywhere(token); };
+  if(!saveDB()){ _afterRetry = finishSync; return; }
+  finishSync();
   closeModal('modal-sync');
   renderSettings();
   // Синк должен заработать сразу, без перезагрузки приложения
@@ -11503,28 +11655,8 @@ function _renderBackupList(items){
       <button type="button" class="btn small" onclick="restoreDriveBackup(${jsArg(b.id)},${jsArg(b.date)})">Восстановить</button>
     </div>`).join('');
 }
-async function restoreDriveBackup(id, date){
-  const ok = await confirmDialog(
-    'Данные на этом устройстве заменятся копией от ' + _fmtDateRu(date) + ' и уедут на Drive. ' +
-    'Записи, добавленные после этой даты, пропадут; на других устройствах они могут вернуться при их следующей синхронизации.',
-    {ok: 'Восстановить', danger: true, title: 'Откатить к копии?'});
-  if(!ok) return;
-  try {
-    if(_syncCyclePromise) await _syncCyclePromise; // не наступать на идущий цикл
-    const d = await syncRequest('readBackup', {id});
-    if(!d || d.error) throw new Error(d && d.error || 'пустой ответ');
-    if(!d.expenses && !d.categories) throw new Error('В копии нет данных приложения');
-    _applyRestoredData(d, true);
-    const payload = buildPayload();
-    const pr = await syncRequest('push', payload, {force: true});
-    if(pr && pr.error) throw new Error(pr.error);
-    _lastPullHash = await _sha256(JSON.stringify(payload));
-    DB._dirty = false; saveLocal();
-    closeModal('modal-backups');
-    toast('Восстановлено из копии от ' + _fmtDateRu(date));
-  } catch(e) {
-    toast('Не удалось восстановить: ' + e.message, 'err');
-  }
+function restoreDriveBackup(id, date){
+  return _restoreSnapshot(() => syncRequest('readBackup', {id}), 'Откатить к копии от ' + _fmtDateRu(date) + '?', true);
 }
 
 // ── Журнал слияний ───────────────────────────────────────────────────
@@ -12635,6 +12767,7 @@ function _deepLinkCat(v){
 // или ухода приложения в фон.
 let _swReloadPending = false;
 function _safeToReload(){
+  if(_saveFailed || _restoring) return false;
   if(document.querySelector('.overlay.open')) return false;
   const a = document.activeElement;
   return !(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
@@ -12644,13 +12777,13 @@ function _onSwUpdated(){
   else _swReloadPending = true;
 }
 function _offerSwReload(){
-  if(!_swReloadPending) return;
+  if(!_swReloadPending || _saveFailed || _restoring) return;
   toastUndo('Приложение обновлено', () => location.reload(), 8000, 'Перезагрузить');
 }
 function _wireSwReload(){
   window._onSwUpdated = _onSwUpdated;
   if(window._swUpdated) _onSwUpdated(); // SW сменился раньше, чем дошли сюда
-  document.addEventListener('visibilitychange', () => { if(document.hidden && _swReloadPending) location.reload(); });
+  document.addEventListener('visibilitychange', () => { if(document.hidden && _swReloadPending && !_saveFailed && !_restoring) location.reload(); });
 }
 
 // ─── ЕДИНЫЙ ЦИКЛ СИНХРОНИЗАЦИИ ───────────────────────────────────────
@@ -12668,6 +12801,7 @@ let _lastPullTs = 0;
 let _lastPullHash = '';
 
 function syncCycle(opts){
+  if(_restoring || _saveFailed) return Promise.resolve({error:'Синхронизация приостановлена'});
   if(!DB.syncUrl) return Promise.resolve({skipped:true});
   if(_syncCyclePromise) return _syncCyclePromise;
   _syncCyclePromise = _syncCycleRun(opts || {}).finally(() => { _syncCyclePromise = null; });
@@ -12678,6 +12812,7 @@ async function _syncCycleRun(opts){
   const genAtStart = _dirtyGen;
   setSyncStatus('syncing');
   try {
+    if(!_diskCurrent()) throw new Error('Обновите страницу');
     // 1. Pull + merge (mergePullData сам сообщает, менялось ли что-то —
     // раньше это детектилось двойным JSON.stringify всей БД, 2×15-40мс каждые 15с)
     let merged = false;
@@ -12692,12 +12827,14 @@ async function _syncCycleRun(opts){
     }
     // 2. Push — если были локальные правки, merge что-то изменил или push запрошен явно
     if(DB._dirty || merged || opts.forcePush){
+      if(_saveFailed || !_diskCurrent()) throw new Error('Обновите страницу');
       const payload = buildPayload();
+      const raw = JSON.stringify(payload);
       const pr = await syncRequest('push', payload, {force: !!opts.force});
       if(pr && pr.error) throw new Error(pr.error);
       // На Drive теперь лежит ровно JSON.stringify(payload) — Code.gs сериализует
       // body.data так же. Расхождение хэша безвредно: просто один лишний полный pull.
-      _lastPullHash = await _sha256(JSON.stringify(payload));
+      _lastPullHash = await _sha256(raw);
     }
     // 3. Финализация: _dirty снимаем только если во время await не появились новые
     // правки. Baseline лимитов — под тем же гардом: без него правка лимита во время
@@ -12708,7 +12845,7 @@ async function _syncCycleRun(opts){
       DB._lastSyncedLimits = JSON.parse(JSON.stringify(DB.limits || {}));
       DB._lastSyncedSpecPlan = JSON.parse(JSON.stringify(DB.specPlan || {}));
     }
-    localStorage.setItem('budgetDB_v2', JSON.stringify(DB));
+    if(_saveFailed || !saveLocal()){ DB._dirty = true; throw new Error('Данные не сохранены'); }
     const ts = new Date().toISOString();
     localStorage.setItem('lastSync', ts);
     sessionStorage.setItem('lastSync', ts);

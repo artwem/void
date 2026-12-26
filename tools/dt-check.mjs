@@ -23,6 +23,149 @@ export function near(actual, expected, what, tol = 1) {
 }
 
 // ─── ПРОВЕРКИ ───────────────────────────────────────────────────────
+suite(390, 'офлайн-запуск PWA', () => {
+  check('изолированный профиль открывает приложение без сети после установки SW', async p => {
+    const ctx = await p.browser().createBrowserContext();
+    try {
+      const tab = await ctx.newPage();
+      await tab.goto(p.url());
+      await tab.waitForFunction(() => navigator.serviceWorker.controller && typeof renderDay === 'function');
+      await tab.setOfflineMode(true);
+      await tab.goto(new URL('./?source=pwa',p.url()).href);
+      const ready = await tab.evaluate(() => typeof Chart === 'function' &&
+        !!document.querySelector('#qa-amount') && !!getComputedStyle(document.body).getPropertyValue('--card'));
+      eq(ready,true,'HTML, стили и Chart.js загружены из кеша');
+    } finally { await ctx.close(); }
+  });
+});
+
+suite(390, 'локальная запись', () => {
+  check('вторая вкладка не затирает расход первой даже без события storage', async p => {
+    const other = await p.browser().newPage();
+    try {
+      await other.evaluateOnNewDocument(() => Object.defineProperty(navigator,'serviceWorker',{value:undefined}));
+      await other.goto(p.url());
+      const add = amount => {
+        document.querySelector('#qa-amount').value = amount;
+        document.querySelector('#qa-cat').value = '0';
+        quickAddSave(document.createElement('button'));
+      };
+      await p.evaluate(add, '321.13');
+      await other.evaluate(add, '456.78');
+      const got = await other.evaluate(() => ({
+        stored:JSON.parse(localStorage.budgetDB_v2).expenses.at(-1).amount,
+        pending:buildPayload().expenses.at(-1).amount,
+        blocked:document.querySelector('#save-error').open,
+        retry:document.querySelector('#save-retry').style.display
+      }));
+      eq(got.stored,321.13,'на диске первая запись');
+      eq(got.pending,456.78,'вторая доступна для экспорта');
+      eq(got.blocked,true,'конфликт виден');
+      eq(got.retry,'none','нет принудительной перезаписи');
+    } finally { await other.close(); }
+  });
+  check('при переполнении нет ложного успеха, повтор сохраняет ровно одну запись', async p => {
+    const got = await p.evaluate(() => {
+      const set = Storage.prototype.setItem, before = DB.expenses.length;
+      try {
+        Storage.prototype.setItem = function(k,v){
+          if(k==='budgetDB_v2') throw new DOMException('Full','QuotaExceededError');
+          set.call(this,k,v);
+        };
+        document.querySelector('#qa-amount').value = '123.45';
+        document.querySelector('#qa-cat').value = '0';
+        quickAddSave(document.createElement('button'));
+      } finally { Storage.prototype.setItem = set; }
+      const result = [document.querySelector('#save-error').open, _safeToReload(),
+        document.querySelector('#toast').classList.contains('show'), JSON.parse(localStorage.budgetDB_v2).expenses.length-before];
+      result.push(saveLocal(),JSON.parse(localStorage.budgetDB_v2).expenses.length-before);
+      return result;
+    });
+    eq(got.join(),'true,false,false,0,true,1','ошибка и повтор');
+  });
+});
+
+suite(390, 'защита восстановления', () => {
+  check('неполный файл, неверный тип суммы и неизвестная версия отклоняются до подтверждения', async p => {
+    const got = await p.evaluate(async () => {
+      const orig = window.confirmDialog, before = localStorage.budgetDB_v2;
+      let asked = 0;
+      window.confirmDialog = async () => { asked++; return false; };
+      try {
+        for(const d of [{expenses:[]},{...buildPayload(),backupVersion:2},{...buildPayload(),expenses:[{id:'bad',amount:'abc',date:today()}]}]){
+          const input = {files:[new File([JSON.stringify(d)],'test.json')],value:'test.json'};
+          await restoreDB(input);
+          if(input.value) throw Error('файл не сброшен');
+        }
+        return [asked, before === localStorage.budgetDB_v2];
+      } finally { window.confirmDialog = orig; }
+    });
+    eq(got.join(),'0,true','отказ без записи');
+  });
+  check('предпросмотр, отмена сокращения, восстановление и возврат предыдущего снимка', async p => {
+    const got = await p.evaluate(async () => {
+      const orig = window.confirmDialog, before = DB.expenses.length, prompts = [];
+      const file = new File([JSON.stringify({...buildPayload(),backupVersion:1,expenses:[]})],'test.json');
+      try {
+        window.confirmDialog = async msg => { prompts.push(msg); return prompts.length === 1; };
+        await restoreDB({files:[file]});
+        const cancelled = DB.expenses.length === before && !sessionStorage.getItem('beforeRestore');
+        window.confirmDialog = async () => true;
+        await restoreDB({files:[file]});
+        const copy = JSON.parse(sessionStorage.beforeRestore);
+        const empty = JSON.parse(localStorage.budgetDB_v2).expenses.length === 0;
+        await undoRestore();
+        return [prompts.length,prompts[0].includes('Расходы'),cancelled,empty,
+          !('syncToken' in copy || 'syncUrl' in copy),JSON.parse(localStorage.budgetDB_v2).expenses.length === before];
+      } finally { window.confirmDialog = orig; }
+    });
+    eq(got.join(),'2,true,true,true,true,true','двойная проверка и возврат');
+  });
+  check('сбой записи при восстановлении оставляет прежнюю базу', async p => {
+    const got = await p.evaluate(async () => {
+      const orig = window.confirmDialog, set = Storage.prototype.setItem, before = DB, disk = localStorage.budgetDB_v2;
+      try {
+        window.confirmDialog = async () => true;
+        Storage.prototype.setItem = function(k,v){
+          if(k==='budgetDB_v2') throw new DOMException('Full','QuotaExceededError');
+          set.call(this,k,v);
+        };
+        await _restoreSnapshot(() => ({...buildPayload(),expenses:[]}), 'Копия');
+        return DB === before && disk === localStorage.budgetDB_v2 && !_restoring;
+      } finally { window.confirmDialog = orig; Storage.prototype.setItem = set; }
+    });
+    eq(got,true,'откат');
+  });
+  check('Drive сохраняет _dirty при правке во время force-push и исключает встречный syncCycle', async p => {
+    const got = await p.evaluate(async () => {
+      const orig = window.confirmDialog, req = window.syncRequest;
+      DB.syncUrl = 'http://sync.test/x';
+      let blocked = false;
+      try {
+        window.confirmDialog = async () => true;
+        window.syncRequest = async action => {
+          if(action === 'readBackup') return JSON.parse(JSON.stringify(buildPayload()));
+          if(action !== 'push') throw Error('лишний запрос');
+          blocked = !!(await syncCycle()).error;
+          DB.expenses.push({id:'during',amount:12.34,date:today(),cat:0,catId:DB.catIds[0],updatedAt:Date.now()});
+          saveDB();
+          return {ok:true};
+        };
+        await restoreDriveBackup('f1',today());
+        const disk = JSON.parse(localStorage.budgetDB_v2);
+        return [blocked,DB._dirty,disk._dirty,disk.expenses.at(-1).id,_restoring];
+      } finally { window.confirmDialog = orig; window.syncRequest = req; }
+    });
+    eq(got.join(),'true,true,true,during,false','правка ждёт отправки');
+  });
+});
+
+suite(390, 'формат демо-копии', () => {
+  check('актуальная полная копия проходит проверку', async p => {
+    eq(await p.evaluate(() => _validBackup({...buildPayload(),backupVersion:1})),true,'демо');
+  });
+}, {demo:true});
+
 suite(390, 'мобильная база', () => {
   check('body ограничен 430 px', async p => {
     const r = await rect(p, 'body');
