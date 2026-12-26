@@ -6940,7 +6940,13 @@ suite(390, 'календарь — переключение вкладок и р
 });
 
 suite(390, 'календарь — мобильный экран', () => {
-  check('календарь доступен при расширенном статусе синхронизации', async p => {
+  check('в шапке бюджета нет дублирующей кнопки календаря', async p => {
+    eq(await p.evaluate(() => {
+      showPage('budget');
+      return document.querySelectorAll('#page-budget .hdr-row button:not(.app-gear)').length;
+    }), 0, 'лишних кнопок нет');
+  });
+  check('настройки бюджета доступны при расширенном статусе синхронизации', async p => {
     await p.evaluate(() => {
       showPage('budget');
       DB.syncUrl = 'http://sync.test/x';
@@ -6948,26 +6954,28 @@ suite(390, 'календарь — мобильный экран', () => {
     });
     try {
       const hit = await p.evaluate(() => {
-        const button = document.getElementById('open-calendar-btn');
+        const button = document.querySelector('#page-budget .app-gear');
         const rect = button.getBoundingClientRect();
         const widget = document.getElementById('sync-widget').getBoundingClientRect();
-        return widget.width > 0 && rect.right <= widget.left &&
-          document.elementFromPoint(rect.right - 2, rect.top + rect.height / 2) === button;
+        return widget.width > 0 && widget.right <= rect.left &&
+          button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
       });
-      eq(hit, true, 'правый край кнопки доступен для нажатия');
-      await p.click('#open-calendar-btn');
+      eq(hit, true, 'шестерёнка доступна справа от статуса');
+      await p.click('#page-budget .app-gear');
+      eq(await p.evaluate(() => currentPage), 'settings', 'открыты настройки');
+      await p.click('#nav-calendar');
       eq(await p.evaluate(() => getComputedStyle(document.getElementById('sync-widget')).position), 'fixed', 'на календаре виджет снова закреплён');
     } finally {
       await p.evaluate(() => { DB.syncUrl = ''; setSyncStatus('none'); });
     }
   });
 
-  check('кнопка бюджета активирует Планы в нижней панели', async p => {
+  check('из бюджета календарь открывается через Планы в нижней панели', async p => {
     const got = await p.evaluate(() => {
       showPage('budget', document.getElementById('nav-budget'));
       currentMonth = { y: 2026, m: 5 };
       renderBudget();
-      document.getElementById('open-calendar-btn').click();
+      document.getElementById('nav-calendar').click();
       return {
         page: currentPage,
         active: document.querySelector('.page.active').id,
@@ -7146,6 +7154,12 @@ suite(390, 'календарь — мобильный экран', () => {
 });
 
 suite(1280, 'календарь — широкий экран', () => {
+  check('в шапке бюджета нет дублирующей кнопки календаря', async p => {
+    eq(await p.evaluate(() => {
+      showPage('budget');
+      return document.querySelectorAll('#page-budget .hdr-row button:not(.app-gear)').length;
+    }), 0, 'лишних кнопок нет');
+  });
   check('сетка и список стоят рядом в пределах рабочей области', async p => {
     const got = await p.evaluate(() => {
       currentMonth = { y: 2026, m: 5 };
