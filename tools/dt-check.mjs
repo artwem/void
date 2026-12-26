@@ -6951,6 +6951,63 @@ suite(390, 'календарь — внесение факта', () => {
   });
 });
 
+for(const width of [390,1440]) suite(width,'Что если?',()=>{
+  check('Календарь, совпадения, восемь условий, копейки и кредит за горизонтом',async p=>{
+    const got=await p.evaluate(()=>{
+      const start='2027-01-31', date='2027-02-01', catId=DB.catIds[0];
+      DB.banks=['А']; DB.creditBanks=[]; DB.assets=[{date:start,bankName:'А',amount:1000}];
+      DB.credits=[]; DB.investments=[]; DB.deposits=[];
+      DB.expenses=[{id:'e',catId,cat:0,date,amount:200,comment:'Такси'}];
+      DB.incomes=[{id:'i',date,source:'Аванс',amount:500},{id:'j',date,source:'Другой',amount:100}];
+      DB.plannedEvents=[{id:'t',type:'expense',catId,startDate:date,title:'Такси',amount:200}];
+      const before=JSON.stringify(DB), fc=_calForecast(start);
+      const rule=(type,amount,opts={})=>({type,start,on:true,amount,term:1,freq:'monthly',...opts});
+      const a=wiModel([rule('salary',10,{target:'Аванс',percent:true}),rule('cost',50,{target:catId}),
+        rule('cut',30,{target:catId,percent:true}),rule('buy',100.05),rule('extra',10.01),
+        rule('custom',1.25),rule('buy',999,{on:false})],1,fc);
+      const b=wiModel([rule('loss',0,{target:'Аванс'})],1,fc);
+      const c=wiModel([rule('loan',1200,{rate:12,term:12})],1,fc), l=c.loans[0];
+      const zero=wiLoan(rule('loan',100,{rate:0,term:3}),c.end);
+      return [a.end,a.base.at(-1).close,a.rows.at(-1).close,b.rows.at(-1).close,
+        c.rows[0].close,l.schedule[0].date,l.schedule[1].date,l.paidInterest,l.interest>12,l.debt>0,
+        l.schedule.at(-1).balance,zero.schedule.at(-1).payment,zero.debt,JSON.stringify(DB)===before,
+        wiModel([],12,fc).rows.every(r=>r.close===fc.days.get(r.date).close)];
+    });
+    // Почти все суммы приходятся на 1 февраля. Скидка действует и на прибавку 31 января.
+    eq(got.join(),'2027-02-28,1400,1383.71,900,2200,2027-02-28,2027-03-31,12,true,true,0,33.34,66.67,true,true','сценарии');
+  });
+  check('Покупка, форма, отключение, месяц, приватность и отсутствие записи',async p=>{
+    const got=await p.evaluate(()=>{
+      const q=s=>document.querySelector(s), snapshot=()=>JSON.stringify([DB,localStorage.getItem(FC_HISTORY),localStorage.getItem('budgetDB_v2')]);
+      DB.assets=[{date:today(),bankName:'А',amount:200}]; DB.banks=['А']; DB.creditBanks=[];
+      DB.expenses=[]; DB.incomes=[]; DB.plannedEvents=[]; DB.deposits=[]; DB.credits=[];
+      const before=snapshot();
+      q('#pp-amount').value='10,01'; q('#pp-name').value='<img src=x>'; wiPurchase();
+      const ok=[currentPage==='whatif',wiRules[0].amount===10.01,!q('#wi-controls img'),!!wiChart];
+      wiChart.options.onClick(null,[{index:2}]);
+      ok.push(!!wiMonth,!!q('#wi-detail details'));
+      q('.wi-rule input').click();
+      ok.push(wiChart.data.datasets[1].data[0]===200);
+      q('.wi-rule input').click(); q('.wi-rule button').click();
+      const f=q('#wi-form'); f.elements.amount.value='50,25'; f.requestSubmit();
+      ok.push(wiRules.length===1,wiChart.data.datasets[1].data[0]===149.75);
+      q('.wi-rule button:last-child').click();
+      ok.push(!wiRules.length,snapshot()===before);
+      for(const type of Object.keys(WI_TYPES)){
+        wiEditor(-1,type);
+        const editor=q('#wi-form');
+        ok.push(editor.elements.kind.value===type,editor.scrollWidth<=editor.clientWidth+1);
+      }
+      setPrivacyMode(true);
+      ok.push(!q('#wi-chart'),!!q('#wi-detail .prv'));
+      DB.assets=[]; renderWhatIf();
+      ok.push(!q('.wi-total'),!!q('#wi-results .cal-warning'));
+      return ok;
+    });
+    eq(got.every(Boolean),true,'экран '+got.join());
+  });
+});
+
 suite(390, 'календарь — прогноз остатка', () => {
   check('сквозной остаток, совпадения, перенос факта, просрочка и риск до дохода', async p=>{
     const got = await p.evaluate(()=>{

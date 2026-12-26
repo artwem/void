@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.105.0">
+<link rel="stylesheet" href="css/app.css?v=1.106.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -229,6 +229,13 @@ if (navigator.serviceWorker) {
 </div>
 
 <!-- PAGE: STATS -->
+<div id="page-whatif" class="page">
+  <div class="hdr"><h1>Что если?</h1></div>
+  <div class="wi-layout">
+    <div class="chart-card" id="wi-controls"></div>
+    <div id="wi-results"></div>
+  </div>
+</div>
 <div id="page-stats" class="page">
   <div class="hdr"><h1>Аналитика</h1></div>
   <div class="spacer"></div>
@@ -251,6 +258,7 @@ if (navigator.serviceWorker) {
         </div>
       </div>
       <div id="stats-summary"></div>
+      <button type="button" class="btn wi-link" onclick="showPage('whatif')">Что если? · Сравнить сценарии ›</button>
     </div>
   </div>
   <div class="chart-wrap" id="cw-daycompare">
@@ -839,6 +847,10 @@ if (navigator.serviceWorker) {
     <svg viewBox="0 0 22 22" fill="none"><rect x="3" y="3" width="16" height="16" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M7 15v-3M11 15V7M15 15v-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
     <span class="nav-lbl">Отчёт</span>
   </button>
+  <button class="nav-btn dt-only" onclick="showPage('whatif',this)" id="nav-whatif" title="Что если?" aria-label="Что если?">
+    <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18L16 5M11 5h5v5M9 12l6 6h4m-3-3 3 3-3 3"/></svg>
+    <span class="nav-lbl">Что если?</span>
+  </button>
   <button class="nav-btn" onclick="showPage('assets',this)" id="nav-assets" title="Активы" aria-label="Активы">
     <svg viewBox="0 0 22 22" fill="none"><path d="M4 8V7a3 3 0 013-3h10a3 3 0 013 3v1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="2" y="8" width="18" height="11" rx="2" stroke="currentColor" stroke-width="1.5"/><circle cx="16" cy="13.5" r="1.5" fill="currentColor"/></svg>
     <span class="nav-lbl">Активы</span>
@@ -959,6 +971,7 @@ if (navigator.serviceWorker) {
     </div>
     <div class="fgrp"><label class="flbl" for="pp-work-hours">Рабочих часов в месяц</label><input type="number" id="pp-work-hours" class="finp" min="1" max="744" step="1" inputmode="decimal" oninput="renderPurchasePrice()"/></div>
     <div id="pp-result" class="pp-result"></div>
+    <button type="button" class="btn wi-link" onclick="wiPurchase()">Что если? · Перенести покупку ›</button>
     <div class="btn-row">
       <button type="button" class="btn" onclick="closeModal('modal-purchase-price')">Закрыть</button>
       <button type="button" class="btn primary" id="pp-add-btn" onclick="purchasePriceAddExpense()">Добавить расход</button>
@@ -1674,7 +1687,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.105.0</div>
+        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.106.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -2639,10 +2652,10 @@ function showPage(name,btn){
   else if(name==='calendar'){ const nb=document.getElementById('nav-calendar'); if(nb) nb.classList.add('active'); }
   else if(name==='telegram-notifs'){ const nb=document.getElementById('nav-settings'); if(nb) nb.classList.add('active'); }
   // Годовой отчёт открывается из Аналитики
-  else if(name==='report'){
+  else if(name==='report'||name==='whatif'){
     // На десктопе у отчёта своя кнопка в сайдбаре (nav-report, .dt-only);
     // offsetParent === null значит она скрыта — мобильная вёрстка, подсвечиваем Аналитику.
-    const rb=document.getElementById('nav-report');
+    const rb=document.getElementById('nav-'+name);
     const nb=(rb && rb.offsetParent) ? rb : document.getElementById('nav-stats');
     if(nb) nb.classList.add('active');
   }
@@ -2671,6 +2684,7 @@ function showPage(name,btn){
   if(name==='calendar') renderCalendar();
   if(name==='day') renderDay();
   if(name==='stats') renderStats();
+  if(name==='whatif') renderWhatIf();
   if(name==='assets') renderAssets();
   if(name==='calc'){
     if(_calcPrefill){
@@ -3783,7 +3797,7 @@ function _calDayNet(date){
   return parseMoney(sum(DB.incomes)-sum(DB.expenses));
 }
 
-function _calBalance(day){
+function _calBalance(day,readOnly=false){
   const b = _paydayBalance(day), date = b?.date || '';
   const since = list => list.reduce((s,r)=>s+(!r._deleted && r.date>date && r.date<=day ? r.amount : 0),0);
   const income = b?.income ?? since(DB.incomes), expense = b?.expense ?? since(DB.expenses);
@@ -3806,7 +3820,7 @@ function _calBalance(day){
   let fix;
   try { fix = JSON.parse(uiGet('calFix','null')); } catch(_){}
   if(fix && (fix.date!==date || !Number.isFinite(fix.delta))){
-    uiSet('calFix','null');
+    if(!readOnly) uiSet('calFix','null');
     fix = null;
   }
   // На дату снимка обычные операции исключены. После ручной сверки
@@ -3819,10 +3833,10 @@ function _calBalance(day){
 }
 
 let _calLate = false;
-function _calForecast(day=today(),badgeOnly=false){
+function _calForecast(day=today(),badgeOnly=false,readOnly=false){
   const start = _calDate(day), y=start.getFullYear(), m=start.getMonth(), cd=start.getDate();
   const end = badgeOnly ? _calAddDays(day,29) : _calDateStr(new Date(y+1,m,Math.min(cd,new Date(y+1,m+1,0).getDate()),12));
-  const balance = _calBalance(day), daily = uiGet('calDaily','0')==='1';
+  const balance = _calBalance(day,readOnly), daily = uiGet('calDaily','0')==='1';
   const cushion = parseMoney(uiGet('calCushion',0)), manual = uiGet('calRate','');
   let regular = 0, spent = 0;
   for(const e of getMonthExpenses(y,m)){
@@ -4029,6 +4043,7 @@ function _renderCalOverview(fc,month){
     ${late?`<label class="cal-check"><input type="checkbox" ${_calLate?'checked':''} onchange="_calLate=this.checked;renderCalendar()">Учесть сегодня просроченные планы (${late})</label>`:''}
     <div class="spec-seg cal-modes">${['По планам','С повседневными'].map((t,i)=>`<button type="button" aria-pressed="${fc.daily===!!i}" class="${fc.daily===!!i?'on':''}" onclick="uiSet('calDaily',${i});renderCalendar()">${t}</button>`).join('')}</div>
     <div class="cal-tools">
+      <button type="button" onclick="showPage('whatif')">Что если? ›</button>
       <button type="button" onclick="openCalSettings()">${uiGet('calRate','')===''?'Авто':'Вручную'} · ${fmtH(fc.rate(month))}/день</button>
       ${last?`<button type="button" aria-expanded="${_calGraphOpen}" onclick="_calGraphOpen=!_calGraphOpen;renderCalendar()">График ${_calGraphOpen?'⌃':'⌄'}</button>`:`<span>Прогноз до ${fmtDate(fc.end)}</span>`}
     </div>
@@ -4618,6 +4633,266 @@ function purchasePriceAddExpense(){
   const prefill = {amount,catId:_purchasePriceCatId,date:today(),comment:document.getElementById('pp-name').value,oneoff:!!_purchasePriceKind};
   closeModal('modal-purchase-price');
   openAddExpense(undefined,prefill);
+}
+
+// ═══ whatif.js ═══
+// Условия живут в памяти. Базовые строки календаря не меняем.
+const WI_TYPES = {salary:'Изменение дохода',loss:'Временная потеря дохода',buy:'Крупная покупка',cost:'Изменение расходов',cut:'Сокращение расходов',loan:'Новый кредит',extra:'Дополнительный доход',custom:'Свой сценарий'};
+const WI_FREQ = {once:'Разово',monthly:'Каждый месяц',weekly:'Каждую неделю',daily:'Каждый день'};
+let wiRules=[], wiMonths=3, wiMonth='', wiChart=null;
+function wiShift(date,n){
+  const d=_calDate(date), y=d.getFullYear(), m=d.getMonth()+n;
+  return _calDateStr(new Date(y,m,Math.min(d.getDate(),new Date(y,m+1,0).getDate()),12));
+}
+
+function wiLoan(rule,end){
+  const {start,term,amount,rate}=rule, r=rate/1200;
+  const payment=parseMoney(r ? amount*r/(-Math.expm1(-term*Math.log1p(r))) : amount/term);
+  let balance=amount, debt=start<=end?amount:0, interest=0, paidInterest=0;
+  const schedule=[];
+  for(let i=1;i<=term && balance>0;i++){
+    const date=wiShift(start,i), fee=parseMoney(balance*r);
+    const principal=i===term?balance:Math.min(balance,Math.max(0,parseMoney(payment-fee)));
+    balance=parseMoney(balance-principal);
+    interest=parseMoney(interest+fee);
+    schedule.push({date,fee,payment:parseMoney(principal+fee),balance});
+    if(date<=end){ debt=balance; paidInterest=interest; }
+  }
+  return {schedule,debt,interest,paidInterest};
+}
+
+function wiModel(rules,months,fc=_calForecast(today(),false,true)){
+  const end=wiShift(fc.day,months), warnings=[], loans=[];
+  const base=[...fc.days.values()].filter(d=>d.date<=end);
+  const rows=base.map(d=>({date:d.date,income:d.income,payments:d.payments,borrow:0}));
+  const first=fc.day.slice(0,7)+'-01', since=wiShift(first,-6);
+  const history=DB.expenses.filter(e=>!e._deleted && e.date>=since && e.date<first && !_isSpec(e));
+  const total=history.reduce((s,e)=>s+e.amount,0);
+  if(new Set(history.map(e=>e.date.slice(0,7))).size<2) warnings.push('Меньше двух полных месяцев с обычными расходами. Оценка по истории ненадёжна.');
+  // Остаток доступной суммы по источнику / категории ограничивает совмещённые сокращения.
+  const pools=new Map();
+  for(const rule of rules){
+    if(!rule.on) continue;
+    const {type,start,term,freq,target,amount,percent,minus}=rule;
+    const label=rule.name || WI_TYPES[type];
+    if(start>end) warnings.push(label+' — начало за пределами периода.');
+    if(type==='loan'){
+      const loan=wiLoan(rule,end);
+      loans.push({...loan,label,start,amount});
+      const issued=rows.find(d=>d.date===start);
+      if(issued) issued.borrow=parseMoney(issued.borrow+amount);
+      for(const p of loan.schedule){
+        const row=rows.find(d=>d.date===p.date);
+        if(row) row.payments=parseMoney(row.payments+p.payment);
+      }
+      continue;
+    }
+    const income=['salary','loss','extra'].includes(type) || (type==='custom' && rule.income);
+    const field=income?'income':'payments', scoped=['salary','loss','cost','cut'].includes(type);
+    const reduce=type==='cut'||type==='loss'||minus;
+    const key=field+':'+target;
+    if(scoped && !pools.has(key)){
+      const share=!income && total ? history.reduce((s,e)=>s+(e.catId===target?e.amount:0),0)/total : 0;
+      pools.set(key,base.map(d=>{
+        const sum=d.inside.reduce((s,e)=>{
+          if(e.system) return s;
+          const match=income ? e.type==='income' && (e.source||e.title)===target :
+            e.type==='expense' && (e.catId||DB.catIds[e.cat])===target;
+          return s+(match?e.amount:0);
+        },0);
+        return parseMoney(sum+d.extra*share);
+      }));
+    }
+    const pool=pools.get(key);
+    let used=false, limited=false;
+    const until=wiShift(start,term);
+    // Процент действует на каждую подходящую сумму. Фиксированная скидка
+    // расходуется по ходу периода и не создаёт виртуального дохода.
+    let cursor=0;
+    for(let n=0,from=start;from<=end && from<until;n++){
+      const next=freq==='monthly'?wiShift(start,n+1):_calAddDays(from,freq==='weekly'?7:1);
+      let left=amount;
+      while(cursor<rows.length && rows[cursor].date<next && rows[cursor].date<until){
+        const i=cursor++, row=rows[i];
+        if(row.date<from) continue;
+        const available=scoped?pool[i]:0;
+        let delta=type==='loss'?available:percent?parseMoney(available*amount/100):left;
+        if(reduce) delta=-Math.min(available,delta,row[field]);
+        if(!percent && type!=='loss') left=parseMoney(left-Math.abs(delta));
+        if(!delta) continue;
+        row[field]=parseMoney(row[field]+delta);
+        if(scoped) pool[i]=parseMoney(available+delta);
+        used=true;
+      }
+      if(reduce && !percent && type!=='loss' && left) limited=true;
+      if(freq==='once') break;
+      from=next;
+    }
+    if(!used && start<=end) warnings.push(label+' — нет подходящих сумм в прогнозе. Проверьте планы и режим повседневных расходов.');
+    else if(limited) warnings.push(label+' — снижение ограничено суммами выбранного источника или категории.');
+  }
+  let cash=fc.balance.cash;
+  for(const row of rows){
+    row.open=cash;
+    row.change=parseMoney(row.income-row.payments+row.borrow);
+    if(cash!=null) cash=parseMoney(cash+row.change);
+    row.close=cash;
+  }
+  return {fc,end,base,rows,warnings,loans};
+}
+
+function wiSummary(rows){
+  const sum=k=>parseMoney(rows.reduce((s,r)=>s+(r[k]||0),0));
+  const income=sum('income'), payments=sum('payments'), close=rows.at(-1).close;
+  return {close,income,payments,borrow:sum('borrow'),free:parseMoney(income-payments),
+    min:close==null?null:Math.min(...rows.map(r=>r.close))};
+}
+
+function wiPurchase(){
+  const amount=parseMoney(document.getElementById('pp-amount').value);
+  if(!(amount>0 && Number.isFinite(amount))) return toast('Введите сумму покупки');
+  wiRules.push({type:'buy',start:today(),term:1,freq:'once',amount,on:true,target:_purchasePriceCatId,
+    name:document.getElementById('pp-name').value.trim()});
+  closeModal('modal-purchase-price');
+  showPage('whatif');
+}
+
+function wiEditor(index=-1,type=wiRules[index]?.type||'buy'){
+  const r=wiRules[index]?.type===type?wiRules[index]:{};
+  const loan=type==='loan', loss=type==='loss', source=loss||type==='salary', cat=['cost','cut'].includes(type);
+  const sources=[...new Set([...DB.incomes.filter(e=>!e._deleted).map(e=>e.source),
+    ...(DB.plannedEvents||[]).filter(p=>!p._deleted && p.type==='income').map(p=>p.title)].filter(Boolean))];
+  const options=(pairs,v)=>pairs.map(([k,t])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(t)}</option>`).join('');
+  const select=(title,key,pairs,v)=>`<label>${title}<select class="finp" name="${key}" required>${options(pairs,v)}</select></label>`;
+  const form=document.getElementById('wi-form');
+  form.hidden=false;
+  form.innerHTML=`
+    <label class="wi-wide">Шаблон<select class="finp" name="kind" onchange="wiEditor(${index},this.value)">${options(Object.entries(WI_TYPES),type)}</select></label>
+    <label class="wi-wide">Название<input class="finp" name="label" placeholder="${WI_TYPES[type]}" value="${esc(r.name)}" maxlength="80"></label>
+    ${source||cat?`<div class="wi-wide">${select(source?'Источник дохода':'Категория','target',source?sources.map(s=>[s,s]):DB.catIds.map((id,i)=>[id,DB.categories[i]]),r.target)}
+      ${source&&!sources.length?'Добавьте источник дохода в «Планах» или выберите «Дополнительный доход».':''}</div>`:''}
+    ${type==='salary'||type==='cost'?select('Изменение','direction',[['plus','Увеличить'],['minus','Уменьшить']],r.minus?'minus':'plus'):''}
+    ${type==='custom'?select('Операция','flow',[['expense','Расход'],['income','Доход']],r.income?'income':'expense'):''}
+    ${!loss&&(source||cat)?select('Единица','unit',[['rub','₽'],['pct','% от прогноза']],r.percent?'pct':'rub'):''}
+    ${loss?'':`<label>${loan?'Сумма кредита, ₽':source||cat?'На сколько':'Сумма, ₽'}<input class="finp prv" name="amount" required inputmode="decimal" oninput="formatMoneyInput(this)" value="${r.amount??''}"></label>`}
+    ${loan?`<label>Ставка, % годовых<input class="finp" name="rate" required inputmode="decimal" oninput="formatMoneyInput(this)" value="${r.rate??0}"></label>`:''}
+    <label>Начало<input class="finp" type="date" name="start" min="${today()}" max="${wiShift(today(),12)}" required value="${r.start||today()}"></label>
+    ${loan||loss||type==='buy'?'':select('Повтор','freq',Object.entries(WI_FREQ),r.freq||(['extra','custom'].includes(type)?'once':'monthly'))}
+    <label id="wi-term">Срок, мес.<input class="finp" name="term" type="number" min="1" max="${loan?600:120}" required value="${r.term||(loan?36:loss?3:12)}"></label>
+    <div class="wi-wide pp-sub" id="wi-note"></div>
+    <button type="button" class="btn" onclick="this.form.hidden=true">Отмена</button>
+    <button type="submit" class="btn primary">${index<0?'Добавить':'Применить'}</button>`;
+  const f=form.elements;
+  form.onchange=()=>{
+    const once=type==='buy'||f.freq?.value==='once';
+    document.getElementById('wi-term').hidden=once;
+    f.term.disabled=once;
+    document.getElementById('wi-note').textContent=loan?'Аннуитет, первый платёж через месяц.':loss?'Убираем все поступления источника за срок.':
+      f.unit?.value==='pct'?'Процент применяется ко всем подходящим суммам за период. Разово — только в выбранный день.':
+      source||cat?'Прибавка в начале периода. Снижение в пределах сумм за каждый период.':'';
+  };
+  form.onchange();
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const amount=parseMoney(f.amount?.value), rate=parseMoney(f.rate?.value), percent=f.unit?.value==='pct';
+    const minus=f.direction?.value==='minus'||type==='cut';
+    if(!loss && (!(amount>0) || amount>1e12 || (percent && minus && amount>100))) return toast('Проверьте сумму или процент снижения (до 100%)');
+    if(loan && (rate<0 || rate>1000)) return toast('Укажите ставку от 0 до 1000%');
+    const rule={type,name:f.label.value.trim(),start:f.start.value,term:f.term.disabled?1:+f.term.value,
+      amount,rate,percent,minus,income:f.flow?.value==='income',target:f.target?.value||(type==='buy'?r.target:'')||'',freq:f.freq?.value||(loss?'monthly':'once'),on:wiRules[index]?.on??true};
+    wiRules[index<0?wiRules.length:index]=rule;
+    renderWhatIf();
+  };
+  form.querySelector('select').focus();
+}
+
+function renderWhatIf(){
+  document.getElementById('wi-controls').innerHTML=`<strong>Изменения</strong>
+    <p class="pp-sub">Черновик до перезагрузки. Операции, планы и бюджет останутся прежними.</p>
+    ${wiRules.map((r,i)=>{
+      const target=['salary','loss'].includes(r.type)?r.target:['cost','cut','buy'].includes(r.type)?DB.categories[DB.catIds.indexOf(r.target)]:'';
+      const value=r.type==='loss'?'−100%':(r.minus?'−':'')+(r.percent?r.amount+'%':fmtH(r.amount));
+      return `<div class="wi-rule">
+        <input aria-label="Учесть изменение ${i+1}" type="checkbox" ${r.on?'checked':''} onchange="wiRules[${i}].on=this.checked;wiRefresh()">
+        <button type="button" onclick="wiEditor(${i})">${esc(r.name||WI_TYPES[r.type])} ${ICO.edit}
+          <small>${target?esc(target)+' · ':''}${r.type==='custom'?(r.income?'Доход · ':'Расход · '):''}${value} · ${fmtDate(r.start,{year:true})}<br>${r.type==='loan'?r.rate+'% годовых':WI_FREQ[r.freq]}${r.freq!=='once'||r.type==='loan'?' · '+r.term+' мес.':''}</small></button>
+        <button type="button" aria-label="Удалить изменение ${i+1}" onclick="wiRules.splice(${i},1);renderWhatIf()">${ICO.close}</button>
+      </div>`;
+    }).join('')}
+    <button type="button" class="btn wi-link" onclick="wiEditor()">+ Добавить изменение</button>
+    <form id="wi-form" hidden></form>`;
+  wiRefresh();
+}
+
+function wiCompare(base,rows){
+  const a=wiSummary(base), b=wiSummary(rows);
+  const fields={close:'Остаток',income:'Доходы',payments:'Расходы',free:'Свободно за период',min:'Минимум'};
+  if(b.borrow) fields.borrow='Получено в кредит';
+  return '<div class="wi-table"><div><span>База</span><span>Сценарий</span><span>Разница</span></div>'+
+    Object.entries(fields).map(([k,t])=>a[k]==null?'':`<small>${t}</small><div>${fmtH(a[k])}${fmtH(b[k])}${fmtH(parseMoney(b[k]-a[k]))}</div>`).join('')+'</div>';
+}
+
+function wiRefresh(){
+  wiChart?.destroy();
+  wiChart=null;
+  const {fc,end,base,rows,warnings,loans}=wiModel(wiRules,wiMonths);
+  const a=fc.balance, last=rows.at(-1), diff=parseMoney(last.close-base.at(-1).close);
+  const months=[...new Set(rows.map(r=>r.date.slice(0,7)))];
+  const sum=fn=>parseMoney(base.reduce((s,d)=>s+fn(d),0));
+  const box=document.getElementById('wi-results');
+  box.innerHTML=`<div class="chart-card">
+    <div class="seg seg-12">${[1,3,6,12].map(m=>`<button type="button" aria-pressed="${m===wiMonths}" onclick="wiMonths=${m};wiRefresh()">${m} мес</button>`).join('')}</div>
+    ${a.cash==null?'<p class="cal-warning">Для расчёта остатка нужен общий снимок дебетовых счетов или остаток в «Планах». Пока доступны обороты.</p>':
+      `<p class="pp-sub">Остаток на ${fmtDate(end,{year:true})}</p><strong class="wi-total">${fmtH(last.close)}</strong>
+      <div class="pp-sub">${diff>0?'+':''}${fmtH(diff)} к базовому прогнозу</div>
+      ${DB.privacyMode?'':'<div class="wi-plot"><canvas id="wi-chart" aria-label="Остаток по дням"></canvas></div>'}`}
+    <label class="wi-pick">Детализация<select class="finp" id="wi-pick"><option value="">Весь период</option>
+      ${months.map(m=>`<option value="${m}">${MONTHS_RU[+m.slice(5)-1]} ${m.slice(0,4)}</option>`).join('')}</select></label>
+    <div id="wi-detail"></div>
+    ${warnings.map(w=>'<p class="cal-warning">'+esc(w)+'</p>').join('')}
+    </div>
+    ${loans.map(l=>`<div class="chart-card"><strong>${esc(l.label)}</strong>
+      ${_calLine('Долг на '+fmtDate(end),l.debt)}${_calLine('Проценты за период',l.paidInterest)}
+      ${_calLine('Переплата за весь срок',l.interest)}
+      <details><summary>График до погашения</summary><div class="wi-scroll">
+      ${_calLine('Выдача · '+fmtDate(l.start,{year:true}),l.amount)}
+      ${l.schedule.map(p=>`<p>${fmtDate(p.date,{year:true})}${p.date>end?' · за горизонтом':''}</p>${_calLine('Платёж',p.payment)}${_calLine('В т. ч. проценты',p.fee)}${_calLine('Долг',p.balance)}`).join('')}</div></details></div>`).join('')}
+    <details class="chart-card"><summary>Как рассчитан прогноз</summary>
+      ${a.b?_calLine('Снимок · '+fmtDate(a.date,{year:true}),a.b.balance):'Нет общего снимка'}
+      ${_calLine('Доходы после снимка',a.income)}${_calLine('Расходы после снимка',-a.expense)}
+      ${_calLine('Переводы и вклады',a.transfers+a.deposits)}${_calLine('Сверка',a.afterFix+(a.fix?.delta||0))}
+      ${a.cash==null?'':_calLine('Сейчас',a.cash)}
+      ${_calLine('Поступления по календарю',sum(d=>d.income))}
+      ${_calLine('Из них возвраты вкладов',sum(d=>d.inside.reduce((s,e)=>s+(e.kind==='deposit'?e.amount:0),0)))}
+      ${_calLine('Платежи по календарю',sum(d=>d.payments-d.extra))}
+      ${_calLine('Сверх платежей на каждый день',sum(d=>d.extra))}
+      <p>С сегодняшнего дня до ${fmtDate(end,{year:true})} включительно. Учитываем будущие операции и планы по правилам календаря. Просроченные планы ${_calLate?'включены':'исключены'}. Стоимость инвестиций не прибавляем.</p>
+      <p>${fc.daily?'Повседневные расходы дополняют обычные траты до '+fmtH(fc.rate(fc.day))+' в день, со следующего месяца до '+fmtH(fc.rate(wiShift(fc.day,1)))+'. Распределяем добавку по долям обычных расходов за шесть прошлых месяцев.':'В «Планах» включён режим «По планам». Повседневные расходы сверх внесённых не добавляем.'}</p>
+      <p>Источник сопоставляем с названием плана дохода. Условия применяем по порядку. Свободно — доходы минус расходы, включая платежи по кредиту. Выдача кредита влияет только на остаток. Минимум считаем на конец каждого дня.</p>
+    </details>`;
+  const pick=document.getElementById('wi-pick');
+  function detail(m){
+    pick.value=wiMonth=months.includes(m)?m:'';
+    const inMonth=d=>d.date.startsWith(wiMonth);
+    const part=rows.filter(inMonth);
+    document.getElementById('wi-detail').innerHTML=wiCompare(base.filter(inMonth),part)+(wiMonth?
+      '<details open><summary>По дням · сценарий</summary><div class="wi-scroll">'+part.map(d=>
+        '<p>'+fmtDate(d.date)+'</p>'+_calLine('Доходы',d.income)+_calLine('Расходы',d.payments)+(d.borrow?_calLine('Кредит',d.borrow):'')+
+        (d.close==null?'':_calLine('Остаток',d.close))).join('')+'</div></details>':'');
+  }
+  pick.onchange=()=>detail(pick.value);
+  detail(wiMonth);
+  if(!document.getElementById('wi-chart')) return;
+  const c=_chartColors();
+  wiChart=new Chart(document.getElementById('wi-chart'),{type:'line',data:{
+    labels:rows.map(r=>fmtDate(r.date)),datasets:[base,rows].map((list,i)=>({
+      label:i?'Сценарий':'База',data:list.map(d=>d.close),borderColor:i?c.blue:c.muted,
+      borderDash:i?[]:[4,4],pointRadius:0,borderWidth:2,backgroundColor:i?c.blue:c.muted
+    }))},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
+      onClick:(_,items)=>{if(items.length) detail(rows[items[0].index].date.slice(0,7));},
+      plugins:{legend:{labels:{color:c.muted,boxWidth:12}},tooltip:{callbacks:{label:p=>p.dataset.label+' '+fmt(p.raw)}}},
+      scales:{x:{ticks:{color:c.muted,maxTicksLimit:4,maxRotation:0,callback:i=>rows[i].date.slice(5).split('-').reverse().join('.')},grid:{display:false}},
+        y:{ticks:{color:c.muted,maxTicksLimit:5},grid:{color:c.gridLine}}}}});
 }
 
 // ═══ payday.js ═══
@@ -12831,6 +13106,7 @@ function renderCurrentPage(){
   else if(currentPage==='calendar') renderCalendar();
   else if(currentPage==='day') renderDay();
   else if(currentPage==='stats') renderStats();
+  else if(currentPage==='whatif') renderWhatIf();
   else if(currentPage==='assets') renderAssets();
   else if(currentPage==='deposits') renderDeposits();
   else if(currentPage==='report') renderReport();
