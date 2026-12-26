@@ -698,6 +698,10 @@ if ('serviceWorker' in navigator) {
   <div class="spacer"></div>
   <div class="sec-hdr"><span class="sec-title">Данные</span></div>
   <div class="settings-list">
+    <button type="button" id="undo-operation" class="setting-row" style="width:100%;font:inherit;color:inherit;display:none" onclick="undoOperation()">
+      <span class="setting-label"></span>
+      <span class="setting-chevron"></span>
+    </button>
     <button type="button" class="setting-row" style="width:100%;font:inherit;color:inherit" onclick="openTrash()">
       <span class="setting-label">Корзина</span>
       <span class="setting-chevron">›</span>
@@ -1611,7 +1615,7 @@ if ('serviceWorker' in navigator) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.98.0</div>
+        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.99.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -3257,13 +3261,13 @@ function saveExpense(){
   const catId = (DB.catIds||[])[cat];
   if(!catId){toast('Выберите существующую категорию');return;}
   const wasEditing = !!editingExpenseId;
-  let rec;
+  let rec, before;
   if(editingExpenseId){
     const idx = DB.expenses.findIndex(e=>e.id===editingExpenseId);
-    if(idx>=0){
-      // special — legacy-поле: снимаем, чтобы правка не оставила два источника вида
-      rec = DB.expenses[idx] = {...DB.expenses[idx], cat, catId, amount: amt, date, comment, oneoff, special:null, _deleted:false, updatedAt:Date.now()};
-    }
+    if(idx<0 || DB.expenses[idx]._deleted) return toast('Расход недоступен','err');
+    before = DB.expenses[idx];
+    // special — legacy-поле: снимаем, чтобы правка не оставила два источника вида
+    rec = DB.expenses[idx] = {...before, cat, catId, amount: amt, date, comment, oneoff, special:null, _deleted:false, updatedAt:Math.max(Date.now(),(Number(before.updatedAt)||0)+1)};
   } else {
     rec = { id:uid(), cat, catId, amount:amt, date, comment, oneoff, updatedAt:Date.now() };
     if(_calendarFactContext && !_linkCalendarFact(_calendarFactContext, rec)){
@@ -3272,6 +3276,7 @@ function saveExpense(){
     }
     DB.expenses.push(rec);
   }
+  _rememberOperation('expenses', rec, before);
   saveDB();
   closeModal('modal-expense');
   if(currentPage==='calendar') renderCalendar();
@@ -3279,24 +3284,22 @@ function saveExpense(){
   else if(currentPage==='stats') renderStats(); // правка из выдачи поиска
   else renderBudget();
   editingExpenseId = null;
-  if(wasEditing) toast('Обновлено');
-  else if(!_offerDup(rec)) toast('Сохранено');
+  if(wasEditing) _operationToast('Обновлено');
+  else if(!_offerDup(rec)) _operationToast('Сохранено');
   checkBudgetNotifications();
 }
 
 function deleteExpense(){
   if(!editingExpenseId) return;
   const exp = DB.expenses.find(e=>e.id===editingExpenseId);
-  if(exp){
-    _trashOperation(exp);
-    saveDB();
-  }
+  if(!exp || exp._deleted) return toast('Расход недоступен','err');
+  _deleteOperation('expenses', exp);
   closeModal('modal-expense');
   if(currentPage==='calendar') renderCalendar();
   else if(currentPage==='day') renderDay();
   else if(currentPage==='stats') renderStats(); // правка из выдачи поиска
   else renderBudget();
-  toast('Удалено');
+  _operationToast('Удалено');
 }
 
 function populateCatSelect(id){
@@ -4439,26 +4442,25 @@ function _offerDup(rec){
     (e.catId ? e.catId === rec.catId : e.cat === rec.cat) &&
     Math.abs((rec.updatedAt || 0) - (e.updatedAt || 0)) < DUP_WINDOW_MS);
   if(!twin) return false;
-  toastUndo(fmt(rec.amount) + ' — похоже на повтор', () => {
-    const e = DB.expenses.find(x => x.id === rec.id);
-    if(!e) return;
-    _trashOperation(e);
-    saveDB();
-    renderCurrentPage();
-    toast('Повтор удалён');
-  }, 6000, 'Отменить');
+  const last = _operationHistory.at(-1);
+  const entry = last?.key==='expenses' && !last.before && last.version===_operationVersion(rec)
+    ? last : _rememberOperation('expenses', rec);
+  _operationToast('Похоже на повтор', entry);
   return true;
 }
 
 function _offerOneoff(rec){
   if(!rec || _isOneoff(rec) || _isObligCat(rec.cat) || rec.amount < _oneoffThreshold() || _oneoffThreshold() <= 0) return false;
-  toastUndo(fmt(rec.amount) + ' — разовая трата?', () => {
+  const version = _operationVersion(rec);
+  toastUndo('Разовая трата?', () => {
     const e = DB.expenses.find(x => x.id === rec.id);
-    if(!e) return;
-    e.oneoff = true; e.updatedAt = Date.now();
+    if(_operationVersion(e)!==version) return toast('Расход изменился','err');
+    const before = {...e};
+    e.oneoff = true; e.updatedAt = Math.max(Date.now(),e.updatedAt+1);
+    _rememberOperation('expenses', e, before);
     saveDB();
     renderCurrentPage();
-    toast('Отмечено разовой');
+    _operationToast('Отмечено разовой');
   }, 6000, 'Разовая');
   return true;
 }
@@ -4500,9 +4502,10 @@ function addFromTemplate(id,btn){
   const tmplNote = t.comment ? t.name + ': ' + t.comment : t.name;
   const rec = {id:uid(), cat:t.cat, catId:t.catId||(DB.catIds||[])[t.cat], amount:t.amount, date, comment:tmplNote, oneoff:_isOneoff(t)?true:null, updatedAt:Date.now()};
   DB.expenses.push(rec);
+  _rememberOperation('expenses', rec);
   saveDB();
   if(currentPage==='day') renderDay(); else renderBudget();
-  if(!_offerDup(rec) && !_offerOneoff(rec)) toast(t.name+' добавлено');
+  if(!_offerDup(rec) && !_offerOneoff(rec)) _operationToast('Расход добавлен');
   checkBudgetNotifications();
 }
 
@@ -4614,14 +4617,10 @@ function _makeSwipeable(row, onDelete){
 function deleteExpenseById(id){
   const e = DB.expenses.find(x=>x.id===id);
   if(!e || e._deleted) return;
-  _trashOperation(e);
-  const stamp = e.updatedAt;
-  saveDB();
+  _deleteOperation('expenses', e);
   const rerender=()=>{ if(currentPage==='day') renderDay(); else if(currentPage==='stats') renderStats(); else renderBudget(); };
   rerender();
-  toastUndo('Удалено', ()=>{
-    _restoreOperation('expenses', id, stamp);
-  });
+  _operationToast('Удалено');
 }
 
 // ─── БЫСТРЫЙ ВВОД НА ДНЕ ────────────────────────────────────────────
@@ -4644,10 +4643,11 @@ function quickAddSave(btn){
   const comment = (document.getElementById('qa-comment').value || '').trim();
   const rec = {id: uid(), cat, catId: DB.catIds[cat], amount: amt, date: currentDay, comment, updatedAt: Date.now()};
   DB.expenses.push(rec);
+  _rememberOperation('expenses', rec);
   if(!saveDB()) return;
   checkBudgetNotifications();
   vibe(); flash(btn);
-  if(!_offerDup(rec) && !_offerOneoff(rec)) toast(fmt(amt) + ' добавлено');
+  if(!_offerDup(rec) && !_offerOneoff(rec)) _operationToast('Расход добавлен');
   amtInp.value = '';
   document.getElementById('qa-comment').value = '';
   document.getElementById('qa-comment-row').style.display = 'none';
@@ -4929,9 +4929,13 @@ function saveIncome(){
   const obj = { source, amount: amt, date: document.getElementById('inc-date').value || today(), comment: document.getElementById('inc-comment').value, tag: _selectedIncomeTag || '', invId:document.getElementById('inc-investment').value || undefined, _deleted:false, updatedAt:Date.now() };
   if(!DB.incomes) DB.incomes = [];
   const wasEditing = !!editingIncomeId;
+  let before, rec = obj;
   if(editingIncomeId){
     const idx = DB.incomes.findIndex(i => i.id === editingIncomeId);
-    if(idx >= 0) DB.incomes[idx] = {...DB.incomes[idx], ...obj};
+    if(idx<0 || DB.incomes[idx]._deleted) return toast('Доход недоступен','err');
+    before = DB.incomes[idx];
+    obj.updatedAt = Math.max(Date.now(),(Number(before.updatedAt)||0)+1);
+    rec = DB.incomes[idx] = {...before, ...obj};
   } else {
     obj.id = uid();
     if(_calendarFactContext && !_linkCalendarFact(_calendarFactContext, obj)){
@@ -4940,22 +4944,23 @@ function saveIncome(){
     }
     DB.incomes.push(obj);
   }
+  _rememberOperation('incomes', rec, before);
   saveDB();
   closeModal('modal-income');
   if(currentPage === 'calendar') renderCalendar();
   else renderIncome();
-  toast(wasEditing ? 'Обновлено' : 'Доход добавлен');
+  _operationToast(wasEditing ? 'Обновлено' : 'Доход добавлен');
 }
 
 function deleteIncome(){
   if(!editingIncomeId) return;
   const inc = (DB.incomes||[]).find(i => i.id === editingIncomeId);
-  if(inc) _trashOperation(inc);
-  saveDB();
+  if(!inc || inc._deleted) return toast('Доход недоступен','err');
+  _deleteOperation('incomes', inc);
   closeModal('modal-income');
   if(currentPage === 'calendar') renderCalendar();
   else renderIncome();
-  toast('Удалено');
+  _operationToast('Удалено');
 }
 
 
@@ -9409,6 +9414,74 @@ function deleteAssetDateConfirm(){
 
 // ─── RENDER: SETTINGS ───────────────────────────────────────────────
 // Для старых клиентов удалённая операция по-прежнему имеет нулевую сумму.
+// Снимки живут только в этой вкладке. Производный cat может измениться при синхронизации.
+const _operationHistory = [];
+function _operationVersion(rec){
+  if(!rec) return '';
+  const copy = JSON.parse(JSON.stringify(rec));
+  if(copy.catId) delete copy.cat;
+  return _canonJSON(copy);
+}
+function _renderUndoOperation(){
+  const btn = document.getElementById('undo-operation');
+  const last = _operationHistory.at(-1);
+  btn.style.display = last ? '' : 'none';
+  if(!last) return;
+  const action = !last.before ? 'добавление' : last.deleted ? 'удаление' : 'правку';
+  btn.firstElementChild.textContent = 'Отменить ' + action + (last.key==='expenses' ? ' расхода' : ' дохода');
+  btn.lastElementChild.textContent = _operationHistory.length;
+}
+function _rememberOperation(key, rec, before){
+  const entry = {key, id:rec.id, before, deleted:!!rec._deleted, version:_operationVersion(rec)};
+  _operationHistory.push(entry);
+  if(_operationHistory.length>20) _operationHistory.shift();
+  _renderUndoOperation();
+  return entry;
+}
+function _operationToast(msg, entry = _operationHistory.at(-1)){
+  toastUndo(msg, ()=>undoOperation(entry));
+}
+function _deleteOperation(key, rec){
+  if(!rec || rec._deleted) return;
+  const before = {...rec};
+  _trashOperation(rec);
+  _rememberOperation(key, rec, before);
+  saveDB();
+}
+function undoOperation(entry = _operationHistory.at(-1)){
+  if(!entry || entry!==_operationHistory.at(-1) || _saveFailed || _restoring) return;
+  if(!_diskCurrent()){ toast('Обновите вкладку — данные изменились','err'); return; }
+  const {key,id,before,version} = entry;
+  const idx = DB[key].findIndex(r=>r.id===id);
+  const rec = DB[key][idx];
+  _operationHistory.pop();
+  _renderUndoOperation();
+  if(_operationVersion(rec)!==version || (entry.deleted && !_inTrash(rec))){
+    toast('Запись изменилась или недоступна','err');
+    return;
+  }
+  const stamp = Number(rec.updatedAt)||0;
+  if(before){
+    const restored = DB[key][idx] = {...before, updatedAt:Math.max(Date.now(),stamp+1)};
+    if(key==='expenses') _reindexCats();
+    // Продолжать цепочку можно только с той версии, которую действительно вернули.
+    const prev = _operationHistory.slice().reverse().find(e=>e.key===key && e.id===id);
+    if(prev && prev.version===_operationVersion(before)) prev.version = _operationVersion(restored);
+  } else {
+    _trashOperation(rec);
+  }
+  // До следующего push защищаем и ещё не полученные изменения с другого устройства.
+  if(DB.syncUrl){
+    const pending = DB._pendingUndos ||= [];
+    const old = pending.find(p=>p.key===key && p.id===id);
+    const base = old && old.stamp===stamp ? old.base : stamp;
+    const next = {key,id,base,stamp:DB[key][idx].updatedAt};
+    if(old) pending[pending.indexOf(old)] = next; else pending.push(next);
+  }
+  if(saveDB()) toast('Изменение отменено','ok');
+  renderCurrentPage();
+  if(document.getElementById('modal-trash').classList.contains('open')) renderTrash();
+}
 function _trashOperation(rec){
   if(rec._deleted) return;
   rec._trash = {amount:rec.amount, comment:rec.comment || '', deletedAt:Date.now()};
@@ -10499,6 +10572,7 @@ function _applyRestoredData(d, makeAuthoritative){
   // Коллекции заменяются целиком. Миграция может менять старый baseline лимитов на месте.
   DB = {...previous, _lastSyncedLimits:JSON.parse(JSON.stringify(previous._lastSyncedLimits || {}))};
   try {
+    delete DB._pendingUndos;
     _prepareRestoredData(d, makeAuthoritative);
     DB._dirty = true;
     saveLocal({restoring:true});
@@ -10506,6 +10580,8 @@ function _applyRestoredData(d, makeAuthoritative){
     DB = previous;
     throw e;
   }
+  _operationHistory.length = 0;
+  _renderUndoOperation();
   _dirtyGen++;
   _lastPullHash = '';
   renderSettings();
@@ -12902,8 +12978,19 @@ async function _syncCycleRun(opts){
       if(_saveFailed || !_diskCurrent()) throw new Error('Обновите страницу');
       const payload = buildPayload();
       const raw = JSON.stringify(payload);
+      const sentUndos = new Map((DB._pendingUndos||[]).map(p=>[p.key+':'+p.id,p]));
       const pr = await syncRequest('push', payload, {force: !!opts.force});
       if(pr && pr.error) throw new Error(pr.error);
+      if(DB._pendingUndos){
+        DB._pendingUndos = DB._pendingUndos.filter(p=>{
+          const sent = sentUndos.get(p.key+':'+p.id);
+          if(sent===p) return false;
+          // Ещё одна отмена во время push: отправленная версия уже наша.
+          if(sent && sent.base===p.base) p.base = sent.stamp;
+          return true;
+        });
+        if(!DB._pendingUndos.length) delete DB._pendingUndos;
+      }
       // На Drive теперь лежит ровно JSON.stringify(payload) — Code.gs сериализует
       // body.data так же. Расхождение хэша безвредно: просто один лишний полный pull.
       _lastPullHash = await _sha256(raw);
@@ -12944,6 +13031,7 @@ function buildPayload(){
   delete payload.privacyMode;  // приватный режим — настройка устройства
   delete payload._lastSyncedLimits;  // baseline 3-way merge — у каждого устройства свой
   delete payload._lastSyncedSpecPlan;
+  delete payload._pendingUndos;
   delete payload._dirty;
   return payload;
 }
@@ -12970,13 +13058,17 @@ function mergePullData(d){
   // Pull идёт до push, поэтому при равенстве побеждает локальное (строгое >).
   ['expenses','incomes','assets','templates','deposits','investments','credits','plannedEvents'].forEach(key => {
     if(!d[key]) return;
+    const pending = new Map((DB._pendingUndos||[]).filter(p=>p.key===key).map(p=>[p.id,p]));
     const map = new Map();
     (DB[key]||[]).forEach(it => { if(it && it.id != null) map.set(it.id, it); });
     (d[key]||[]).forEach(it => {
       if(!it || it.id == null) return;
       const cur = map.get(it.id);
       if(!cur){ map.set(it.id, it); changed = true; if(!it._deleted) st.added++; return; }
-      if((it.updatedAt||0) > (cur.updatedAt||0)){ // строго свежее удалённое выигрывает
+      const undo = pending.get(it.id);
+      const conflict = undo && undo.stamp===cur.updatedAt && it.updatedAt>undo.base &&
+        (it.updatedAt!==cur.updatedAt || _operationVersion(it)!==_operationVersion(cur));
+      if((it.updatedAt||0) > (cur.updatedAt||0) || conflict){
         map.set(it.id, it); changed = true;
         if(it._deleted && !cur._deleted) st.deleted++;
         else if(!it._deleted) st.changed++;

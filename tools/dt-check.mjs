@@ -15,6 +15,121 @@ export function check(name, fn) { current.checks.push({ name, fn }); }
 
 const SUITES = [];
 
+suite(390, 'Отмена операций', () => {
+  check('расход и доход: добавление, правка, удаление и отмена по шагам', async p => {
+    const result = await p.evaluate(() => {
+      setPrivacyMode(true);
+      openAddExpense(1,{amount:12.34,catId:DB.catIds[1],comment:'Тест',oneoff:true});
+      saveExpense();
+      const exp = ()=>DB.expenses.at(-1);
+      editExpense(exp().id);
+      document.getElementById('exp-amount').value='234,56';
+      saveExpense();
+      editExpense(exp().id); deleteExpense();
+      const deleted = exp()._deleted && exp()._trash.amount===234.56;
+      document.querySelector('#toast .toast-undo').click();
+      const restored = !exp()._deleted && exp().amount===234.56;
+      showPage('income');
+      openAddIncome({source:'Тест',amount:78.91}); saveIncome();
+      const inc = ()=>DB.incomes.at(-1);
+      editIncome(inc().id);
+      document.getElementById('inc-source').value='Изменено';
+      saveIncome();
+      editIncome(inc().id); deleteIncome();
+      const stamp=inc().updatedAt;
+      showPage('settings');
+      const btn=document.getElementById('undo-operation');
+      const visible=btn.offsetWidth>0 && btn.scrollWidth<=btn.clientWidth && !/Тест|78/.test(btn.textContent);
+      btn.click();
+      const income=!inc()._deleted && inc().source==='Изменено' && inc().updatedAt>stamp;
+      btn.click();
+      const edited=inc().source==='Тест' && inc().amount===78.91;
+      btn.click(); btn.click();
+      const original=exp().amount===12.34 && exp().oneoff && exp().comment==='Тест' && exp().catId===DB.catIds[1];
+      btn.click();
+      const saved=JSON.parse(localStorage.getItem('budgetDB_v2'));
+      return {deleted,restored,visible,income,edited,original,empty:!btn.offsetWidth,
+        trash:saved._dirty && saved.incomes.at(-1)._trash.amount===78.91 && saved.expenses.at(-1)._trash.amount===12.34};
+    });
+    for(const [key,value] of Object.entries(result)) eq(value,true,key);
+  });
+  check('отмена факта открывает план, корзина возвращает связь', async p => {
+    eq(await p.evaluate(() => {
+      const date=today();
+      const plan={id:'undo',type:'expense',title:'Тест',amount:25,startDate:date,repeat:'none',catId:DB.catIds[1],exceptions:{}};
+      DB.plannedEvents=[plan];
+      openCalendar(); openCalendarFact(plan.id,date); saveExpense();
+      const rec=DB.expenses.at(-1);
+      const confirmed=()=>_calendarOccurrence(plan,date).confirmed;
+      if(!confirmed()) return false;
+      undoOperation();
+      if(confirmed()) return false;
+      _restoreOperation('expenses',rec.id,rec.updatedAt);
+      return confirmed();
+    }),true,'связь с планом');
+  });
+  check('история ограничена, вторая отмена во время push переживает следующий pull', async p => {
+    eq(await p.evaluate(async () => {
+      showPage('income');
+      const request=syncRequest;
+      try {
+        DB.syncUrl='https://example.invalid';
+        openAddIncome({source:'Тест',amount:10}); saveIncome();
+        const id=DB.incomes.at(-1).id;
+        for(let i=1;i<=21;i++){
+          editIncome(id);
+          document.getElementById('inc-amount').value=10+i;
+          saveIncome();
+        }
+        if(_operationHistory.length!==20) return false;
+        undoOperation();
+        let sent;
+        syncRequest=async (action,data)=>{
+          if(action==='pull') return {parsed:{empty:true},text:'{}'};
+          if(action==='push'){
+            sent=structuredClone(data);
+            undoOperation();
+          }
+          return {};
+        };
+        const result=await syncCycle({forcePull:true});
+        if(!result.ok || !DB._dirty || sent.incomes.at(-1).amount!==30) return false;
+        mergePullData(sent);
+        return DB.incomes.at(-1).amount===29 && !sent._pendingUndos;
+      } finally { syncRequest=request; DB.syncUrl=''; }
+    }),true,'отмена во время push');
+  });
+  check('повтор, быстрый ввод, шаблон и чужие изменения до и после отмены', async p => {
+    eq(await p.evaluate(() => {
+      showPage('day');
+      for(let i=0;i<2;i++){
+        document.getElementById('qa-amount').value='456,78';
+        quickAddSave(document.body);
+      }
+      const rec=DB.expenses.at(-1);
+      if(document.getElementById('toast').textContent.includes('456')) return false;
+      const remote={...rec,updatedAt:rec.updatedAt+100,amount:99};
+      mergePullData({expenses:[remote]});
+      document.querySelector('#toast .toast-undo').click();
+      if(DB.expenses.at(-1).amount!==99 || remote._deleted) return false;
+      undoOperation();
+      if(!DB.expenses.at(-2)._deleted) return false;
+      DB.templates=[{id:'t',name:'Тест',cat:1,catId:DB.catIds[1],amount:18}];
+      addFromTemplate('t',document.body);
+      const added=DB.expenses.at(-1);
+      DB.syncUrl='https://example.invalid';
+      try {
+        const newer={...added,amount:21,updatedAt:added.updatedAt+1};
+        const now=Date.now;
+        try { Date.now=()=>newer.updatedAt+100; undoOperation(); } finally { Date.now=now; }
+        if(!added._deleted || '_pendingUndos' in buildPayload()) return false;
+        mergePullData({expenses:[newer]});
+        return DB.expenses.at(-1).amount===21;
+      } finally { DB.syncUrl=''; }
+    }),true,'защита от перезаписи');
+  });
+});
+
 suite(390, 'Корзина', () => {
   check('удаление, приватность, восстановление после pull и LWW', async p => {
     const result = await p.evaluate(() => {
