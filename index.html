@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.102.0">
+<link rel="stylesheet" href="css/app.css?v=1.103.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -40,7 +40,7 @@
 <!-- vendor/xlsx.style.min.js (425 КБ) подгружается лениво в exportExcel() -->
 
 <script>
-if ('serviceWorker' in navigator) {
+if (navigator.serviceWorker) {
   navigator.serviceWorker.register('./sw.js');
   // SW взял управление (skipWaiting + clients.claim). Перезагрузкой распоряжается
   // _onSwUpdated в init.js: сразу, если пользователь ничего не вводит, иначе —
@@ -66,6 +66,7 @@ if ('serviceWorker' in navigator) {
 <symbol id="i-edit" viewBox="0 0 22 22"><path d="M4 18l.9-3.4L14.3 5.2a1.75 1.75 0 012.5 2.5L7.4 17.1 4 18z"/><path d="M12.8 6.7l2.5 2.5"/></symbol>
 <symbol id="i-warn" viewBox="0 0 22 22"><path d="M11 4.2l7.6 13.1H3.4z"/><path d="M11 9.3v3.6"/><path d="M11 15.5h.01"/></symbol>
 <symbol id="i-refresh" viewBox="0 0 22 22"><path d="M18.2 11a7.2 7.2 0 11-2.6-5.6"/><path d="M18.4 3.2v3.4H15"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><path d="M10 2h4l.6 2.6 2 .9 2.4-1.3 2.8 3-1.4 2.3.8 2 2 .6v3l-2.6.6-1 1.8.9 2-3 2.3-2-1.6-2 .4L13 23H9l-.5-2.7-2-.9-2 1-2.4-3 1.5-2-.6-2L1 13V9.5l2.8-.6 1-1.8-.9-2.2L7 3l2 1.5Z"/><circle cx="12" cy="12" r="3.5"/></symbol>
 <symbol id="i-calendar" viewBox="0 0 22 22"><rect x="3" y="5" width="16" height="14" rx="2.5"/><path d="M7 3v4M15 3v4M3 10h16M7 14h.01M11 14h.01M15 14h.01"/></symbol>
 <symbol id="i-purchase" viewBox="0 0 22 22"><path d="M4 5h7l7 7-6 6-7-7V5z"/><circle cx="8" cy="9" r="1"/></symbol>
 </defs></svg>
@@ -79,7 +80,7 @@ if ('serviceWorker' in navigator) {
   <div class="hdr">
     <div class="hdr-row">
       <h1>Бюджет</h1>
-      <button type="button" id="open-calendar-btn" class="calendar-link" onclick="openCalendar()">Календарь планов</button>
+      <button type="button" id="open-calendar-btn" class="calendar-link" onclick="openCalendar()">Календарь планов</button><button type="button" class="cal-icon app-gear" onclick="showPage('settings',document.getElementById('nav-settings'))" aria-label="Настройки"><svg class="ico"><use href="#i-gear"/></svg></button>
     </div>
     <div class="month-nav">
       <button class="mn-btn" onclick="changeMonth(-1)">‹</button>
@@ -114,8 +115,8 @@ if ('serviceWorker' in navigator) {
 <div id="page-calendar" class="page">
   <div class="hdr">
     <div class="hdr-row" style="justify-content:flex-start;gap:10px">
-      <button type="button" id="calendar-back" class="calendar-back" onclick="showPage('budget',document.getElementById('nav-budget'))" aria-label="Назад к бюджету">‹</button>
       <h1>Календарь</h1>
+      <button type="button" id="cal-settings" class="cal-icon" onclick="openCalSettings()" aria-label="Настройки прогноза"><svg viewBox="0 0 22 22" fill="none"><path d="M3 6h2.5M9.5 6h9.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M3 11h10.5M17.5 11h1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M3 16h5.5M12.5 16h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="7" cy="6" r="2" stroke="currentColor" stroke-width="1.5"/><circle cx="15" cy="11" r="2" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="16" r="2" stroke="currentColor" stroke-width="1.5"/></svg></button>
     </div>
     <div class="month-nav">
       <button type="button" class="mn-btn" onclick="changeCalendarMonth(-1)" aria-label="Предыдущий месяц">‹</button>
@@ -123,14 +124,18 @@ if ('serviceWorker' in navigator) {
       <button type="button" class="mn-btn" onclick="changeCalendarMonth(1)" aria-label="Следующий месяц">›</button>
     </div>
   </div>
+  <div id="cal-overview"></div>
+  <div class="calendar-layout">
+    <div class="calendar-left">
+      <section class="chart-card calendar-month-card"><div id="calendar-grid" class="calendar-grid"></div></section>
   <div class="summary-grid calendar-summary">
     <div class="s-card"><div class="s-lbl">Поступления</div><div class="s-val inc-val" id="calendar-income-total">0₽</div></div>
     <div class="s-card"><div class="s-lbl">Платежи</div><div class="s-val" id="calendar-payments-total">0₽</div></div>
   </div>
-  <div class="calendar-layout">
-    <section class="chart-card calendar-month-card"><div id="calendar-grid" class="calendar-grid"></div></section>
+    </div>
     <section class="chart-card calendar-day-card">
       <div class="chart-title" id="calendar-day-title"></div>
+      <div id="cal-detail"></div>
       <div id="calendar-day-list" class="calendar-day-list"></div>
       <button type="button" class="btn calendar-add-btn" onclick="openCalendarPlanModal()">+ Добавить план</button>
     </section>
@@ -142,7 +147,7 @@ if ('serviceWorker' in navigator) {
 <div id="page-day" class="page active">
   <div class="day-hdr">
     <div class="hdr-row">
-      <h1>День</h1>
+      <h1>День</h1><button type="button" class="cal-icon app-gear" onclick="showPage('settings',document.getElementById('nav-settings'))" aria-label="Настройки"><svg class="ico"><use href="#i-gear"/></svg></button>
       <div class="sync-widget" id="sync-widget" onclick="syncWidgetTap()" style="display:none">
         <div class="sync-dot none" id="sync-dot"></div>
         <span class="sync-text" id="sync-text">Синхр.</span>
@@ -800,12 +805,16 @@ if ('serviceWorker' in navigator) {
     <span class="nav-lbl">V.O.I.D.</span>
   </div>
   <button class="nav-btn active" onclick="showPage('day',this)" id="nav-day" title="День" aria-label="День">
-    <svg viewBox="0 0 22 22" fill="none"><rect x="3" y="5" width="16" height="14" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M7 3v4M15 3v4M3 10h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="7" y="13" width="3" height="3" rx="0.8" fill="currentColor"/></svg>
+    <svg viewBox="0 0 22 22" fill="none"><rect x="3" y="5" width="16" height="14" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M7 3v4M15 3v4M3 10h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><text id="nav-date" x="11" y="17.5" text-anchor="middle" font-size="8" font-weight="700" fill="currentColor"></text></svg>
     <span class="nav-lbl">День</span>
   </button>
   <button class="nav-btn" onclick="showPage('budget',this)" id="nav-budget" title="Бюджет" aria-label="Бюджет">
     <svg viewBox="0 0 22 22" fill="none"><path d="M2 19h18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="3" y="10" width="4" height="8" rx="1" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="6" width="4" height="12" rx="1" stroke="currentColor" stroke-width="1.5"/><rect x="15" y="13" width="4" height="5" rx="1" stroke="currentColor" stroke-width="1.5"/></svg>
     <span class="nav-lbl">Бюджет</span>
+  </button>
+  <button type="button" class="nav-btn" onclick="showPage('calendar',this)" id="nav-calendar" title="Календарь" aria-label="Планы · Календарь">
+    <span class="plans-icon"><svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><use href="#i-calendar"/><path d="M7 17h.01M11 17h.01M15 17h.01"/></svg></span>
+    <span class="nav-lbl"><span class="plans-short">Планы</span><span class="plans-long">Календарь</span></span>
   </button>
   <button class="nav-btn" onclick="showPage('income',this)" id="nav-income" title="Доходы" aria-label="Доходы">
     <svg viewBox="0 0 22 22" fill="none"><path d="M7 16V6M4 9l3-3 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 6v10M12 13l3 3 3-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -941,6 +950,14 @@ if ('serviceWorker' in navigator) {
 </div>
 
 <!-- MODAL: CALENDAR PLAN -->
+<div class="overlay" data-dt="insp" id="modal-cal-settings">
+  <div class="sheet">
+    <button type="button" class="close-btn" aria-label="Закрыть" onclick="closeModal('modal-cal-settings')"><svg class="ico"><use href="#i-close"/></svg></button>
+    <div id="cal-form"></div>
+    <div class="btn-row"><button type="button" class="btn primary" onclick="saveCalSettings()">Сохранить</button></div>
+  </div>
+</div>
+
 <div class="overlay" data-dt="insp" id="modal-calendar-plan">
   <div class="sheet">
     <button class="close-btn" onclick="closeModal('modal-calendar-plan')"><svg class="ico"><use href="#i-close"/></svg></button>
@@ -960,7 +977,7 @@ if ('serviceWorker' in navigator) {
       </select>
     </div>
     <div class="fgrp" id="calendar-plan-until-grp"><label class="flbl" for="calendar-plan-until">Повторять до</label><input type="date" id="calendar-plan-until"/><div class="kind-note">Необязательно. Событие в этот день будет последним; дальше повторения закончатся.</div></div>
-    <div class="fgrp" id="calendar-plan-cat-grp"><label class="flbl" for="calendar-plan-cat">Категория</label><select id="calendar-plan-cat" class="finp"></select></div>
+    <div class="fgrp" id="calendar-plan-cat-grp"><label class="flbl" for="calendar-plan-cat">Категория</label><select id="calendar-plan-cat" class="finp"></select><label class="cal-check"><input type="checkbox" id="cal-oneoff"> Разовая</label></div>
     <div class="fgrp" id="calendar-plan-tag-grp"><label class="flbl" for="calendar-plan-tag">Тег</label><select id="calendar-plan-tag" class="finp"></select></div>
     <div class="fgrp"><label class="flbl" for="calendar-plan-comment">Комментарий</label><input type="text" id="calendar-plan-comment" placeholder="Необязательно"/></div>
     <div class="btn-row">
@@ -1640,7 +1657,7 @@ if ('serviceWorker' in navigator) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.102.0</div>
+        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.103.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -1931,6 +1948,7 @@ function _saveError(message, conflict){
 }
 
 function saveDB(){
+  _queueCalBadge();
   DB._dirty = true;
   _dirtyGen++;
   return saveLocal();
@@ -2599,7 +2617,7 @@ function showPage(name,btn){
   if(btn) btn.classList.add('active');
   // Прогноз и Вклады открываются из Активов — вкладок в навбаре у них нет, подсвечиваем Активы
   else if(name==='calc'||name==='deposits'||name==='investments'){ const nb=document.getElementById('nav-assets'); if(nb) nb.classList.add('active'); }
-  else if(name==='calendar'){ const nb=document.getElementById('nav-budget'); if(nb) nb.classList.add('active'); }
+  else if(name==='calendar'){ const nb=document.getElementById('nav-calendar'); if(nb) nb.classList.add('active'); }
   else if(name==='telegram-notifs'){ const nb=document.getElementById('nav-settings'); if(nb) nb.classList.add('active'); }
   // Годовой отчёт открывается из Аналитики
   else if(name==='report'){
@@ -2616,9 +2634,10 @@ function showPage(name,btn){
       pageEl.classList.add(newIdx > prevIdx ? 'slide-r' : 'slide-l');
   }
   if(name==='calc' && currentPage!=='calc') _calcBack = currentPage==='deposits' ? 'deposits' : 'assets';
-  if(name==='calendar' && currentPage!=='calendar'){
-    _calendarView = {y:currentMonth.y,m:currentMonth.m};
-    _calendarSelectedDate = _calendarDefaultDate(currentMonth.y,currentMonth.m);
+  if(name==='calendar' && (!_calendarView || (btn && currentPage==='calendar'))){
+    const d = new Date();
+    _calendarView = {y:d.getFullYear(),m:d.getMonth()};
+    _calendarSelectedDate = today();
   }
   const widget = document.getElementById('sync-widget');
   if(name === 'day' || name === 'budget') pageEl.querySelector('.hdr-row').append(widget);
@@ -3558,7 +3577,7 @@ function _calendarFact(occurrence, db = DB){
 
 function _calendarOccurrences(y, m, plans = DB.plannedEvents){
   const out = [];
-  const fields = ['amount','title','comment','catId','tag'];
+  const fields = ['amount','title','comment','catId','tag','oneoff'];
   const apply = (occ, src, includeDate = false) => {
     if(!src || typeof src !== 'object') return;
     fields.forEach(k => { if(Object.prototype.hasOwnProperty.call(src,k)) occ[k] = src[k]; });
@@ -3577,6 +3596,7 @@ function _calendarOccurrences(y, m, plans = DB.plannedEvents){
       catId: plan.catId || '',
       tag: plan.tag || '',
       comment: plan.comment || '',
+      oneoff: _isOneoff(plan),
       factId: ex.factId || null,
       confirmed: false,
       system: false,
@@ -3591,7 +3611,9 @@ function _calendarOccurrences(y, m, plans = DB.plannedEvents){
   (Array.isArray(plans) ? plans : []).forEach(plan => {
     if(!plan || plan._deleted) return;
     const exceptions = plan.exceptions && typeof plan.exceptions === 'object' && !Array.isArray(plan.exceptions) ? plan.exceptions : {};
-    for(let day=1;day<=days;day++){
+    const once = !plan.repeat || plan.repeat==='none';
+    const single = once && typeof plan.startDate==='string' && plan.startDate.slice(0,7)===month ? Number(plan.startDate.slice(-2)) : 0;
+    for(let day=single || 1;day<=(once?single:days);day++){
       const date = _calDateStr(new Date(y,m,day,12));
       if(!_calMatchesDate(plan,date)) continue;
       const ex = exceptions[date] || {};
@@ -3691,7 +3713,11 @@ function _calendarDefaultDate(y, m){
   return _calDateStr(now.getFullYear() === y && now.getMonth() === m ? now : new Date(y,m,1,12));
 }
 
-function openCalendar(){ showPage('calendar'); }
+function openCalendar(){
+  _calendarView = {y:currentMonth.y,m:currentMonth.m};
+  _calendarSelectedDate = _calendarDefaultDate(currentMonth.y,currentMonth.m);
+  showPage('calendar');
+}
 
 function changeCalendarMonth(delta){
   if(!_calendarView) _calendarView = {y:currentMonth.y,m:currentMonth.m};
@@ -3720,6 +3746,7 @@ function _calendarEventColor(event){
 }
 
 function _calendarEventAction(event){
+  if(event.kind==='fact') return (event.type==='income'?'editIncome':'editExpense')+'('+jsArg(event.id)+')';
   if(event.system){
     if(event.kind === 'split') return 'openSplitView(' + jsArg(event.sourceId) + ')';
     if(event.kind === 'grace') return 'openGraceModal(' + jsArg(event.sourceId) + ')';
@@ -3729,13 +3756,280 @@ function _calendarEventAction(event){
   return 'openCalendarEvent(' + jsArg(event.planId) + ',' + jsArg(event.originDate) + ')';
 }
 
+// Корректировка — разница с расчётом, а не замороженный остаток.
+// Без снимка базой служит оборот на момент ручного ввода.
+function _calDayNet(date){
+  const sum = list=>list.reduce((s,f)=>s+(!f._deleted && f.date===date ? f.amount : 0),0);
+  return parseMoney(sum(DB.incomes)-sum(DB.expenses));
+}
+
+function _calBalance(day){
+  const b = _paydayBalance(day), date = b?.date || '';
+  const since = list => list.reduce((s,r)=>s+(!r._deleted && r.date>date && r.date<=day ? r.amount : 0),0);
+  const income = b?.income ?? since(DB.incomes), expense = b?.expense ?? since(DB.expenses);
+  const transfers = b?.transfers ?? (DB.banks||[]).filter(n=>!(DB.creditBanks||[]).includes(n)).reduce((s,n)=>s+_bankPending(n,date,day),0);
+  let deposits = 0;
+  for(const d of DB.deposits || []){
+    if(d._deleted && !d.closedAt) continue;
+    if(d.fromBank && d.openDate>date && d.openDate<=day) deposits -= d.amount;
+    for(const c of d.contributions || [])
+      if(c.fromBank && !c._deleted && c.date>date && c.date<=day) deposits -= c.amount;
+    if(d.closedAt>date && d.closedAt<=day){
+      deposits += d.amount + _depContribsSum(d,d.closedAt);
+      // Проценты уже в доходах, если при закрытии создана запись.
+      if(!DB.incomes.some(i=>!i._deleted && i.date>date && i.date<=day && ((d.interestId && i.id===d.interestId) ||
+        (!d.interestId && i.date===d.closedAt && i.source==='Проценты по вкладу '+d.name))))
+        deposits += d.closedInterest || 0;
+    }
+  }
+  let raw = parseMoney((b?.balance || 0)+income-expense+transfers+deposits);
+  let fix;
+  try { fix = JSON.parse(uiGet('calFix','null')); } catch(_){}
+  if(fix && (fix.date!==date || !Number.isFinite(fix.delta))){
+    uiSet('calFix','null');
+    fix = null;
+  }
+  // На дату снимка обычные операции исключены. После ручной сверки
+  // учитываем только изменения оборота за эту дату.
+  const snapshotNet = date ? _calDayNet(date) : 0;
+  const afterFix = fix && Number.isFinite(fix.net) ? parseMoney(snapshotNet-fix.net) : 0;
+  raw = parseMoney(raw+afterFix);
+  const cash = b || fix ? parseMoney(raw+(fix?.delta || 0)) : null;
+  return {b,date,raw,cash,fix,snapshotNet,afterFix,income,expense,transfers,deposits};
+}
+
+let _calLate = false;
+function _calForecast(day=today(),badgeOnly=false){
+  const start = _calDate(day), y=start.getFullYear(), m=start.getMonth(), cd=start.getDate();
+  const end = badgeOnly ? _calAddDays(day,29) : _calDateStr(new Date(y+1,m,Math.min(cd,new Date(y+1,m+1,0).getDate()),12));
+  const balance = _calBalance(day), daily = uiGet('calDaily','0')==='1';
+  const cushion = parseMoney(uiGet('calCushion',0)), manual = uiGet('calRate','');
+  let regular = 0, spent = 0;
+  for(const e of getMonthExpenses(y,m)){
+    if(e.date>day || _isSpec(e)) continue;
+    regular += e.amount;
+    if(e.date===day) spent += e.amount;
+  }
+  const {pace,prior} = badgeOnly && !daily ? {} : _regularPace(y,m,cd,regular);
+  const rate = date => parseMoney(manual!=='' ? manual : date.slice(0,7)===day.slice(0,7) ? pace : prior);
+  const events = [], overdue = [], days = new Map();
+  // Считаем пропущенные даты и перенесённые исключения даже за границей месяца.
+  let first = day;
+  const earlier = d => { if((!badgeOnly || _calLate) && d<first && _calDate(d)) first=d; };
+  for(const p of DB.plannedEvents || []){
+    if(p._deleted) continue;
+    earlier(p.startDate);
+    Object.values(p.exceptions || {}).forEach(ex=>earlier(ex?.date));
+  }
+  for(const c of DB.credits || []){
+    if(c._deleted) continue;
+    earlier(c.graceEnd);
+    (c.payments || []).forEach(p=>{ if(!p.paid) earlier(p.date); });
+  }
+  for(let d=_calDate(first); _calDateStr(d)<=end; d=new Date(d.getFullYear(),d.getMonth()+1,1,12))
+    events.push(..._calendarMonthEvents(d.getFullYear(),d.getMonth()));
+  const facts = new Map();
+  for(const [type,list] of [['income',DB.incomes],['expense',DB.expenses]]){
+    for(const f of list){
+      if(f._deleted || f.date<first || f.date>end) continue;
+      const k = type+f.date;
+      if(!facts.has(k)) facts.set(k,[]);
+      facts.get(k).push(f);
+    }
+  }
+  const linked = {income:_calendarLinkedIds('income'),expense:_calendarLinkedIds('expense')};
+  const unlinked = (type,date)=>(facts.get(type+date)||[]).filter(f=>f.id && !linked[type].has(f.id));
+  // В карточке оставляем кликабельный план, в расчёте — сумму факта.
+  const represented = new Set();
+  for(const event of events){
+    if(!event.confirmed) continue;
+    const fact = _calendarFact(event);
+    if(fact.date===event.date) represented.add(fact);
+  }
+  const matches = _paydayMatches(events,unlinked,f=>represented.add(f));
+  for(let date=day;date<=end;date=_calAddDays(date,1))
+    days.set(date,{date,inside:[],income:0,payments:0,regular:0});
+  function add(row,e){
+    row.inside.push(e);
+    if(e.type!=='expense') row.income += e.amount;
+    else {
+      row.payments += e.amount;
+      if(!e.system && !_isSpec({...e,cat:e.cat ?? DB.catIds.indexOf(e.catId)})) row.regular += e.amount;
+    }
+  }
+  for(const e of events){
+    if(e.confirmed || e.date>end) continue;
+    e.matched = matches.has(e.key);
+    if(e.matched) continue;
+    if(e.kind==='deposit'){
+      const d = DB.deposits.find(v=>v.id===e.sourceId);
+      if(d?.finalAmount) e.amount = d.finalAmount;
+      if(e.date<day) continue;
+    }
+    e.duplicate = e.type!=='event' && unlinked(e.type,e.date).some(f=>f.amount===e.amount);
+    if(e.date<day){
+      overdue.push(e);
+      if(_calLate) add(days.get(day),{...e,late:true});
+    } else if(days.has(e.date)) add(days.get(e.date),e);
+  }
+  for(const [key,list] of facts) for(const f of list){
+    if(f.date<=day || !days.has(f.date)) continue;
+    const type = key.startsWith('income') ? 'income' : 'expense';
+    const fact = {...f,type,kind:'fact',key:'fact:'+type+f.id,title:type==='income'?f.source:f.comment || DB.categories[f.cat] || 'Расход'};
+    add(days.get(f.date),fact);
+    if(!represented.has(f)) events.push(fact);
+  }
+  let cash = balance.cash;
+  for(const row of days.values()){
+    const extra = daily ? Math.max(0,rate(row.date)-row.regular-(row.date===day?spent:0)) : 0;
+    row.extra = parseMoney(extra);
+    row.payments = parseMoney(row.payments+row.extra);
+    row.change = parseMoney(row.income-row.payments);
+    row.open = cash;
+    row.short = cash!==null && row.payments>0 && row.payments>cash;
+    if(cash!==null) cash = parseMoney(cash+row.change);
+    row.close = cash;
+    row.risk = cash===null ? '' : cash<0 ? 'negative' : cash<cushion ? 'low' : '';
+  }
+  return {days,day,end,balance,rate,daily,cushion,events,overdue};
+}
+
+function _calBadge(fc=_calForecast(today(),true)){
+  const rows = [...fc.days.values()].slice(0,30);
+  document.getElementById('nav-calendar').dataset.risk = rows.some(r=>r.risk==='negative') ? 'negative' : rows.some(r=>r.risk) ? 'low' : '';
+  document.getElementById('nav-date').textContent = Number(today().slice(-2));
+}
+
+let _calTimer;
+function _queueCalBadge(){
+  clearTimeout(_calTimer);
+  _calTimer = setTimeout(()=>currentPage==='calendar' ? renderCalendar() : _calBadge(),80);
+}
+
+function _calCompact(value){
+  const n = Math.abs(value), scale = n>=999500 ? 1e6 : n>=999.5 ? 1000 : 1;
+  const k = scale>1 && n/scale<100 ? 10 : 1;
+  return (value<0?'−':'')+String(Math.round(n/scale*k)/k).replace('.',',')+(scale===1?'':scale===1000?'к':'м');
+}
+
+function _calLine(name,n){
+  return `<div class="cal-line"><span>${name}</span>${fmtH(n)}</div>`;
+}
+
+function openCalSettings(cash=false){
+  const a = _calBalance(today());
+  document.getElementById('cal-form').innerHTML = cash ? `
+    <h2>Сейчас</h2>
+    ${a.b ? _calLine('Общий снимок · '+fmtDate(a.date),a.b.balance) : '<div class="pp-sub">Нет общего снимка дебетовых счетов. Укажите доступную сумму.</div>'}
+    ${a.b || a.fix ? _calLine('Доходы',a.income)+_calLine('Расходы',-a.expense)+_calLine('Инвестиции',a.transfers)+_calLine('Вклады',a.deposits) : ''}
+    ${a.afterFix?_calLine('После сверки в день снимка',a.afterFix):''}
+    ${a.fix?_calLine(a.b?'Поправка':'Начальная сумма',a.fix.delta):''}
+    ${a.cash!=null?_calLine('Доступно',a.cash):''}
+    <div class="fgrp"><label class="flbl" for="cal-cash">Уточнить остаток, ₽</label>
+    <input id="cal-cash" inputmode="decimal" oninput="formatMoneyInput(this)" placeholder="Введите сумму"/>
+    <label class="cal-check"><input id="cal-minus" type="checkbox">Отрицательный остаток</label>
+    <div class="pp-sub">Поправка действует до следующего общего снимка. Новые операции учтутся автоматически.</div></div>
+    ${a.fix?'<button type="button" class="btn" onclick="saveCalSettings(true)">Сбросить поправку</button>':''}` : `
+    <h2>Прогноз остатка</h2>
+    <div class="fgrp"><label class="flbl" for="cal-cushion">Подушка, ₽</label>
+    <input id="cal-cushion" inputmode="decimal" oninput="formatMoneyInput(this)" placeholder="0"/>
+    <div class="pp-sub">Подсветим дни, когда останется меньше этой суммы.</div></div>
+    <div class="fgrp"><label class="flbl" for="cal-rate">Повседневные расходы, ₽ в день</label>
+    <input id="cal-rate" inputmode="decimal" oninput="formatMoneyInput(this)" placeholder="Автоматически"/>
+    <div class="pp-sub">Оставьте пустым для расчёта по темпу бюджета, со следующего месяца — по медиане за полгода. Вручную заданная сумма действует только в календаре в режиме «С повседневными».</div></div>`;
+  if(cash) document.getElementById('cal-minus').checked = a.cash<0;
+  else {
+    setMoneyInput('cal-cushion',uiGet('calCushion',0));
+    setMoneyInput('cal-rate',uiGet('calRate',''));
+  }
+  openModal('modal-cal-settings');
+}
+
+function saveCalSettings(reset=false){
+  const cash = document.getElementById('cal-cash');
+  if(cash){
+    if(!reset && cash.value===''){ toast('Введите остаток'); return; }
+    const a = _calBalance(today());
+    const value = parseMoney(cash.value)*(document.getElementById('cal-minus').checked?-1:1);
+    uiSet('calFix',JSON.stringify(reset?null:{date:a.date,net:a.snapshotNet,delta:parseMoney(value-a.raw+a.afterFix)}));
+  } else {
+    const rate = document.getElementById('cal-rate').value;
+    uiSet('calRate',rate===''?'':parseMoney(rate));
+    uiSet('calCushion',parseMoney(document.getElementById('cal-cushion').value));
+  }
+  closeModal('modal-cal-settings');
+  renderCalendar();
+}
+
+function _calDetail(row,fc){
+  if(!row || row.close==null) return '';
+  const now = row.date===fc.day;
+  const net = now ? _calDayNet(row.date) : 0;
+  return `<div class="cal-end">${fmtH(row.close)}<small>на конец дня</small></div>
+    ${_calLine('На начало дня',row.open-net)}
+    ${now?_calLine('Уже внесено за день',net)+_calLine('Сейчас',row.open):''}
+    ${row.income?_calLine('Поступления',row.income):''}
+    ${row.payments>row.extra?_calLine('Платежи',row.extra-row.payments):''}
+    ${fc.daily?_calLine('Повседневные сверх учтённых',-row.extra):''}
+    ${_calLine('Изменение за день',row.change+net)}
+    ${row.short?'<div class="cal-warning">До поступлений может не хватить '+fmtH(row.payments-row.open)+'</div>':''}`;
+}
+
+function _calGraph(rows,cushion){
+  const values = [rows[0].open,...rows.map(r=>r.close)];
+  const min = Math.min(0,...values), max = Math.max(cushion,...values);
+  const y = v=> 93-86*(v-min)/(max-min||1);
+  const x = i=> 3+294*i/(values.length-1);
+  return `<div class="cal-plot"><svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-label="Остаток по дням">
+    <path d="M0 ${y(0)}H300" stroke="var(--muted)"/>
+    <path d="M0 ${y(cushion)}H300" stroke="var(--amber)" stroke-dasharray="4 3"/>
+    <polyline points="${values.map((v,i)=>x(i)+','+y(v)).join(' ')}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    ${rows.map((r,i)=>`<path d="M${x(i+1)} ${y(r.close)}h.01" stroke="var(--${r.risk==='negative'?'red':r.risk?'amber':'blue'})" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-width="5"/>`).join('')}
+    </svg><div class="cal-line">${fmtDate(rows[0].date)}<span>Ноль · <span class="low">Подушка ${fmtH(cushion)}</span></span>${fmtDate(rows.at(-1).date)}</div></div>`;
+}
+
+let _calGraphOpen = false;
+function _renderCalOverview(fc,month){
+  const rows = [...fc.days.values()].filter(r=>r.date.startsWith(month) && r.close!==null);
+  const last = rows.at(-1), min = rows.reduce((a,r)=>!a || r.close<a.close?r:a,null);
+  const bad = rows.find(r=>r.risk || r.short);
+  const jump = r=>r?'selectCalendarDay('+jsArg(r.date)+')':'';
+  const tile = (title,n,action,cls='')=>`<button type="button" class="s-card ${cls}" ${action?'onclick="'+action+'"':'disabled'}>
+    <span class="s-lbl">${title}</span><span class="s-val">${n==null?'—':fmtH(n)}</span></button>`;
+  const late = fc.overdue.length;
+  document.getElementById('cal-overview').innerHTML = `
+    <div class="summary-grid cal-tiles">
+      ${tile('Сейчас',fc.balance.cash,'openCalSettings(true)')}
+      ${tile(last && last.date===fc.end && _calAddDays(last.date,1).startsWith(month)?'На '+fmtDate(last.date):'Конец месяца',last?.close,jump(last),last?.risk)}
+      ${tile(min?'Мин. · '+fmtDate(min.date).split(' ').slice(0,2).join(' '):'Минимум',min?.close,jump(min),min?.risk)}
+      ${tile('Подушка',fc.cushion,'openCalSettings()','cal-reserve')}
+    </div>
+    ${fc.balance.cash==null?'<button type="button" class="cal-warning" onclick="openCalSettings(true)">Укажите остаток для прогноза ›</button>':''}
+    ${bad?`<button type="button" class="cal-warning ${bad.risk}" onclick="${jump(bad)}">${fmtDate(bad.date)} · ${bad.close<0?'Отрицательный остаток':bad.short?'Может не хватить до поступлений':'Ниже подушки'} ›</button>`:''}
+    ${late?`<label class="cal-check"><input type="checkbox" ${_calLate?'checked':''} onchange="_calLate=this.checked;renderCalendar()">Учесть сегодня просроченные планы (${late})</label>`:''}
+    <div class="spec-seg cal-modes">${['По планам','С повседневными'].map((t,i)=>`<button type="button" aria-pressed="${fc.daily===!!i}" class="${fc.daily===!!i?'on':''}" onclick="uiSet('calDaily',${i});renderCalendar()">${t}</button>`).join('')}</div>
+    <div class="cal-tools">
+      <button type="button" onclick="openCalSettings()">${uiGet('calRate','')===''?'Авто':'Вручную'} · ${fmtH(fc.rate(month))}/день</button>
+      ${last?`<button type="button" aria-expanded="${_calGraphOpen}" onclick="_calGraphOpen=!_calGraphOpen;renderCalendar()">График ${_calGraphOpen?'⌃':'⌄'}</button>`:`<span>Прогноз до ${fmtDate(fc.end)}</span>`}
+    </div>
+    ${last && _calGraphOpen?_calGraph(rows,fc.cushion):''}`;
+}
+
 function renderCalendar(){
   if(!_calendarView) _calendarView = {y:currentMonth.y,m:currentMonth.m};
   const {y,m} = _calendarView;
   const month = _calDateStr(new Date(y,m,1,12)).slice(0,7);
   if(!_calendarSelectedDate || _calendarSelectedDate.slice(0,7) !== month) _calendarSelectedDate = _calendarDefaultDate(y,m);
-  const events = _calendarMonthEvents(y,m);
-  const totals = _calendarMonthTotals(events);
+  const fc = _calForecast();
+  _calBadge(fc);
+  _renderCalOverview(fc,month);
+  const events = month<fc.day.slice(0,7) || month>fc.end.slice(0,7) ? _calendarMonthEvents(y,m) :
+    fc.events.filter(e=>e.date.startsWith(month));
+  const totals = _calendarMonthTotals(events.map(e=>{
+    if(e.kind==='deposit') return {...e,type:'income'};
+    if(e.confirmed) return _calendarFact(e)?.date===e.date ? {...e,amount:_calendarFact(e).amount} : null;
+    return e;
+  }));
   document.getElementById('calendar-month-label').textContent = MONTHS_RU[m] + ' ' + y;
   document.getElementById('calendar-income-total').innerHTML = fmtH(totals.income);
   document.getElementById('calendar-payments-total').innerHTML = fmtH(totals.payments);
@@ -3752,28 +4046,35 @@ function renderCalendar(){
     const date = _calDateStr(new Date(y,m,day,12));
     const dayEvents = byDate[date] || [];
     const selected = date === _calendarSelectedDate;
-    const label = fmtDate(date,{weekday:true,year:true}) + ', событий: ' + dayEvents.length;
-    grid += '<button type="button" class="calendar-day' + (selected ? ' selected' : '') + (date === current ? ' today' : '') + '"' +
+    const row = fc.days.get(date);
+    const label = fmtDate(date,{weekday:true,year:true}) + ', событий: ' + dayEvents.length +
+      (row?.close!=null && !DB.privacyMode ? ', остаток '+fmt(row.close) : '') +
+      (row?.short ? ', возможна нехватка до поступлений' : '');
+    const status = (dayEvents.some(e=>e.duplicate)?' duplicate':'') + (date<current?' past':'') + (row?' '+row.risk:'') + (row?.short?' intraday':'');
+    grid += '<button type="button" class="calendar-day' + status + (selected ? ' selected' : '') + (date === current ? ' today' : '') + '"' +
       ' data-date="' + date + '" aria-pressed="' + selected + '" aria-label="' + esc(label) + '" onclick="selectCalendarDay(' + jsArg(date) + ')">' +
       '<span class="calendar-day-number">' + day + '</span><span class="calendar-dots" aria-hidden="true">' +
       dayEvents.slice(0,3).map(event => '<i class="calendar-dot" style="--event-color:' + esc(_calendarEventColor(event)) + '"></i>').join('') +
-      '</span></button>';
+      '</span><span class="cal-sum prv">' + (row?.close!=null ? _calCompact(row.close) : '') + '</span></button>';
   }
   document.getElementById('calendar-grid').innerHTML = grid;
 
   document.getElementById('calendar-day-title').textContent = fmtDate(_calendarSelectedDate,{weekday:true,year:true});
-  const selectedEvents = byDate[_calendarSelectedDate] || [];
+  const row = fc.days.get(_calendarSelectedDate);
+  document.getElementById('cal-detail').innerHTML = _calDetail(row,fc);
+  const selectedEvents = [...(byDate[_calendarSelectedDate] || []),...(row?.inside.filter(e=>e.late)||[])];
   document.getElementById('calendar-day-list').innerHTML = selectedEvents.length ? selectedEvents.map(event => {
     const ci = (DB.catIds||[]).indexOf(event.catId);
-    const source = event.system ? ({split:'Сплит',grace:'Грейс',deposit:'Вклад'}[event.kind] || 'Системное событие') :
+    const source = event.late ? 'Просрочено · '+fmtDate(event.date) : event.duplicate ? 'Возможный дубль' :
+      event.matched ? 'Совпадает с операцией' : event.kind==='fact' ? 'Внесено заранее' : event.system ? ({split:'Сплит',grace:'Грейс',deposit:'Вклад'}[event.kind] || 'Системное событие') :
       event.confirmed ? 'Внесено' : event.type === 'expense' ? (DB.categories[ci] || 'Без категории') : (event.tag || 'План');
-    return '<button type="button" class="calendar-event" data-kind="' + esc(event.system ? event.kind : 'plan') + '" data-event-key="' + esc(event.key) + '"' +
+    return '<button type="button" class="calendar-event' + (event.duplicate ? ' duplicate' : '') + '" data-kind="' + esc(event.kind || 'plan') + '" data-event-key="' + esc(event.key) + '"' +
       ' onclick="' + _calendarEventAction(event) + '">' +
       '<span class="calendar-event-mark" style="--event-color:' + esc(_calendarEventColor(event)) + '">' +
       (event.system ? '<svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg>' : '') + '</span>' +
       '<span class="calendar-event-info"><span class="calendar-event-title">' + esc(event.title) + '</span>' +
-      '<span class="calendar-event-source">' + esc(source) + '</span></span>' +
-      '<span class="calendar-event-amount">' + fmtH(event.amount) + '</span></button>';
+      '<span class="calendar-event-source">' + esc(source + (_isOneoff(event)?' · Разовая':'')) + '</span></span>' +
+      '<span class="calendar-event-amount">' + fmtH(event.confirmed ? _calendarFact(event).amount : event.amount) + '</span></button>';
   }).join('') : '<div class="calendar-empty-day">Нет событий</div>';
   _fitVals(document.getElementById('page-calendar'));
 }
@@ -3844,6 +4145,7 @@ function openCalendarPlanModal(planId = '', originDate = '', scope = 'series'){
   _calendarPlanEditing = {planId, originDate, scope};
   _calendarPlanType = plan ? plan.type : 'expense';
   const source = occurrence || plan || {};
+  document.getElementById('cal-oneoff').checked = _isOneoff(source);
   _calendarPlanSelects(source.catId || '', source.tag || '');
   document.getElementById('calendar-plan-modal-title').textContent = !plan ? 'Новый план' : scope === 'occurrence' ? 'Изменить эту дату' : scope === 'schedule' ? 'Новое расписание' : 'Изменить серию';
   document.getElementById('calendar-plan-title').value = source.title || '';
@@ -3950,6 +4252,7 @@ function saveCalendarPlan(){
   if(scope !== 'occurrence' && untilValue && untilValue < date){ toast('Окончание раньше первой даты'); return false; }
   const fields = {title, amount, comment:document.getElementById('calendar-plan-comment').value};
   if(_calendarPlanType === 'expense'){
+    fields.oneoff = document.getElementById('cal-oneoff').checked;
     const catId = document.getElementById('calendar-plan-cat').value;
     if(!(DB.catIds || []).includes(catId)){ toast('Выберите существующую категорию'); return false; }
     fields.catId = catId;
@@ -3963,9 +4266,9 @@ function saveCalendarPlan(){
   if(scope === 'occurrence'){
     const previous = plan.exceptions && plan.exceptions[originDate] ? {...plan.exceptions[originDate]} : {};
     const next = {...previous};
-    ['amount','title','comment','catId','tag'].forEach(key => {
+    ['amount','title','comment','catId','tag','oneoff'].forEach(key => {
       if(!Object.prototype.hasOwnProperty.call(fields, key)) return;
-      if(fields[key] !== plan[key]) next[key] = fields[key];
+      if(fields[key] !== (key==='oneoff' ? _isOneoff(plan) : plan[key])) next[key] = fields[key];
       else delete next[key];
     });
     if(date !== originDate) next.date = date;
@@ -4002,12 +4305,13 @@ function _linkCalendarFact(context, fact){
   fact.planDate = context.originDate;
   fact.updatedAt = Date.now();
   const snapshot = {date:occurrence.date, amount:occurrence.amount, title:occurrence.title, comment:occurrence.comment || '', catId:occurrence.catId || '', tag:occurrence.tag || ''};
+  if(plan.type==='expense' && _isOneoff(occurrence)) snapshot.oneoff = true;
   plan.exceptions = {...(plan.exceptions || {}), [context.originDate]:{...((plan.exceptions || {})[context.originDate] || {}), factId:fact.id, snapshot}};
   plan.updatedAt = Date.now();
   return true;
 }
 
-function _calendarUnlinkedFacts(type, date){
+function _calendarLinkedIds(type){
   const linked = new Set();
   (DB.plannedEvents || []).forEach(plan => {
     if(!plan || plan._deleted || plan.type !== type) return;
@@ -4015,6 +4319,11 @@ function _calendarUnlinkedFacts(type, date){
       if(ex && ex.factId) linked.add(ex.factId);
     });
   });
+  return linked;
+}
+
+function _calendarUnlinkedFacts(type, date){
+  const linked = _calendarLinkedIds(type);
   const list = (type === 'income' ? DB.incomes : DB.expenses) || [];
   return list.filter(fact => fact && fact.id && !fact._deleted && fact.date === date && !linked.has(fact.id));
 }
@@ -4069,7 +4378,7 @@ function openCalendarFact(planId, originDate){
   }
   const prefill = {date:occurrence.date, amount:occurrence.amount, comment:occurrence.comment || ''};
   if(plan.type === 'income') openAddIncome({...prefill, source:occurrence.title, tag:occurrence.tag || ''});
-  else openAddExpense(undefined, {...prefill, catId:occurrence.catId || ''});
+  else openAddExpense(undefined, {...prefill, oneoff:_isOneoff(occurrence), catId:occurrence.catId || ''});
   _calendarFactContext = {planId, originDate};
 }
 
@@ -4323,7 +4632,7 @@ function _paydayBalance(day){
 
 // Для планов без связи принимаем только однозначную пару, как в Telegram.
 // При совпадении с будущей записью в расчёте останется сама запись.
-function _paydayMatches(events){
+function _paydayMatches(events, unlinked=_calendarUnlinkedFacts, onMatch){
   const key = (name,amount,catId) => {
     const label = String(name || '').trim().replace(/\s+/g,' ').toLowerCase();
     return label && amount > 0 && catId ? JSON.stringify([label,Math.round(amount*100),catId]) : '';
@@ -4337,12 +4646,15 @@ function _paydayMatches(events){
   }
   for(const plans of groups.values()){
     const {type,date} = plans[0], income = type === 'income';
-    const facts = _calendarUnlinkedFacts(type,date).map(f =>
+    const candidates = unlinked(type,date);
+    const facts = candidates.map(f =>
       key(income ? f.source : f.comment,f.amount,income ? true : f.catId || DB.catIds[f.cat]));
     const keys = plans.map(e => key(e.title,e.amount,income ? true : e.catId));
     keys.forEach((k,i) => {
-      if(k && keys.indexOf(k) === keys.lastIndexOf(k) && facts.indexOf(k) >= 0 && facts.indexOf(k) === facts.lastIndexOf(k))
+      if(k && keys.indexOf(k) === keys.lastIndexOf(k) && facts.indexOf(k) >= 0 && facts.indexOf(k) === facts.lastIndexOf(k)){
         matched.add(plans[i].key);
+        if(onMatch) onMatch(candidates[facts.indexOf(k)]);
+      }
     });
   }
   return matched;
@@ -5874,6 +6186,38 @@ function _specialForecastCumLine(forecast, cD, daysInMonth, displayDays){
   return extra.map(v => { acc += v; return acc; });
 }
 
+function _regularPace(y,m,cD,regular){
+  const histMonths = [];
+  for(let k = 1; k <= 6; k++){
+    let hm = m - k, hy = y;
+    if(hm < 0){ hm += 12; hy--; }
+    histMonths.push({y: hy, m: hm, exps: getMonthExpenses(hy, hm)});
+  }
+
+  // Темп неособых — сглаженный к истории (v1.80.4): свои траты месяца плюс
+  // PACE_PRIOR_DAYS «виртуальных» дней по медианному дневному темпу прошлых
+  // месяцев. До этого 1-го числа темп был тратой одного дня × 30 (а при нуле
+  // своих трат — средним тратам 1-х чисел прошлых месяцев, которые у
+  // пользователя в 1.5–3 раза выше обычного дня), и прогноз показывал перерасход
+  // на пустом месте. Бэктест апр–сен 2026, средняя |ошибка| неособой части:
+  // день 1 — 116% → 31%, день 3 — 48% → 28%, день 10 — 23% → 22%, день 26 — 7% → 8%.
+  // Медиана, а не среднее: один месяц с крупными покупками не тянет базу.
+  const PACE_PRIOR_DAYS = 10;
+  const histPaces = histMonths.filter(h => h.exps.length).map(h => {
+    let s = 0;
+    h.exps.forEach(e => { if(!_isSpec(e)) s += e.amount; });
+    return s / new Date(h.y, h.m + 1, 0).getDate();
+  }).sort((a, b) => a - b);
+  let pace = regular / cD, prior = pace;
+  if(histPaces.length){
+    const n = histPaces.length, mid = Math.floor(n / 2);
+    prior = n % 2 ? histPaces[mid] : (histPaces[mid - 1] + histPaces[mid]) / 2;
+    pace = (regular + prior * PACE_PRIOR_DAYS) / (cD + PACE_PRIOR_DAYS);
+  }
+
+  return {pace,prior,histMonths};
+}
+
 // ─── ЕДИНЫЙ ПРОГНОЗ ТРАТ НА КОНЕЦ МЕСЯЦА ───────────────────────────
 // Один движок для линии «Прогноз» в «День за днём» и строки «прогноз» в Бюджете.
 // До v1.49.0 это были две независимые формулы и цифры расходились: бюджет делил
@@ -5935,33 +6279,7 @@ function _monthForecast(y, m, extraExps = []){
   // Глубина истории 6 месяцев (было 3, с v1.50.0): и оценка суммы особых, и их
   // частота считаются по большей выборке. Пустые месяцы отсеиваются внутри
   // _specialForecastByCat, так что новому пользователю глубина не вредит.
-  const histMonths = [];
-  for(let k = 1; k <= 6; k++){
-    let hm = m - k, hy = y;
-    if(hm < 0){ hm += 12; hy--; }
-    histMonths.push({y: hy, m: hm, exps: getMonthExpenses(hy, hm)});
-  }
-
-  // Темп неособых — сглаженный к истории (v1.80.4): свои траты месяца плюс
-  // PACE_PRIOR_DAYS «виртуальных» дней по медианному дневному темпу прошлых
-  // месяцев. До этого 1-го числа темп был тратой одного дня × 30 (а при нуле
-  // своих трат — средним тратам 1-х чисел прошлых месяцев, которые у
-  // пользователя в 1.5–3 раза выше обычного дня), и прогноз показывал перерасход
-  // на пустом месте. Бэктест апр–сен 2026, средняя |ошибка| неособой части:
-  // день 1 — 116% → 31%, день 3 — 48% → 28%, день 10 — 23% → 22%, день 26 — 7% → 8%.
-  // Медиана, а не среднее: один месяц с крупными покупками не тянет базу.
-  const PACE_PRIOR_DAYS = 10;
-  const histPaces = histMonths.filter(h => h.exps.length).map(h => {
-    let s = 0;
-    h.exps.forEach(e => { if(!_isSpec(e)) s += e.amount; });
-    return s / new Date(h.y, h.m + 1, 0).getDate();
-  }).sort((a, b) => a - b);
-  let pace = regular / cD;
-  if(histPaces.length){
-    const n = histPaces.length, mid = Math.floor(n / 2);
-    const prior = n % 2 ? histPaces[mid] : (histPaces[mid - 1] + histPaces[mid]) / 2;
-    pace = (regular + prior * PACE_PRIOR_DAYS) / (cD + PACE_PRIOR_DAYS);
-  }
+  const {pace,histMonths} = _regularPace(y,m,cD,regular);
 
   const forecast = _applySpecPlan(y, m, _specialForecastByCat(exps, histMonths));
   const specLine = _specialForecastCumLine(forecast, cD, daysInMonth, daysInMonth);
@@ -8879,7 +9197,8 @@ function confirmCloseDeposit(){
   if(toIncome){
     if(!DB.incomes) DB.incomes = [];
     const tag = document.getElementById('close-dep-tag').value || '';
-    DB.incomes.push({id:uid(), source:'Проценты по вкладу '+d.name, amount:interest, date, comment:'', tag, _deleted:false, updatedAt:Date.now()});
+    d.interestId = uid();
+    DB.incomes.push({id:d.interestId, source:'Проценты по вкладу '+d.name, amount:interest, date, comment:'', tag, _deleted:false, updatedAt:Date.now()});
   }
   d.closedAt = date;
   d.closedInterest = interest;
@@ -8944,11 +9263,11 @@ function saveDepContribution(){
   if(date < d.openDate){ toast('Дата раньше открытия вклада'); return; }
   if(date > d.endDate){ toast('Дата позже закрытия вклада'); return; }
   if(!d.contributions) d.contributions = [];
-  d.contributions.push({id:uid(), date, amount});
+  const srcBank = document.getElementById('dep-contrib-src-bank').value;
+  d.contributions.push({id:uid(), date, amount, fromBank:srcBank ? true : undefined});
   d.contributions.sort((a,b)=>a.date.localeCompare(b.date));
   _reDeriveDepRate(d);
   d.updatedAt = Date.now();
-  const srcBank = document.getElementById('dep-contrib-src-bank').value;
   if(srcBank) _bankAdjust(srcBank, date, -amount);
   saveDB();
   closeModal('modal-dep-contrib');
@@ -9157,7 +9476,7 @@ function saveDeposit(){
   } else {
     DB.deposits.push({id:uid(),name,amount,rate,finalAmount,openDate,endDate,capitalization,updatedAt:Date.now()});
     const srcBank = document.getElementById('deposit-src-bank').value;
-    if(srcBank) _bankAdjust(srcBank, openDate, -amount);
+    if(srcBank){ DB.deposits.at(-1).fromBank = true; _bankAdjust(srcBank, openDate, -amount); }
   }
   saveDB(); closeModal('modal-deposit');
   renderDeposits();
@@ -12059,6 +12378,7 @@ async function testSync(){
 
 // ── Перерисовать активную вкладку (после merge данных с другого устройства) ──
 function renderCurrentPage(){
+  if(currentPage!=='calendar') _queueCalBadge();
   if(currentPage==='budget') renderBudget();
   else if(currentPage==='calendar') renderCalendar();
   else if(currentPage==='day') renderDay();
@@ -12174,6 +12494,7 @@ function startAutoSync(){
 // ── Pull при возврате в приложение — подтянуть правки с других устройств ──
 let _lastVisSync = 0;
 document.addEventListener('visibilitychange', () => {
+  if(!document.hidden) _queueCalBadge();
   if(document.hidden || !DB.syncUrl) return;
   if(Date.now() - _lastVisSync < 60000) return; // не чаще раза в минуту
   _lastVisSync = Date.now();
@@ -13025,6 +13346,7 @@ function init(){
   _telegramInit();
   initOverlays();
   loadDB();
+  _queueCalBadge();
   applyTheme();
   document.body.classList.toggle('privacy-mode', !!DB.privacyMode);
   const now=new Date();

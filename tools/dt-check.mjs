@@ -1476,10 +1476,10 @@ suite(390, 'лимиты: подтверждение и отмена', () => {
 suite(390, 'значки интерфейса — иконки, а не символы шрифта', () => {
   const GLYPHS = '✕✓✎⚠↻';
 
-  check('спрайт объявлен и содержит все семь знаков', async p => {
+  check('спрайт объявлен и содержит все восемь знаков', async p => {
     const ids = await p.evaluate(() =>
       [...document.querySelectorAll('#ico-sprite symbol')].map(s => s.id).sort().join(','));
-    eq(ids, 'i-calendar,i-check,i-close,i-edit,i-purchase,i-refresh,i-warn', 'символы спрайта');
+    eq(ids, 'i-calendar,i-check,i-close,i-edit,i-gear,i-purchase,i-refresh,i-warn', 'символы спрайта');
     // Спрайт обязан стоять раньше первой ссылки, иначе Safari рисует пустоту
     const ok = await p.evaluate(() => {
       const sp = document.getElementById('ico-sprite');
@@ -6795,6 +6795,135 @@ suite(390, 'календарь — внесение факта', () => {
   });
 });
 
+suite(390, 'календарь — прогноз остатка', () => {
+  check('сквозной остаток, совпадения, перенос факта, просрочка и риск до дохода', async p=>{
+    const got = await p.evaluate(()=>{
+      const day='2026-12-31', next='2027-01-01', catId=DB.catIds[0];
+      DB.banks=['А']; DB.creditBanks=[]; DB.catOblig={};
+      DB.assets=[{bankName:'А',date:'2026-12-30',amount:1000}];
+      DB.investments=[{contributions:[{bank:'А',date:day,amount:50}]}];
+      DB.expenses=[{id:'e',cat:0,catId,date:day,amount:100,comment:'Еда'},
+        {id:'f',cat:0,catId,date:next,amount:80,comment:'Такси'}];
+      DB.incomes=[{id:'i',date:next,source:'Аванс',amount:1500}];
+      DB.credits=[{kind:'split',payments:[{date:next,amount:600},{date:next,amount:99,paid:true}]},
+        {kind:'grace',graceEnd:next,payoffAmount:200}];
+      DB.deposits=[];
+      DB.plannedEvents=[{id:'p',type:'expense',catId,startDate:day,title:'Еда',amount:100},
+        {id:'t',type:'expense',catId,startDate:next,title:'Такси',amount:80},
+        {id:'l',type:'expense',catId,startDate:'2026-12-30',title:'Проезд',amount:10},
+        {id:'a',type:'income',startDate:day,title:'Аванс',amount:1000,exceptions:{[day]:{factId:'i'}}}];
+      const fc=_calForecast(day), r=fc.days.get(next);
+      _calLate=true;
+      const late=_calForecast(day).days.get(day).close;
+      _calLate=false;
+      DB.expenses.push({...DB.expenses[1],id:'f2'});
+      const dup=_calForecast(day).events.find(e=>e.planId==='t').duplicate;
+      return [fc.balance.cash,fc.days.get(day).close,r.open,r.payments,r.income,r.short,r.close,fc.overdue.length,late,dup,fc.days.get('2027-12-31').close,fc.events.filter(e=>e.date===next && e.title==='Такси').length];
+    });
+    eq(got.join(),'850,850,850,880,1500,true,1470,1,840,true,1470,1','по датам');
+  });
+
+  check('повседневные дополняют известные, разовые и обязательные идут сверху', async p=>{
+    const got=await p.evaluate(()=>{
+      const day='2026-12-31', next='2027-01-01', catId=DB.catIds[0];
+      DB.expenses=[{date:day,cat:0,catId,amount:100},{date:'2026-11-01',cat:0,amount:3000},
+        {date:'2026-11-02',cat:1,amount:9999}];
+      DB.catOblig={[DB.catIds[1]]:true};
+      DB.credits=[]; DB.incomes=[];
+      DB.plannedEvents=[{id:'a',type:'expense',catId,startDate:day,amount:25},
+        {id:'b',type:'expense',catId,startDate:day,amount:30,oneoff:true},
+        {id:'c',type:'expense',catId:DB.catIds[1],startDate:day,amount:50},
+        {id:'d',type:'expense',catId,startDate:next,amount:250}];
+      uiSet('calDaily',1);uiSet('calRate',200);
+      const fc=_calForecast(day);
+      uiSet('calRate','');
+      const auto=_calForecast(day);
+      DB.expenses.length=1;
+      return [fc.days.get(day).extra,fc.days.get(day).payments,fc.days.get(next).payments,
+        auto.rate(day),auto.rate(next),_calForecast(day).rate(next)];
+    });
+    eq(got.join(),'75,180,250,26.83,100,3.23','темп и медиана');
+  });
+
+  check('вклад с копейками, досрочное закрытие, проценты и следующий общий снимок', async p=>{
+    const got=await p.evaluate(()=>{
+      const day='2026-12-31', end='2027-01-01';
+      DB.expenses=[]; DB.plannedEvents=[]; uiSet('calDaily',0);
+      const d={id:'d',name:'А',amount:300,openDate:'2026-10-01',endDate:end,rate:10,finalAmount:315.25};
+      DB.deposits=[d];
+      const before=_calForecast(day).days.get(end).close;
+      Object.assign(d,{_deleted:true,closedAt:day,closedInterest:5.25});
+      const closed=_calForecast(day).days.get(end).close;
+      DB.incomes=[{date:day,amount:5.25,source:'Проценты по вкладу А'}];
+      const paired=_calBalance(day).cash;
+      uiSet('calFix',JSON.stringify({date:'2026-12-30',delta:10}));
+      DB.expenses=[{amount:2.5,date:day}];
+      const fixed=_calBalance(day).cash;
+      DB.assets.push({bankName:'А',date:day,amount:1300});
+      return [before,closed,paired,fixed,_calBalance(day).cash,uiGet('calFix')];
+    });
+    eq(got.join(),'1265.25,1255.25,1255.25,1262.75,1300,null','нет двойного зачисления');
+  });
+
+  check('ручная сверка в день снимка учитывает следующие операции и корректно сбрасывается',async p=>{
+    const got=await p.evaluate(()=>{
+      DB.assets=[{bankName:'А',date:today(),amount:100}];
+      DB.expenses=[{date:today(),amount:40}]; DB.incomes=[]; DB.deposits=[];
+      openCalendar(); openCalSettings(true);
+      document.getElementById('cal-cash').value='10,25';
+      document.getElementById('cal-minus').checked=true;saveCalSettings();
+      DB.expenses.push({date:today(),amount:5});
+      const cash=_calBalance(today()).cash;
+      openCalSettings(true);saveCalSettings(true);
+      return [cash,_calBalance(today()).cash];
+    });
+    eq(got.join(),'-15.25,100','уточнение и сброс');
+  });
+});
+
+suite(390, 'календарь — переключение вкладок и риски', ()=>{
+  check('сегодня, повторный вход, ярлык, ручной ввод и приватность',async p=>{
+    const got=await p.evaluate(()=>{
+      const el=id=>document.getElementById(id);
+      DB.assets=[];DB.deposits=[];DB.credits=[];DB.plannedEvents=[];DB.incomes=[];DB.expenses=[];
+      history.replaceState(null,'','?tab=calendar');_handleDeepLink();
+      const entry=currentPage==='calendar' && _calendarSelectedDate===today() && _calBalance(today()).cash===null;
+      changeCalendarMonth(1);const selected=_calendarSelectedDate;
+      el('nav-day').click(); el('nav-calendar').click();
+      const kept=selected===_calendarSelectedDate;
+      el('nav-calendar').click();
+      const reset=_calendarSelectedDate===today();
+      document.querySelector('.cal-tiles button').click();
+      el('cal-cash').value='120,55';saveCalSettings();
+      openCalSettings();el('cal-cushion').value=150;el('cal-rate').value=200;saveCalSettings();
+      const low=el('nav-calendar').dataset.risk;
+      document.querySelector('.cal-modes button:last-child').click();
+      document.querySelector('.cal-tools button:last-child').click();
+      const risk=el('nav-calendar').dataset.risk;
+      DB.privacyMode=true;document.body.classList.add('privacy-mode');renderCalendar();
+      const hidden=getComputedStyle(document.querySelector('.cal-plot svg')).visibility;
+      const cell=document.querySelector('.calendar-day.selected.negative .prv');
+      return [entry,kept,reset,low,risk,hidden,!!cell,_calForecast().days.get(today()).close,
+        ...[450,1300,12500,125000,1300000,-13000].map(_calCompact)];
+    });
+    eq(got.join('|'),'true|true|true|low|negative|hidden|true|-79.45|450|1,3к|12,5к|125к|1,3м|−13к','навигация и сетка');
+  });
+  check('разовый план переносит признак в факт',async p=>{
+    const got=await p.evaluate(()=>{
+      openCalendarPlanModal();
+      document.getElementById('calendar-plan-title').value='Стол';
+      setMoneyInput('calendar-plan-amount',200);
+      document.getElementById('calendar-plan-cat').value=DB.catIds[0];
+      document.getElementById('cal-oneoff').checked=true;
+      saveCalendarPlan();
+      const plan=DB.plannedEvents.at(-1);
+      openCalendarFact(plan.id,plan.startDate); saveExpense();
+      return [_isOneoff(plan),_isOneoff(DB.expenses.at(-1)),DB.expenses.at(-1).planId===plan.id];
+    });
+    eq(got.join(),'true,true,true','разовая и связь');
+  });
+});
+
 suite(390, 'календарь — мобильный экран', () => {
   check('календарь доступен при расширенном статусе синхронизации', async p => {
     await p.evaluate(() => {
@@ -6818,7 +6947,7 @@ suite(390, 'календарь — мобильный экран', () => {
     }
   });
 
-  check('кнопка бюджета открывает подстраницу без седьмого пункта навигации', async p => {
+  check('кнопка бюджета активирует Планы в нижней панели', async p => {
     const got = await p.evaluate(() => {
       showPage('budget', document.getElementById('nav-budget'));
       currentMonth = { y: 2026, m: 5 };
@@ -6827,12 +6956,12 @@ suite(390, 'календарь — мобильный экран', () => {
       return {
         page: currentPage,
         active: document.querySelector('.page.active').id,
-        budgetNav: document.getElementById('nav-budget').classList.contains('active'),
+        calendarNav: document.getElementById('nav-calendar').classList.contains('active'),
         mobileNav: [...document.querySelectorAll('.nav-btn')].filter(el => el.offsetParent !== null).length,
       };
     });
     eq(got.page + '/' + got.active, 'calendar/page-calendar', 'активная подстраница календаря');
-    eq(got.budgetNav, true, 'подсвечен бюджет');
+    eq(got.calendarNav, true, 'подсвечен календарь');
     eq(got.mobileNav, 6, 'в мобильной навигации осталось шесть пунктов');
   });
 
@@ -6844,7 +6973,7 @@ suite(390, 'календарь — мобильный экран', () => {
       changeCalendarMonth(1);
       const next = document.getElementById('calendar-month-label').textContent;
       const afterArrow = { ...currentMonth };
-      document.getElementById('calendar-back').click();
+      document.getElementById('nav-budget').click();
       return { initial, next, afterArrow, page: currentPage, afterBack: { ...currentMonth } };
     });
     eq(got.initial, 'Июнь 2026', 'месяц при входе');
@@ -6985,7 +7114,7 @@ suite(390, 'календарь — мобильный экран', () => {
       openCalendar();
       selectCalendarDay(y + '-06-11');
       document.getElementById('sync-widget').style.display = 'flex';
-      const back = document.getElementById('calendar-back').getBoundingClientRect();
+      const back = document.getElementById('cal-settings').getBoundingClientRect();
       const sync = document.getElementById('sync-widget').getBoundingClientRect();
       return {
         empty: document.getElementById('calendar-day-list').textContent.includes('Нет событий'),
@@ -6997,7 +7126,7 @@ suite(390, 'календарь — мобильный экран', () => {
     eq(got.empty, true, 'пустой день имеет понятное состояние');
     eq(got.today, 0, 'сегодня вне видимого месяца не подсвечено');
     eq(got.overflow, false, 'нет горизонтального переполнения');
-    eq(got.overlap, false, 'кнопка назад не пересекается с sync-widget');
+    eq(got.overlap, false, 'кнопка прогноза не пересекается с sync-widget');
   });
 });
 
@@ -7311,7 +7440,7 @@ suite(390, 'цена покупки — экран', () => {
 });
 
 suite(1280, 'цена покупки — десктоп', () => {
-  check('оценка открывается inspector-панелью и спрайт содержит семь значков', async p => {
+  check('оценка открывается inspector-панелью и спрайт содержит восемь значков', async p => {
     const got = await p.evaluate(() => {
       showPage('budget'); openPurchasePrice();
       const overlay = document.getElementById('modal-purchase-price');
@@ -7321,7 +7450,7 @@ suite(1280, 'цена покупки — десктоп', () => {
     eq(got.open, true, 'режим data-dt=insp');
     eq(got.display, 'flex', 'оверлей виден');
     eq(Math.abs(got.right-1280) < 2 && got.width <= 400, true, 'панель у правого края');
-    eq(got.icons, 7, 'семь SVG-значков');
+    eq(got.icons, 8, 'восемь SVG-значков');
     eq(got.overflow, false, 'нет переполнения');
   });
 });

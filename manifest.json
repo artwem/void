@@ -35,6 +35,11 @@
   "scope": "./",
   "shortcuts": [
     {
+      "name": "Календарь",
+      "short_name": "Планы",
+      "url": "./?tab=calendar"
+    },
+    {
       "name": "Добавить расход",
       "short_name": "Расход",
       "description": "Открыть форму новой траты",
