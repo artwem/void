@@ -15,6 +15,60 @@ export function check(name, fn) { current.checks.push({ name, fn }); }
 
 const SUITES = [];
 
+suite(390, 'Свободные деньги до зарплаты', () => {
+  check('общий снимок, операции со следующего дня и переводы', async p => {
+    const got = await p.evaluate(() => {
+      DB.banks=['А','Б']; DB.creditBanks=['К'];
+      const date='2026-12-30', day='2027-01-01';
+      DB.assets=[{date,bankName:'А',amount:100},{date,bank:1,amount:20.55},{date,bankName:'К',amount:200},
+        {date:day,bank:0,amount:999},{date:day,bank:1,amount:10,_deleted:true}];
+      DB.incomes=[{date,amount:800},{date:day,amount:10},{date:'2027-01-02',amount:500}];
+      DB.expenses=[{date:day,amount:3.21},{date:day,amount:1,_deleted:true}];
+      DB.investments=[{contributions:[{bank:'А',date:day,amount:5}]}];
+      const b=_paydayBalance(day);
+      DB.assets[1]._deleted=true;
+      return [b.cash,b.age,b.partial,_paydayBalance(day)];
+    });
+    eq(JSON.stringify(got),'[122.34,2,true,null]','только полный снимок');
+  });
+  check('переход года, факт, перенос, сплит, грейс, дефицит и приватность', async p => {
+    const got=await p.evaluate(()=>{
+      today=()=> '2026-12-31';
+      const day=today(), next='2027-01-01', end='2027-01-02', catId=DB.catIds[0];
+      DB.assets=[]; DB.incomes=[]; DB.deposits=[];
+      DB.expenses=[{id:'a',date:day,amount:10,comment:'Такси',catId},{id:'b',date:next,amount:6,catId}];
+      const plan={type:'expense',title:'Такси',startDate:day,amount:10,catId};
+      DB.plannedEvents=[{...plan,id:'a'},{...plan,id:'b',startDate:next,exceptions:{[next]:{factId:'b'}}},
+        {...plan,id:'c',startDate:end},{...plan,id:'d',title:'<b>дом</b>',startDate:'2026-12-01',repeat:'monthly',exceptions:{[next]:{amount:2}}},
+        {...plan,id:'e',type:'income',title:'Аванс',startDate:next,exceptions:{[next]:{date:end}}}];
+      DB.credits=[{kind:'split',payments:[{date:day,amount:3},{date:day,amount:100,paid:true}]},
+        {kind:'grace',graceEnd:next,payoffAmount:4}];
+      const before=JSON.stringify(DB);
+      const el=id=>document.getElementById('payday-'+id);
+      document.getElementById('open-payday').click();
+      const blank=!el('cash').value && !el('date').value;
+      el('plan').selectedIndex=1; setPaydayPlan();
+      const selected=el('date').value;
+      const result=()=>el('result').textContent;
+      setMoneyInput('payday-cash',20.01); renderPaydayTotal();
+      const ok=result().includes('2,50₽ в день') && result().includes('15₽') && !el('payments').querySelector('b');
+      setMoneyInput('payday-cash',0); renderPaydayTotal();
+      const deficit=result().includes('Не хватает 15₽');
+      el('payments').querySelector('input:checked').click();
+      const changed=!result().includes('15₽');
+      DB.credits[1].payoffAmount=null; openPayday();
+      el('date').value=end; renderPaydayPayments();
+      const unknown=result().includes('без суммы');
+      DB.credits[1].payoffAmount=4;
+      const intact=JSON.stringify(DB)===before;
+      setPrivacyMode(true);
+      return [blank,selected,ok,deficit,changed,unknown,intact,getComputedStyle(el('cash')).color,
+        getComputedStyle(el('payments').querySelector('.prv')).color];
+    });
+    eq(JSON.stringify(got),JSON.stringify([true,'2027-01-02',true,true,true,true,true,'rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)']),'расчёт');
+  });
+});
+
 suite(390, 'Отмена операций', () => {
   check('расход и доход: добавление, правка, удаление и отмена по шагам', async p => {
     const result = await p.evaluate(() => {

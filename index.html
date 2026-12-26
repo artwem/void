@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.97.2">
+<link rel="stylesheet" href="css/app.css?v=1.102.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -170,6 +170,7 @@ if ('serviceWorker' in navigator) {
     </div>
     <div class="bh-cell" id="day-envelope" style="display:none"></div>
     <button type="button" id="open-purchase-price-day" class="purchase-action" onclick="openPurchasePrice()">Оценить покупку<span aria-hidden="true">›</span></button>
+    <button type="button" id="open-payday" class="purchase-action" onclick="openPayday()">Свободные деньги до зарплаты<span aria-hidden="true">›</span></button>
   </div>
   <div id="template-chips" style="display:flex;flex-wrap:wrap;gap:6px;padding:8px 16px 10px"></div>
   <!-- Быстрый ввод: категория+сумма+✓ одной строкой; комментарий подъезжает при фокусе -->
@@ -886,6 +887,30 @@ if ('serviceWorker' in navigator) {
 </div>
 
 <!-- MODAL: PURCHASE PRICE -->
+<div class="overlay" data-dt="insp" id="modal-payday">
+  <div class="sheet">
+    <button type="button" class="close-btn" aria-label="Закрыть" onclick="closeModal('modal-payday')"><svg class="ico"><use href="#i-close"/></svg></button>
+    <h2>До зарплаты</h2>
+    <div class="fgrp">
+      <label class="flbl" for="payday-plan">Поступление из календаря</label>
+      <select id="payday-plan" onchange="setPaydayPlan()"></select>
+      <div class="pp-sub">Выберите зарплату или укажите дату ниже. Сумму дохода не прибавляем.</div>
+    </div>
+    <div class="fgrp">
+      <label class="flbl" for="payday-date">Дата зарплаты</label>
+      <input type="date" id="payday-date" onchange="document.getElementById('payday-plan').value='';renderPaydayPayments()"/>
+    </div>
+    <div class="fgrp">
+      <label class="flbl" for="payday-cash">Доступно сейчас после уже оплаченных трат, ₽</label>
+      <input type="text" inputmode="decimal" autocomplete="off" id="payday-cash" placeholder="Введите остаток" oninput="formatPaydayCash(this)"/>
+      <div id="payday-banks"></div>
+    </div>
+    <div id="payday-result" class="pp-metric" aria-live="polite"></div>
+    <div id="payday-payments" onchange="renderPaydayTotal()"></div>
+    <div class="pp-note">Разовый расчёт с сегодняшнего дня без просроченных планов. Не меняет дневной бюджет и прогноз месяца.</div>
+  </div>
+</div>
+
 <div class="overlay" data-dt="insp" id="modal-purchase-price">
   <div class="sheet">
     <button type="button" class="close-btn" onclick="closeModal('modal-purchase-price')"><svg class="ico"><use href="#i-close"/></svg></button>
@@ -1615,7 +1640,7 @@ if ('serviceWorker' in navigator) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.101.0</div>
+        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.102.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -4262,6 +4287,167 @@ function purchasePriceAddExpense(){
   const prefill = {amount,catId:_purchasePriceCatId,date:today(),comment:document.getElementById('pp-name').value,oneoff:!!_purchasePriceKind};
   closeModal('modal-purchase-price');
   openAddExpense(undefined,prefill);
+}
+
+// ═══ payday.js ═══
+// Общая дата нужна, поскольку операции не привязаны к счетам.
+function _paydayBalance(day){
+  const names = getAllBanks(), banks = new Set((DB.banks || []).filter(n => !(DB.creditBanks || []).includes(n)));
+  const byDate = new Map();
+  for(const a of DB.assets || []){
+    if(!a || a._deleted || !_calDate(a.date) || a.date > day) continue;
+    const name = a.bankName || names[a.bank];
+    if(!banks.has(name)) continue;
+    if(!byDate.has(a.date)) byDate.set(a.date,new Map());
+    const rows = byDate.get(a.date), prev = rows.get(name);
+    if(!prev || (a.updatedAt || 0) > (prev.updatedAt || 0)) rows.set(name,a);
+  }
+  const dates = [...byDate.keys()].sort().reverse();
+  const date = dates.find(d => byDate.get(d).size === banks.size);
+  if(!date) return null;
+  const sum = rows => {
+    let cents = 0;
+    for(const row of rows){
+      if(!Number.isFinite(row.amount)) return NaN;
+      cents += Math.round(row.amount*100);
+    }
+    return cents/100;
+  };
+  const since = rows => sum(rows.filter(r => !r._deleted && r.date > date && r.date <= day));
+  const balance = sum(byDate.get(date).values()), income = since(DB.incomes), expense = since(DB.expenses);
+  const transfers = [...banks].reduce((s,n) => s + _bankPending(n,date,day),0);
+  const cash = parseMoney(balance + income - expense + transfers);
+  if(![balance,income,expense,transfers,cash].every(Number.isFinite)) return null;
+  return {date,age:_depDays(date,day),balance,income,expense,transfers,cash,partial:dates[0] !== date};
+}
+
+// Для планов без связи принимаем только однозначную пару, как в Telegram.
+// При совпадении с будущей записью в расчёте останется сама запись.
+function _paydayMatches(events){
+  const key = (name,amount,catId) => {
+    const label = String(name || '').trim().replace(/\s+/g,' ').toLowerCase();
+    return label && amount > 0 && catId ? JSON.stringify([label,Math.round(amount*100),catId]) : '';
+  };
+  const groups = new Map(), matched = new Set();
+  for(const e of events){
+    if(e.system || e.confirmed) continue;
+    const group = e.type + e.date;
+    if(!groups.has(group)) groups.set(group,[]);
+    groups.get(group).push(e);
+  }
+  for(const plans of groups.values()){
+    const {type,date} = plans[0], income = type === 'income';
+    const facts = _calendarUnlinkedFacts(type,date).map(f =>
+      key(income ? f.source : f.comment,f.amount,income ? true : f.catId || DB.catIds[f.cat]));
+    const keys = plans.map(e => key(e.title,e.amount,income ? true : e.catId));
+    keys.forEach((k,i) => {
+      if(k && keys.indexOf(k) === keys.lastIndexOf(k) && facts.indexOf(k) >= 0 && facts.indexOf(k) === facts.lastIndexOf(k))
+        matched.add(plans[i].key);
+    });
+  }
+  return matched;
+}
+
+function _paydayCalendar(day, end){
+  const events = [];
+  for(let d = _calDate(day); _calDateStr(d) <= end; d = new Date(d.getFullYear(),d.getMonth()+1,1,12)){
+    events.push(..._calendarMonthEvents(d.getFullYear(),d.getMonth()).filter(e =>
+      e.date >= day && e.date <= end && !e.confirmed && e.type !== 'event'));
+  }
+  const matches = _paydayMatches(events);
+  const incomes = events.filter(e => e.type === 'income' && !matches.has(e.key));
+  const payments = events.filter(e => e.type === 'expense').map(e => ({...e, matched:matches.has(e.key)}));
+  for(const f of DB.expenses || []){
+    if(!f._deleted && f.date > day && f.date < end && _calDate(f.date))
+      payments.push({date:f.date,amount:f.amount,title:f.comment || DB.categories[f.cat] || 'Расход',kind:'future'});
+  }
+  payments.sort((a,b) => a.date.localeCompare(b.date));
+  return {incomes,payments};
+}
+
+// Черновик живёт до следующего открытия, не попадает в DB и синхронизацию.
+let _payday;
+function formatPaydayCash(input){
+  const negative = input.value.startsWith('-');
+  formatMoneyInput(input);
+  if(negative) input.value = '-' + input.value;
+  renderPaydayTotal();
+}
+
+function openPayday(){
+  const day = today(), end = _calAddDays(day,366);
+  const {incomes,payments} = _paydayCalendar(day,end);
+  _payday = {day,payments};
+  const plan = document.getElementById('payday-plan'), date = document.getElementById('payday-date');
+  date.min = _calAddDays(day,1);
+  date.max = end;
+  date.value = '';
+  plan.replaceChildren(new Option('Указать дату вручную',''));
+  for(const e of incomes){
+    if(e.date > day) plan.add(new Option(fmtDate(e.date) + ' · ' + e.title,e.date));
+  }
+  plan.disabled = plan.options.length === 1;
+  const b = _paydayBalance(day);
+  const cash = document.getElementById('payday-cash');
+  cash.value = b ? String(b.cash).replace('.',',') : '';
+  if(b && b.cash >= 0) setMoneyInput('payday-cash',b.cash);
+  document.getElementById('payday-banks').innerHTML = b ?
+    `<div class="pp-sub">Общий снимок дебетовых счетов · ${fmtDate(b.date)} · ${b.age ? b.age+' дн. назад' : 'сегодня'}<br>
+      ${fmtH(b.balance)} + доходы ${fmtH(b.income)} − расходы ${fmtH(b.expense)}
+      ${b.transfers ? ' · переводы по инвестициям '+fmtH(b.transfers) : ''} = ${fmtH(b.cash)}<br>
+      Операции со следующего дня по сегодня. ${b.partial ? 'Более свежие неполные снимки пропущены. ' : ''}Сверьте остаток и при необходимости исправьте.</div>` :
+    '<div class="pp-sub">Нет полного снимка дебетовых счетов. Введите доступную сумму вручную.</div>';
+  renderPaydayPayments();
+  openModal('modal-payday');
+  document.querySelector('#modal-payday .sheet').scrollTop = 0;
+}
+
+function setPaydayPlan(){
+  document.getElementById('payday-date').value = document.getElementById('payday-plan').value;
+  renderPaydayPayments();
+}
+
+function renderPaydayPayments(){
+  const date = document.getElementById('payday-date');
+  const end = date.value && date.validity.valid ? date.value : '';
+  const rows = _payday.payments.filter(e => e.date < end);
+  _payday.end = end;
+  _payday.rows = rows;
+  const kinds = {split:'Сплит',grace:'Грейс',future:'Внесено заранее'};
+  document.getElementById('payday-payments').innerHTML = !end ? '' : !rows.length ?
+    '<div class="pp-note">Предстоящих платежей нет.</div>' :
+    '<div class="pp-note">Проверьте дубли и уже оплаченные суммы. При однозначном совпадении с записью отметка снята. Изменение даты сбрасывает отметки.</div>' +
+    rows.map(e => {
+      const known = Number.isFinite(e.amount) && e.amount > 0;
+      const duplicate = rows.some(r => r !== e && !r.matched && r.date === e.date && r.amount === e.amount);
+      return `<label class="payday-row"><input type="checkbox" ${e.matched ? '' : 'checked'}/>
+        <span>${esc(e.title)}<br><span class="pp-sub">${esc(fmtDate(e.date))} · ${kinds[e.kind] || 'План'}${e.matched ? ' · совпадает с записью' : duplicate ? ' · возможный дубль' : ''}</span></span>
+        ${known ? fmtH(e.amount) : '<span>Нет суммы</span>'}</label>`;
+    }).join('');
+  renderPaydayTotal();
+}
+
+function renderPaydayTotal(){
+  const {day,end,rows} = _payday;
+  const out = document.getElementById('payday-result');
+  const value = document.getElementById('payday-cash').value;
+  if(day !== today()){ out.textContent = 'Наступил новый день. Откройте расчёт заново.'; return; }
+  if(!end){ out.textContent = 'Выберите дату с '+fmtDate(_calAddDays(day,1))+' по '+fmtDate(_calAddDays(day,366))+'.'; return; }
+  const days = _depDays(day,end);
+  const checks = document.querySelectorAll('#payday-payments input');
+  const selected = rows.filter((e,i) => checks[i].checked);
+  const period = fmtDate(day)+' – '+fmtDate(_calAddDays(end,-1))+' · '+days+' дн.';
+  if(selected.some(e => !Number.isFinite(e.amount) || e.amount <= 0)){
+    out.textContent = 'Есть платёж без суммы. Уточните его в календаре или исключите из расчёта.';
+    return;
+  }
+  const reserve = selected.reduce((s,e) => s + Math.round(e.amount*100),0);
+  const cash = Math.round(parseMoney(value)*100);
+  const free = cash - reserve;
+  const valid = /\d/.test(value) && Number.isSafeInteger(cash) && Number.isSafeInteger(free);
+  out.innerHTML = `<div class="pp-label">${period}</div>
+    <div class="pp-value">${!valid ? 'Укажите остаток' : free < 0 ? 'Не хватает '+fmtH(-free/100) : fmtH(Math.floor(free/days)/100)+' в день'}</div>
+    <div class="pp-sub">Платежи ${fmtH(reserve/100)}${valid ? ' · Останется '+fmtH(free/100) : ''}</div>`;
 }
 
 // ═══ day.js ═══

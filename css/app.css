@@ -117,6 +117,11 @@ body{max-width:430px;margin:0 auto;min-height:100vh;padding-top:var(--tg-content
 .bh-metrics[hidden]+.purchase-action{border-top:0;border-radius:var(--r)}
 .purchase-action span{font-size:18px;font-weight:400;color:var(--muted)}
 .purchase-action:active{background:var(--bg)}
+#day-hero .purchase-action:not(:last-child){border-radius:0}
+.payday-row{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px;overflow-wrap:anywhere}
+.payday-row input{appearance:auto;-webkit-appearance:checkbox;width:18px;height:18px;padding:0;flex:none;accent-color:var(--accent)}
+.payday-row>span:first-of-type{flex:1;min-width:0}
+body.privacy-mode #payday-cash{color:transparent;-webkit-text-security:disc;caret-color:var(--text)}
 /* Третья ячейка героя «Бюджета» — обязательные (v1.86.0). До 600 px это полоса
    под двумя цифрами (три суммы по 20 px в 390 px не помещаются), шире — равная
    ячейка справа. Вся ячейка — тап-зона модалки брони, как и прежняя строка. */
