@@ -1687,7 +1687,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.106.0</div>
+        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.107.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -4664,13 +4664,21 @@ function wiLoan(rule,end){
 function wiModel(rules,months,fc=_calForecast(today(),false,true)){
   const end=wiShift(fc.day,months), warnings=[], loans=[];
   const base=[...fc.days.values()].filter(d=>d.date<=end);
-  const rows=base.map(d=>({date:d.date,income:d.income,payments:d.payments,borrow:0}));
+  const rows=base.map(d=>{
+    const sources=new Map();
+    for(const e of d.inside){
+      const key=e.source||e.title;
+      if(!e.system && e.type==='income' && key) sources.set(key,parseMoney((sources.get(key)||0)+e.amount));
+    }
+    return {date:d.date,income:d.income,payments:d.payments,borrow:0,sources,
+      flexible:parseMoney(d.regular+d.extra),gain:0,cost:0};
+  });
   const first=fc.day.slice(0,7)+'-01', since=wiShift(first,-6);
   const history=DB.expenses.filter(e=>!e._deleted && e.date>=since && e.date<first && !_isSpec(e));
   const total=history.reduce((s,e)=>s+e.amount,0);
   if(new Set(history.map(e=>e.date.slice(0,7))).size<2) warnings.push('Меньше двух полных месяцев с обычными расходами. Оценка по истории ненадёжна.');
   // Остаток доступной суммы по источнику / категории ограничивает совмещённые сокращения.
-  const pools=new Map();
+  const pools=new Map(), flexiblePools=new Map();
   for(const rule of rules){
     if(!rule.on) continue;
     const {type,start,term,freq,target,amount,percent,minus}=rule;
@@ -4683,7 +4691,10 @@ function wiModel(rules,months,fc=_calForecast(today(),false,true)){
       if(issued) issued.borrow=parseMoney(issued.borrow+amount);
       for(const p of loan.schedule){
         const row=rows.find(d=>d.date===p.date);
-        if(row) row.payments=parseMoney(row.payments+p.payment);
+        if(row){
+          row.payments=parseMoney(row.payments+p.payment);
+          row.cost=parseMoney(row.cost+p.payment);
+        }
       }
       continue;
     }
@@ -4693,13 +4704,18 @@ function wiModel(rules,months,fc=_calForecast(today(),false,true)){
     const key=field+':'+target;
     if(scoped && !pools.has(key)){
       const share=!income && total ? history.reduce((s,e)=>s+(e.catId===target?e.amount:0),0)/total : 0;
+      const regular=[];
+      if(!income) flexiblePools.set(key,regular);
       pools.set(key,base.map(d=>{
+        let flexible=d.extra*share;
         const sum=d.inside.reduce((s,e)=>{
           if(e.system) return s;
           const match=income ? e.type==='income' && (e.source||e.title)===target :
             e.type==='expense' && (e.catId||DB.catIds[e.cat])===target;
+          if(match && !income && !_isSpec({...e,cat:e.cat??DB.catIds.indexOf(target)})) flexible+=e.amount;
           return s+(match?e.amount:0);
         },0);
+        if(!income) regular.push(parseMoney(flexible));
         return parseMoney(sum+d.extra*share);
       }));
     }
@@ -4722,6 +4738,16 @@ function wiModel(rules,months,fc=_calForecast(today(),false,true)){
         if(!delta) continue;
         row[field]=parseMoney(row[field]+delta);
         if(scoped) pool[i]=parseMoney(available+delta);
+        if(scoped && income) row.sources.set(target,pool[i]);
+        if(!income && reduce){
+          // Снижение не должно съесть доступную экономию другой категории.
+          const regular=flexiblePools.get(key), cut=Math.min(regular[i],-delta);
+          regular[i]=parseMoney(regular[i]-cut);
+          row.flexible=Math.max(0,parseMoney(row.flexible-cut));
+        }
+        const effect=income?delta:-delta;
+        if(effect>0) row.gain=parseMoney(row.gain+effect);
+        else row.cost=parseMoney(row.cost-effect);
         used=true;
       }
       if(reduce && !percent && type!=='loss' && left) limited=true;
@@ -4738,7 +4764,7 @@ function wiModel(rules,months,fc=_calForecast(today(),false,true)){
     if(cash!=null) cash=parseMoney(cash+row.change);
     row.close=cash;
   }
-  return {fc,end,base,rows,warnings,loans};
+  return {fc,end,base,rows,warnings,loans,months};
 }
 
 function wiSummary(rows){
@@ -4746,6 +4772,131 @@ function wiSummary(rows){
   const income=sum('income'), payments=sum('payments'), close=rows.at(-1).close;
   return {close,income,payments,borrow:sum('borrow'),free:parseMoney(income-payments),
     min:close==null?null:Math.min(...rows.map(r=>r.close))};
+}
+
+function wiAnalysis({rows,base,fc,months}){
+  const a=wiSummary(base), b=wiSummary(rows);
+  const low=rows.find(d=>d.close===b.min), negative=rows.filter(d=>d.close<0);
+  const rate=fc.rate(low.date);
+  let net=0, recovery=null, firstCost=null, gain=false;
+  for(const d of rows){
+    if(d.cost && !firstCost) firstCost=d.date;
+    if(d.gain) gain=true;
+    net=parseMoney(net+d.gain-d.cost);
+    if(net<0) recovery=null;
+    else if(firstCost && !recovery) recovery=d.date;
+  }
+  return {low,previous:a.min,first:negative[0],days:negative.length,
+    reserve:b.min>0 && rate>0?Math.floor(Math.round(b.min*100)/Math.round(rate*100)):null,
+    monthly:parseMoney((b.free-a.free)/months),payback:gain && firstCost?recovery||false:null};
+}
+
+function wiInsights(model){
+  const {low,previous,first,days,reserve,monthly,payback}=wiAnalysis(model);
+  const date=d=>fmtDate(d,{year:true});
+  let html='';
+  if(low.close!=null){
+    html+=first?`<p class="cal-warning">Первый дефицит — ${date(first.date)}. Дней в минусе — ${days}.</p>`+
+      _calLine('Максимальная нехватка',-low.close):'<p>До конца периода остаток не уйдёт в минус.</p>';
+    html+=_calLine('Минимум · '+date(low.date),low.close);
+    if(previous!==low.close) html+=_calLine('Минимум без изменений',previous);
+    if(reserve!=null) html+=`<p class="pp-sub">Запас в точке минимума — <span class="prv">${reserve} ${_plural(reserve,'день','дня','дней')}</span> при обычных расходах ${fmtH(model.fc.rate(low.date))} в день.</p>`;
+  }
+  if(monthly) html+=_calLine('В среднем за месяц остаётся '+(monthly>0?'больше':'меньше')+' на',Math.abs(monthly));
+  if(payback!==null) html+=payback?`<p>К ${date(payback)} экономия и дополнительные поступления покроют затраты сценария.</p>`:
+    '<p>До конца периода экономия и дополнительные поступления не покроют затраты сценария.</p>';
+  return html?'<div class="chart-card"><strong>Последствия за весь период</strong>'+html+'</div>':'';
+}
+
+// Все границы в копейках. Пропущенная выплата или покупка уменьшает
+// каждый последующий остаток, поэтому проверяем минимум до конца периода.
+function wiReverse(rows,floor,price,source){
+  const cents=n=>Math.round(n*100);
+  if(rows[0].close==null) return null;
+  const margins=rows.map(d=>cents(d.close)-cents(floor));
+  const suffix=[];
+  let minimum=Infinity, date=null;
+  for(let i=rows.length-1;i>=0;i--){
+    suffix[i]=minimum=Math.min(minimum,margins[i]);
+    if(price>0 && minimum>=cents(price)) date=rows[i].date;
+  }
+  const start=rows[0].date;
+  let period=0, rent=Infinity, missed=0, stop=null;
+  const periods=rows.map((d,i)=>{
+    if(d.date===wiShift(start,period)) period++;
+    rent=Math.min(rent,Math.floor(margins[i]/period));
+    missed+=cents(d.sources.get(source)||0);
+    if(!stop && missed>suffix[i]) stop=d;
+    return period;
+  });
+  // Сокращаем только доступные обычные расходы по мере наступления.
+  function enough(limit){
+    let saved=0,left=0;
+    for(let i=0;i<rows.length;i++){
+      if(periods[i]!==periods[i-1]) left=limit;
+      const cut=Math.min(left,cents(rows[i].flexible));
+      saved+=cut;
+      left-=cut;
+      if(margins[i]+saved<0) return false;
+    }
+    return true;
+  }
+  if(minimum<0){
+    let lo=1, hi=-minimum;
+    if(!enough(hi)) return {cut:null};
+    while(lo<hi){
+      const mid=Math.floor((lo+hi)/2);
+      if(enough(mid)) hi=mid;
+      else lo=mid+1;
+    }
+    return {cut:lo/100};
+  }
+  return {max:minimum/100,date,rent:rent/100,cut:0,
+    days:missed?stop?rows.indexOf(stop):rows.length:null,stop:stop?.date};
+}
+
+const wiQuery={floor:null,price:'',source:'',open:false};
+function wiReverseForm({rows,fc,end}){
+  const box=document.getElementById('wi-reverse'), q=wiQuery;
+  const sources=[...new Set(rows.flatMap(d=>[...d.sources].filter(([,n])=>n>0).map(([s])=>s)))];
+  if(!sources.includes(q.source)) q.source=sources.find(s=>/зарплат/i.test(s))||sources[0]||'';
+  if(q.floor==null) q.floor=String(fc.cushion||0);
+  box.open=q.open;
+  box.ontoggle=()=>{if(box.isConnected) q.open=box.open;};
+  box.insertAdjacentHTML('beforeend',`
+    <p class="pp-sub">Поверх включённых изменений. Проверяем каждый день до ${fmtDate(end,{year:true})} включительно. Каждый вопрос считаем отдельно.</p>
+    <label class="wi-pick">Неснижаемый остаток, ₽<input class="finp prv" size="11" name="floor" inputmode="decimal" value="${esc(q.floor)}"></label>
+    <label class="wi-pick">Цена покупки, ₽<input class="finp prv" size="11" name="price" inputmode="decimal" placeholder="Для расчёта даты" value="${esc(q.price)}"></label>
+    ${sources.length?`<label>Источник зарплаты<select class="finp" name="source">${sources.map(s=>`<option ${s===q.source?'selected':''} value="${esc(s)}">${esc(s)}</option>`).join('')}</select></label>`:''}
+    <div id="wi-answer" aria-live="polite"></div>
+    <p class="pp-sub">Повышение аренды действует с сегодняшнего дня и повторяется ежемесячно. Без зарплаты пропускаем выплаты выбранного источника с сегодняшнего дня. Для экономии сокращаем обычные расходы базы по мере их наступления, с учётом уже заданных сокращений. Лимит экономии обновляется каждый месяц от сегодняшней даты.</p>`);
+  function update(){
+    const out=document.getElementById('wi-answer');
+    const floor=parseMoney(q.floor), price=parseMoney(q.price);
+    if(floor>1e12 || price>1e12 || floor<0 || price<0){
+      out.textContent='Проверьте суммы — допустимо от 0 до 1 трлн ₽.';
+      return;
+    }
+    const r=wiReverse(rows,floor,price,q.source);
+    if(r.cut!==0){
+      out.innerHTML='<p class="cal-warning">Остаток уже ниже заданного хотя бы в один день. Дополнительные траты и пропуск зарплаты недоступны.</p>'+
+        (r.cut==null?'Даже полное сокращение обычных расходов не поможет удержать остаток.':_calLine('Нужная экономия в месяц',r.cut));
+      return;
+    }
+    out.innerHTML=_calLine('Покупка сегодня · максимум',r.max)+
+      (price?`<p>${r.date?'Покупка доступна с '+fmtDate(r.date,{year:true}):'За этот период купить не получится.'}</p>`:'')+
+      _calLine('Повышение аренды · максимум в месяц',r.rent)+
+      (r.days==null?'<p>Для расчёта срока без зарплаты добавьте поступления в «Планах».</p>':
+        `<p>Без зарплаты — <span class="prv">${r.stop?r.days+' дн. Первая необходимая выплата — '+fmtDate(r.stop,{year:true}):'весь период ('+r.days+' дн.)'}</span>.</p>`)+
+      '<p>Сокращать расходы для этого остатка не требуется.</p>';
+  }
+  box.oninput=e=>{
+    const el=e.target;
+    if(el.tagName==='INPUT') formatMoneyInput(el);
+    q[el.name]=el.value;
+    update();
+  };
+  update();
 }
 
 function wiPurchase(){
@@ -4835,7 +4986,8 @@ function wiCompare(base,rows){
 function wiRefresh(){
   wiChart?.destroy();
   wiChart=null;
-  const {fc,end,base,rows,warnings,loans}=wiModel(wiRules,wiMonths);
+  const model=wiModel(wiRules,wiMonths);
+  const {fc,end,base,rows,warnings,loans}=model;
   const a=fc.balance, last=rows.at(-1), diff=parseMoney(last.close-base.at(-1).close);
   const months=[...new Set(rows.map(r=>r.date.slice(0,7)))];
   const sum=fn=>parseMoney(base.reduce((s,d)=>s+fn(d),0));
@@ -4851,6 +5003,8 @@ function wiRefresh(){
     <div id="wi-detail"></div>
     ${warnings.map(w=>'<p class="cal-warning">'+esc(w)+'</p>').join('')}
     </div>
+    ${wiInsights(model)}
+    ${a.cash==null?'':'<details class="chart-card" id="wi-reverse"><summary>Обратный расчёт</summary></details>'}
     ${loans.map(l=>`<div class="chart-card"><strong>${esc(l.label)}</strong>
       ${_calLine('Долг на '+fmtDate(end),l.debt)}${_calLine('Проценты за период',l.paidInterest)}
       ${_calLine('Переплата за весь срок',l.interest)}
@@ -4882,6 +5036,7 @@ function wiRefresh(){
   }
   pick.onchange=()=>detail(pick.value);
   detail(wiMonth);
+  if(a.cash!=null) wiReverseForm(model);
   if(!document.getElementById('wi-chart')) return;
   const c=_chartColors();
   wiChart=new Chart(document.getElementById('wi-chart'),{type:'line',data:{

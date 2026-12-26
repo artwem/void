@@ -6952,6 +6952,71 @@ suite(390, 'календарь — внесение факта', () => {
 });
 
 for(const width of [390,1440]) suite(width,'Что если?',()=>{
+  check('Скидка на разовую покупку не уменьшает обычные расходы другой категории',async p=>{
+    const got=await p.evaluate(()=>{
+      const start='2027-01-31', [a,b]=DB.catIds;
+      DB.catOblig={};
+      const inside=[{type:'expense',catId:a,oneoff:true,amount:50},{type:'expense',catId:b,amount:20.01}];
+      const fc={day:start,balance:{cash:60},days:new Map([[start,{date:start,inside,income:0,payments:70.01,regular:20.01,extra:0}]])};
+      const rule=target=>({type:'cut',on:true,amount:10,start,target,freq:'once',term:1});
+      const {rows}=wiModel([rule(a),rule(b)],1,fc);
+      return [rows[0].flexible,wiReverse(rows,20,0,'').cut,wiReverse(rows,20.01,0,'').cut===null];
+    });
+    eq(got.join(),'10.01,10.01,true','ограничение по категориям');
+  });
+  check('Минимум, компенсация без выдачи кредита, границы покупок, аренды и зарплаты',async p=>{
+    const got=await p.evaluate(()=>{
+      const start='2027-01-31', day=n=>_calAddDays(start,n);
+      const rows=Array.from({length:29},(_,i)=>({date:day(i),close:i===2?110.01:120.01,
+        sources:new Map([['А',i===1?10.02:0]]),flexible:0,income:0,payments:0,gain:0,cost:0}));
+      const r=wiReverse(rows,100,10.02,'А');
+      const result=[r.max,r.date,r.rent,r.days,r.stop,wiReverse(rows,100,20.02,'Б').date,
+        wiReverse(rows,100,10.01,'Б').date,wiReverse(rows,100,0,'Б').days];
+      rows[1].sources.set('А',10.01);
+      result.push(wiReverse(rows,100,0,'А').days);
+      rows[2].flexible=rows[28].flexible=10;
+      rows[28].close=100;
+      result.push(wiReverse(rows,110.01,0,'').cut,wiReverse(rows,120,0,'').cut);
+      const base=rows.map(d=>({...d}));
+      Object.assign(rows[0],{cost:20,payments:20,borrow:100});
+      Object.assign(rows[1],{close:-1});
+      Object.assign(rows[2],{close:-2.01});
+      Object.assign(rows[3],{gain:30,income:30});
+      const model={rows,base,months:1,fc:{rate:()=>10}};
+      const a=wiAnalysis(model);
+      result.push(a.first.date,a.days,a.low.date,a.low.close,a.monthly,a.payback);
+      rows[28].cost=11;
+      result.push(wiAnalysis(model).payback,wiAnalysis({...model,rows:base}).reserve);
+      return result;
+    });
+    eq(got.join(),'10.01,2027-02-03,10,1,2027-02-01,,2027-01-31,,29,5.01,10,2027-02-01,2,2027-02-02,-2.01,10,2027-02-03,false,10','границы');
+  });
+  check('Обратный расчёт в интерфейсе, источник, нижняя граница и приватность',async p=>{
+    const got=await p.evaluate(()=>{
+      DB.banks=['А']; DB.assets=[{date:today(),bankName:'А',amount:100.01}]; DB.creditBanks=[];
+      DB.incomes=[{id:'a',source:'<img src=x>',date:_calAddDays(today(),1),amount:1}];
+      DB.expenses=[]; DB.credits=[]; DB.plannedEvents=[]; DB.investments=[]; DB.deposits=[];
+      showPage('whatif');
+      const box=document.querySelector('#wi-reverse'), out=box.querySelector('#wi-answer');
+      box.open=true;
+      function input(key,s){
+        const el=box.querySelector('[name='+key+']');
+        el.value=s; el.dispatchEvent(new Event('input',{bubbles:true}));
+      }
+      input('floor','100'); input('price','0,02');
+      const ok=[!box.querySelector('img'),box.querySelector('select').value==='<img src=x>',
+        out.textContent.includes('0,01'),out.textContent.includes(fmtDate(_calAddDays(today(),1),{year:true})),
+        box.scrollWidth<=box.clientWidth+1];
+      input('floor','100,02');
+      ok.push(out.textContent.includes('Даже полное'));
+      input('floor','0');
+      setPrivacyMode(true);
+      ok.push(!!document.querySelector('#wi-answer .prv'),!!document.querySelector('#wi-reverse input.prv'));
+      setPrivacyMode(false);
+      return ok;
+    });
+    eq(got.every(Boolean),true,'обратный расчёт '+got.join());
+  });
   check('Календарь, совпадения, восемь условий, копейки и кредит за горизонтом',async p=>{
     const got=await p.evaluate(()=>{
       const start='2027-01-31', date='2027-02-01', catId=DB.catIds[0];
@@ -7001,7 +7066,7 @@ for(const width of [390,1440]) suite(width,'Что если?',()=>{
       setPrivacyMode(true);
       ok.push(!q('#wi-chart'),!!q('#wi-detail .prv'));
       DB.assets=[]; renderWhatIf();
-      ok.push(!q('.wi-total'),!!q('#wi-results .cal-warning'));
+      ok.push(!q('.wi-total'),!!q('#wi-results .cal-warning'),!q('#wi-reverse'));
       return ok;
     });
     eq(got.every(Boolean),true,'экран '+got.join());
