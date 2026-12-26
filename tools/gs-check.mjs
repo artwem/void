@@ -877,6 +877,20 @@ check('callback отменяет только bot-расход и идемпот
   eq(typeof rejected.text, 'string', 'текст ошибки отмены');
 });
 
+check('сценарии переживают старый клиент и параллельный push, force заменяет их', () => {
+  for(const telegram of [true,false]){
+    const now=Date.now(), db={expenses:[],scenarios:[{id:'a',updatedAt:now,_deleted:true},{id:'b',updatedAt:1}]};
+    const {context,state}=loadGs({db,telegram});
+    context.saveData(JSON.stringify({expenses:[]}),false);
+    eq(state.db.scenarios.length,2,'старый клиент');
+    context.saveData(JSON.stringify({expenses:[],scenarios:[{id:'a',updatedAt:now-1},{id:'b',updatedAt:2}]}),false);
+    eq(state.db.scenarios[0]._deleted,true,'удаление побеждает');
+    eq(state.db.scenarios[1].updatedAt,2,'новое изменение');
+    context.saveData(JSON.stringify({expenses:[],scenarios:[]}),true);
+    eq(state.db.scenarios.length,0,'force');
+  }
+});
+
 check('не-force push старого клиента сохраняет plannedEvents независимо от Telegram.gs', () => {
   for (const telegram of [true, false]) {
     const current = { plannedEvents: [{ id: 'plan1', updatedAt: 100 }], expenses: [] };
@@ -1643,7 +1657,7 @@ check('полный morning/evening run: отдельные сообщения, 
   eq(payloads.some(p => p.text.includes('Сводка за')), false, 'dailySummary выключен');
   eq(payloads.length, 4, 'выключенные daily/missed не добавляют вечерние сообщения');
   const result = JSON.parse(post(context, { action:'ping' }).getData());
-  eq(result.version, '11.10', 'backend version');
+  eq(result.version, '11.11', 'backend version');
 });
 
 check('старый клиент не затирает Telegram-настройки, явное поле и force сохраняют семантику', () => {

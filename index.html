@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.106.0">
+<link rel="stylesheet" href="css/app.css?v=1.108.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -1687,7 +1687,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.107.0</div>
+        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.108.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -1795,6 +1795,7 @@ let DB = {
   expenses: [],
   incomes: [],
   plannedEvents: [],
+  scenarios: [],
   assets: [],
   banks: [],
   creditBanks: [],
@@ -1910,6 +1911,7 @@ function loadDB(){
   if(!DB.creditBanks) DB.creditBanks = [];
   if(!DB.catColors) DB.catColors = {};
   if(!DB.plannedEvents) DB.plannedEvents = [];
+  DB.scenarios = Array.isArray(DB.scenarios) ? DB.scenarios.filter(wiValid) : [];
   if(!DB.incomes) DB.incomes = [];
   if(!DB.categories) DB.categories = [];
   if(!DB.limits) DB.limits = {};
@@ -1945,7 +1947,7 @@ function loadDB(){
   // Purge tombstones older than 90 days — even slow devices have synced by then.
   // Закрытые вклады (closedAt) — не тумбстоуны, а архив для доходности: не чистим.
   const _cut = Date.now() - 90*24*3600*1000;
-  ['expenses','incomes','assets','templates','deposits','investments','credits','plannedEvents'].forEach(k => {
+  ['expenses','incomes','assets','templates','deposits','investments','credits','plannedEvents','scenarios'].forEach(k => {
     if(Array.isArray(DB[k])) DB[k] = DB[k].filter(it => !(it && it._deleted && !it.closedAt && (it.updatedAt||0) < _cut));
   });
   _ensureCatIds(); // миграция: раздать id категориям и catId записям
@@ -1978,16 +1980,17 @@ function _saveError(message, conflict){
   return false;
 }
 
-function saveDB(){
+function saveDB({scenarioOnly=false}={}){
   _queueCalBadge();
   DB._dirty = true;
   _dirtyGen++;
-  return saveLocal();
+  if(!scenarioOnly && currentPage==='whatif') queueMicrotask(()=>{ if(currentPage==='whatif') wiRefresh(); });
+  return saveLocal({scenarioOnly});
 }
 // Записать DB на диск БЕЗ пометки _dirty: для полей, которые buildPayload()
 // вырезает из синка (тема, браузерные уведомления, приватность). Через saveDB() каждая
 // смена темы гнала на Drive полный файл ради поля, которого в нём нет.
-function saveLocal({restoring=false}={}){
+function saveLocal({restoring=false,scenarioOnly=false}={}){
   try {
     const raw = JSON.stringify(DB);
     if(!_diskCurrent()){
@@ -1997,7 +2000,7 @@ function saveLocal({restoring=false}={}){
     localStorage.setItem('budgetDB_v2', raw);
     _diskDB = raw;
     _saveFailed = false;
-    if(!restoring) recordForecast();
+    if(!restoring && !scenarioOnly) recordForecast();
     return true;
   } catch(e) {
     if(restoring) throw e;
@@ -4636,10 +4639,89 @@ function purchasePriceAddExpense(){
 }
 
 // ═══ whatif.js ═══
-// Условия живут в памяти. Базовые строки календаря не меняем.
+// Черновик отделён от сохранённых условий. Базовые строки календаря не меняем.
 const WI_TYPES = {salary:'Изменение дохода',loss:'Временная потеря дохода',buy:'Крупная покупка',cost:'Изменение расходов',cut:'Сокращение расходов',loan:'Новый кредит',extra:'Дополнительный доход',custom:'Свой сценарий'};
 const WI_FREQ = {once:'Разово',monthly:'Каждый месяц',weekly:'Каждую неделю',daily:'Каждый день'};
 let wiRules=[], wiMonths=3, wiMonth='', wiChart=null;
+let wiSaved=null, wiName='', wiSelected=[];
+function wiValid(s){
+  if(!s || typeof s.id!=='string' || !s.id || !Number.isFinite(s.updatedAt)) return false;
+  if(s._deleted===true) return true;
+  return typeof s.name==='string' && !!s.name.trim() && Array.isArray(s.rules) && s.rules.length>0 &&
+    s.rules.every(r=>r && typeof r.type==='string' && Object.hasOwn(WI_TYPES,r.type) &&
+      typeof r.freq==='string' && Object.hasOwn(WI_FREQ,r.freq) && typeof r.start==='string' &&
+      typeof (r.name??'')==='string' && typeof (r.target??'')==='string' &&
+      typeof r.on==='boolean' && _calDate(r.start) && Number.isInteger(r.term) && r.term>=1 && r.term<=(r.type==='loan'?600:120) &&
+      Number.isFinite(r.amount) && (r.type==='loss'||r.amount>0) && r.amount<=1e12 &&
+      (r.type!=='loan'||(Number.isFinite(r.rate)&&r.rate>=0&&r.rate<=1000)));
+}
+function wiLibrary(){ return (DB.scenarios||[]).filter(s=>!s._deleted); }
+function wiLoad(s){
+  wiSaved=s||null;
+  wiName=s?.name||'';
+  wiRules=(s?.rules||[]).map(r=>({...r}));
+  wiMonth='';
+}
+function wiChanged(){
+  return wiName!==(wiSaved?.name||'') || JSON.stringify(wiRules)!==JSON.stringify(wiSaved?.rules||[]);
+}
+async function wiOpen(id){
+  if(wiChanged() && !await confirmDialog('Отменить несохранённые изменения сценария?',{ok:'Продолжить'})) return;
+  wiLoad(wiLibrary().find(s=>s.id===id));
+  renderWhatIf();
+}
+function wiSave(copy=false){
+  if(!wiName.trim()) return toast('Введите название сценария');
+  if(!wiRules.length) return toast('Добавьте изменение');
+  const prev=copy?null:wiSaved;
+  if(prev && !DB.scenarios.includes(prev)) return renderWhatIf();
+  const name=(copy?'Копия · ':'')+wiName.trim();
+  const s={id:prev?.id||uid(),name:name.slice(0,80),rules:wiRules.map(r=>({...r})),
+    updatedAt:Math.max(Date.now(),(prev?.updatedAt||0)+1)};
+  if(!wiValid(s)) return toast('Проверьте условия сценария');
+  if(prev) DB.scenarios[DB.scenarios.indexOf(prev)]=s;
+  else (DB.scenarios??=[]).push(s);
+  wiLoad(s);
+  if(saveDB({scenarioOnly:true})) toast('Сценарий сохранён');
+  renderWhatIf();
+}
+async function wiDelete(){
+  const s=wiSaved;
+  if(!s || !await confirmDialog('Удалить сценарий «'+s.name+'»?',{danger:true,ok:'Удалить'})) return;
+  if(!DB.scenarios.includes(s)) return;
+  DB.scenarios[DB.scenarios.indexOf(s)]={id:s.id,_deleted:true,updatedAt:Math.max(Date.now(),s.updatedAt+1)};
+  wiLoad(null);
+  saveDB({scenarioOnly:true});
+  renderWhatIf();
+}
+function wiSelect(input,id){
+  if(input.checked && wiSelected.length>=3){
+    input.checked=false;
+    return toast('Для сравнения можно выбрать до трёх сценариев');
+  }
+  wiSelected=input.checked?[...wiSelected,id]:wiSelected.filter(k=>k!==id);
+  document.getElementById('wi-jump').hidden=!wiSelected.length;
+  wiRefresh();
+}
+function wiComparison({fc,base,end,months}){
+  const list=wiLibrary().filter(s=>wiSelected.includes(s.id));
+  if(!list.length) return '';
+  const column=(name,rows,loans=[])=>{
+    const {close,min,free}=wiSummary(rows);
+    const total=k=>fmtH(parseMoney(loans.reduce((sum,l)=>sum+l[k],0)));
+    const field=(title,value)=>`<div><span>${title}</span>${value}</div>`;
+    return `<section><strong>${esc(name)}</strong>
+      ${close==null?field('Свободно за период',fmtH(free)):
+        field('Остаток',fmtH(close))+field('Минимум',fmtH(min))+field('Дефицит',min<0?fmtH(-min):'Нет')}
+      ${loans.length?field('Долг на конец',total('debt'))+field('Переплата за весь срок',total('interest')):''}</section>`;
+  };
+  return `<div class="chart-card" id="wi-comparison"><strong>Сравнение до ${fmtDate(end,{year:true})}</strong>
+    <p class="pp-sub">По сохранённым условиям. Дефицит показывает, сколько не хватает в худший день.</p>
+    <div class="wi-grid">${column('Базовый прогноз',base)}${list.map(s=>{
+      const {rows,loans}=wiModel(s.rules,months,fc);
+      return column(s.name,rows,loans);
+    }).join('')}</div></div>`;
+}
 function wiShift(date,n){
   const d=_calDate(date), y=d.getFullYear(), m=d.getMonth()+n;
   return _calDateStr(new Date(y,m,Math.min(d.getDate(),new Date(y,m+1,0).getDate()),12));
@@ -4684,6 +4766,7 @@ function wiModel(rules,months,fc=_calForecast(today(),false,true)){
     const {type,start,term,freq,target,amount,percent,minus}=rule;
     const label=rule.name || WI_TYPES[type];
     if(start>end) warnings.push(label+' — начало за пределами периода.');
+    if(start<fc.day) warnings.push(label+' — дата начала прошла. В расчёте только события с сегодняшнего дня.');
     if(type==='loan'){
       const loan=wiLoan(rule,end);
       loans.push({...loan,label,start,amount});
@@ -4927,7 +5010,7 @@ function wiEditor(index=-1,type=wiRules[index]?.type||'buy'){
     ${!loss&&(source||cat)?select('Единица','unit',[['rub','₽'],['pct','% от прогноза']],r.percent?'pct':'rub'):''}
     ${loss?'':`<label>${loan?'Сумма кредита, ₽':source||cat?'На сколько':'Сумма, ₽'}<input class="finp prv" name="amount" required inputmode="decimal" oninput="formatMoneyInput(this)" value="${r.amount??''}"></label>`}
     ${loan?`<label>Ставка, % годовых<input class="finp" name="rate" required inputmode="decimal" oninput="formatMoneyInput(this)" value="${r.rate??0}"></label>`:''}
-    <label>Начало<input class="finp" type="date" name="start" min="${today()}" max="${wiShift(today(),12)}" required value="${r.start||today()}"></label>
+    <label>Начало<input class="finp" type="date" name="start" min="${r.start<today()?r.start:today()}" max="${wiShift(today(),12)}" required value="${r.start||today()}"></label>
     ${loan||loss||type==='buy'?'':select('Повтор','freq',Object.entries(WI_FREQ),r.freq||(['extra','custom'].includes(type)?'once':'monthly'))}
     <label id="wi-term">Срок, мес.<input class="finp" name="term" type="number" min="1" max="${loan?600:120}" required value="${r.term||(loan?36:loss?3:12)}"></label>
     <div class="wi-wide pp-sub" id="wi-note"></div>
@@ -4958,8 +5041,22 @@ function wiEditor(index=-1,type=wiRules[index]?.type||'buy'){
 }
 
 function renderWhatIf(){
-  document.getElementById('wi-controls').innerHTML=`<strong>Изменения</strong>
-    <p class="pp-sub">Черновик до перезагрузки. Операции, планы и бюджет останутся прежними.</p>
+  const list=wiLibrary();
+  wiSelected=wiSelected.filter(id=>list.some(s=>s.id===id));
+  if(wiSaved && !list.includes(wiSaved)){
+    if(!wiChanged()) wiLoad(list.find(s=>s.id===wiSaved.id));
+    else { wiSaved=null; toast('Сценарий изменён на другом устройстве. Ваши правки остались в черновике.'); }
+  }
+  document.getElementById('wi-controls').innerHTML=`<strong>Мои сценарии</strong>
+    ${list.length?`<p class="pp-sub">Нажмите на название, чтобы открыть. Отметьте до трёх для сравнения с базой.</p>
+      ${list.map(s=>`<div class="wi-rule wi-saved" data-id="${esc(s.id)}">
+        <input type="checkbox" aria-label="Сравнить ${esc(s.name)}" ${wiSelected.includes(s.id)?'checked':''} onchange="wiSelect(this,this.parentElement.dataset.id)">
+        <button type="button" aria-pressed="${s===wiSaved}" onclick="wiOpen(this.parentElement.dataset.id)">${esc(s.name)}</button></div>`).join('')}
+      <div id="wi-jump" ${wiSelected.length?'':'hidden'}><button type="button" class="btn wi-link" onclick="document.getElementById('wi-comparison').scrollIntoView({block:'center'})">К сравнению ↓</button></div>
+      <button type="button" class="btn wi-link" onclick="wiOpen()">+ Новый сценарий</button>`:''}
+    <p class="pp-sub">${wiSaved?'Изменения вступят в силу после сохранения.':'Черновик до перезагрузки.'} Операции, планы и бюджет останутся прежними.</p>
+    <label>Название сценария<input id="wi-name" class="finp" maxlength="80" placeholder="Например, переезд" value="${esc(wiName)}" oninput="wiName=this.value"></label>
+    <p class="wi-heading"><strong>Изменения</strong></p>
     ${wiRules.map((r,i)=>{
       const target=['salary','loss'].includes(r.type)?r.target:['cost','cut','buy'].includes(r.type)?DB.categories[DB.catIds.indexOf(r.target)]:'';
       const value=r.type==='loss'?'−100%':(r.minus?'−':'')+(r.percent?r.amount+'%':fmtH(r.amount));
@@ -4971,7 +5068,11 @@ function renderWhatIf(){
       </div>`;
     }).join('')}
     <button type="button" class="btn wi-link" onclick="wiEditor()">+ Добавить изменение</button>
-    <form id="wi-form" hidden></form>`;
+    <form id="wi-form" hidden></form>
+    <div class="wi-actions">
+      <button type="button" class="btn primary" onclick="wiSave()">Сохранить</button>
+      ${wiSaved?'<button type="button" class="btn" onclick="wiSave(true)">Дублировать</button><button type="button" class="btn" onclick="wiDelete()">Удалить</button>':''}
+    </div>`;
   wiRefresh();
 }
 
@@ -5003,6 +5104,7 @@ function wiRefresh(){
     <div id="wi-detail"></div>
     ${warnings.map(w=>'<p class="cal-warning">'+esc(w)+'</p>').join('')}
     </div>
+    ${wiComparison(model)}
     ${wiInsights(model)}
     ${a.cash==null?'':'<details class="chart-card" id="wi-reverse"><summary>Обратный расчёт</summary></details>'}
     ${loans.map(l=>`<div class="chart-card"><strong>${esc(l.label)}</strong>
@@ -11978,6 +12080,7 @@ function _prepareRestoredData(d, makeAuthoritative){
   ['catColors','incomeTagColors','limits','specPlan','listsMeta'].forEach(k => {
     DB[k] = d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) ? d[k] : {};
   });
+  if(Array.isArray(d.scenarios)) DB.scenarios = d.scenarios;
   if(d.catOblig && typeof d.catOblig === 'object' && !Array.isArray(d.catOblig)) DB.catOblig = d.catOblig;
   else delete DB.catOblig; // бэкап до v1.79.0 — пусть миграция разметит его данные
   DB.oneoffThreshold = d.oneoffThreshold === undefined ? 6000 : d.oneoffThreshold;
@@ -11995,7 +12098,8 @@ function _prepareRestoredData(d, makeAuthoritative){
   if(makeAuthoritative){
     const now = Date.now();
     if(Object.prototype.hasOwnProperty.call(d, 'telegramNotifs')) DB.telegramNotifs.updatedAt = now;
-    ['expenses','incomes','assets','templates','deposits','investments','credits','plannedEvents'].forEach(k => {
+    ['expenses','incomes','assets','templates','deposits','investments','credits','plannedEvents','scenarios'].forEach(k => {
+      if(k==='scenarios' && !Array.isArray(d.scenarios)) return;
       (DB[k]||[]).forEach(it => { if(it) it.updatedAt = now; });
     });
     ['categories','banks','creditBanks','incomeTags','incomeTagOrder','catOblig','oneoffThreshold'].forEach(l => touchList(l));
@@ -12009,7 +12113,7 @@ function _prepareRestoredData(d, makeAuthoritative){
 let _restoring = false;
 const _backupGroups = {
   expenses:'Расходы', incomes:'Доходы', assets:'Остатки', deposits:'Вклады',
-  investments:'Инвестиции', credits:'Кредиты', plannedEvents:'Планы', templates:'Шаблоны'
+  investments:'Инвестиции', credits:'Кредиты', plannedEvents:'Планы', templates:'Шаблоны', scenarios:'Сценарии'
 };
 function _validBackup(d){
   const obj = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -12024,12 +12128,13 @@ function _validBackup(d){
     if(k in d && !obj(d[k])) return false;
   }
   for(const k of Object.keys(_backupGroups)){
-    if(!(k in d) && !d.backupVersion) continue;
+    if(!(k in d) && (!d.backupVersion || k==='scenarios')) continue;
     if(!Array.isArray(d[k])) return false;
     const ids = new Set();
     for(const row of d[k]){
       if(!obj(row) || !row.id || !['string','number'].includes(typeof row.id) || ids.has(row.id)) return false;
       ids.add(row.id);
+      if(k==='scenarios' && !wiValid(row)) return false;
       if(['expenses','incomes','assets'].includes(k) && (!Number.isFinite(row.amount) || !_calDate(row.date))) return false;
       if(row._deleted) continue;
       if(k === 'plannedEvents' && (!_calDate(row.startDate) || !Number.isFinite(row.amount))) return false;
@@ -12934,7 +13039,7 @@ function buildDemoDB(now){
 
   return {
     categories, catIds, catColors, catOblig, expenses, incomes, assets,
-    banks, creditBanks, limits, templates, deposits, investments, credits, plannedEvents,
+    banks, creditBanks, limits, templates, deposits, investments, credits, plannedEvents, scenarios:[],
     incomeTags, incomeTagColors,
     incomeTagOrder: ['Оплата труда', 'Подработка', 'Проценты', 'Кэшбэк', ''],
     specPlan,
@@ -12943,7 +13048,7 @@ function buildDemoDB(now){
 }
 
 function fillTestData(){
-  const hasData = ['expenses','incomes','assets','deposits','investments','templates','plannedEvents'].some(k => (DB[k]||[]).length > 0);
+  const hasData = ['expenses','incomes','assets','deposits','investments','templates','plannedEvents','scenarios'].some(k => (DB[k]||[]).length > 0);
   if(hasData){ toast('Сначала очистите данные'); return; }
   uiSet(FC_HISTORY,'{}');
   Object.assign(DB, buildDemoDB(new Date()));
@@ -12961,7 +13066,7 @@ function fillTestData(){
 function doClearData(){
   uiSet('voidInsightHistory','[]'); uiSet('voidForecastHistory','{}');
   DB.insightPrefs={updatedAt:0,types:{},sensitivity:'normal'};
-  ['expenses','incomes','assets','templates','deposits','investments','credits','plannedEvents'].forEach(k => { DB[k] = []; });
+  ['expenses','incomes','assets','templates','deposits','investments','credits','plannedEvents','scenarios'].forEach(k => { DB[k] = []; });
   DB.limits      = {};
   DB.specPlan    = {};
   DB.categories  = [...DEFAULT_CATS];
@@ -13122,7 +13227,7 @@ async function syncRequest(action, data, opts) {
 // Приложение знает, какой Code.gs ему нужен (APPS_SCRIPT_VERSION), а скрипт
 // подписывает ответы своей версией. Расхождение раньше было невидимым: после
 // обновления приложения синк молча работал по-старому, без хэша и копий.
-const APPS_SCRIPT_VERSION = '11.10';
+const APPS_SCRIPT_VERSION = '11.11';
 let _remoteScriptVersion = uiGet('scriptVersion', '');
 function _verLess(a, b){ // '10.4' < '10.5'; '<10.5' — заведомо старый
   if(String(a).startsWith('<')) return true;
@@ -14451,12 +14556,13 @@ function mergePullData(d){
 
   // ID-based arrays: last-write-wins by updatedAt — переносит правки и удаления.
   // Pull идёт до push, поэтому при равенстве побеждает локальное (строгое >).
-  ['expenses','incomes','assets','templates','deposits','investments','credits','plannedEvents'].forEach(key => {
+  ['expenses','incomes','assets','templates','deposits','investments','credits','plannedEvents','scenarios'].forEach(key => {
     if(!d[key]) return;
     const pending = new Map((DB._pendingUndos||[]).filter(p=>p.key===key).map(p=>[p.id,p]));
     const map = new Map();
     (DB[key]||[]).forEach(it => { if(it && it.id != null) map.set(it.id, it); });
     (d[key]||[]).forEach(it => {
+      if(key==='scenarios' && !wiValid(it)) return;
       if(!it || it.id == null) return;
       const cur = map.get(it.id);
       if(!cur){ map.set(it.id, it); changed = true; if(!it._deleted) st.added++; return; }

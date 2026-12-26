@@ -907,6 +907,18 @@ body.privacy-mode .prv *{color:transparent!important}
 .wi-layout,#wi-results{display:grid;gap:12px;align-items:start;grid-template-columns:minmax(0,1fr)}
 .wi-layout{padding:14px;max-width:1120px;margin:auto;font-size:14px;overflow-wrap:anywhere}
 .wi-layout .chart-card{min-width:0}
+.wi-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.wi-actions .btn{flex:1 0 auto;font-size:13px;padding:10px 8px;white-space:nowrap}
+#wi-form:not([hidden])+.wi-actions{display:none}
+#wi-controls .wi-saved input+button{opacity:1;color:var(--text);overflow-wrap:anywhere}
+#wi-controls .wi-saved button[aria-pressed=true]{color:var(--blue);font-weight:600}
+#wi-comparison{scroll-margin-top:16px}
+#wi-controls>p.wi-heading{margin:16px 0 8px}
+.wi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;font-size:13px}
+.wi-grid section{border-top:1px solid var(--border);padding-top:10px}
+.wi-grid section>div{display:flex;justify-content:space-between;gap:8px;margin-top:6px}
+.wi-grid section>div>span:first-child{color:var(--muted)}
+.wi-grid .prv{text-align:right}
 .wi-layout summary{cursor:pointer;padding:6px 0;font-weight:600}
 .wi-layout details{font-size:13px;line-height:1.55}
 .wi-layout .pp-sub{margin:8px 0}

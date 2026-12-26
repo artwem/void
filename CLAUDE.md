@@ -8,6 +8,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Development
 
+В v1.108.0 именованные сценарии «Что если?» живут в `DB.scenarios`. Черновик копирует условия, а сравнение пересчитывает до трёх наборов с общей базой и горизонтом. При сохранении сценария `saveDB({scenarioOnly:true})` пропускает запись истории прогноза. Apps Script 11.11 объединяет сценарии по id и updatedAt при обычном push, включая мягкие удаления.
+
 **No build step required for development.** Serve the root directory:
 ```bash
 python3 -m http.server 8080

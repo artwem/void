@@ -4512,12 +4512,12 @@ suite(390, 'идеи v1.83.0', () => {
       DB.syncUrl = 'http://sync.test/x'; renderSettings();
       const row = () => document.getElementById('sync-script-version').textContent;
       _noteScriptVersion('10.4'); res.old = row();
-      _noteScriptVersion('11.10'); res.cur = row();
+      _noteScriptVersion('11.11'); res.cur = row();
       res.less = [_verLess('10.4', '10.5'), _verLess('10.5', '10.5'), _verLess('10.10', '10.9'), _verLess('<10.5', '10.5')].join(',');
       const realFetch = window.fetch;
       window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true }) });
       await syncRequest('ping'); res.legacy = _remoteScriptVersion + '|' + row();
-      window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true, version: '11.10' }) });
+      window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true, version: '11.11' }) });
       await syncRequest('push', {}); res.signed = _remoteScriptVersion;
       // полный pull — файл данных без подписи: версию не трогает
       window.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ expenses: [] }) });
@@ -4527,13 +4527,13 @@ suite(390, 'идеи v1.83.0', () => {
       DB.syncUrl = ''; renderSettings();
       return res;
     });
-    if (!/v10\.4 · нужен v11\.10, обновите/.test(got.old)) throw new Error('старый скрипт: ' + got.old);
-    if (!/v11\.10 ✓/.test(got.cur)) throw new Error('актуальный скрипт: ' + got.cur);
+    if (!/v10\.4 · нужен v11\.11, обновите/.test(got.old)) throw new Error('старый скрипт: ' + got.old);
+    if (!/v11\.11 ✓/.test(got.cur)) throw new Error('актуальный скрипт: ' + got.cur);
     eq(got.less, 'true,false,false,true', 'сравнение версий');
     if (!/^<10\.5\|старый/.test(got.legacy)) throw new Error('ответ без version → старый: ' + got.legacy);
-    eq(got.signed, '11.10', 'версия из подписанного ответа');
-    eq(got.afterPull, '11.10', 'файл данных версию не сбивает');
-    eq(got.stored, '11.10', 'версия сохранена между запусками');
+    eq(got.signed, '11.11', 'версия из подписанного ответа');
+    eq(got.afterPull, '11.11', 'файл данных версию не сбивает');
+    eq(got.stored, '11.11', 'версия сохранена между запусками');
   });
 
   check('копии на Drive: список, восстановление, force-push', async p => {
@@ -4582,7 +4582,7 @@ suite(390, 'идеи v1.83.0', () => {
       closeModal('modal-backups');
       return document.getElementById('backups-list').textContent;
     });
-    if (!/разверните Apps Script v11\.10/.test(got)) throw new Error('подсказка: ' + got);
+    if (!/разверните Apps Script v11\.11/.test(got)) throw new Error('подсказка: ' + got);
   });
 
   check('в отчёте без прошлого года колонки «vs» нет', async p => {
@@ -4744,8 +4744,8 @@ suite(1280, 'Telegram-уведомления — настройки дескто
 });
 
 suite(390, 'Telegram-уведомления — данные и синхронизация', () => {
-  check('клиент ожидает Apps Script 11.10', async p => {
-    eq(await p.evaluate(() => APPS_SCRIPT_VERSION), '11.10', 'APPS_SCRIPT_VERSION');
+  check('клиент ожидает Apps Script 11.11', async p => {
+    eq(await p.evaluate(() => APPS_SCRIPT_VERSION), '11.11', 'APPS_SCRIPT_VERSION');
   });
   const keys = ['plannedExpenses','plannedIncomes','deposits','grace','splits','assets','investments','missedExpenses','dailySummary','weeklySummary','negativeForecast'];
   check('defaults независимы, все типы включены до общего opt-in и попадают в payload', async p => {
@@ -7070,6 +7070,54 @@ for(const width of [390,1440]) suite(width,'Что если?',()=>{
       return ok;
     });
     eq(got.every(Boolean),true,'экран '+got.join());
+  });
+});
+
+for(const width of [390,1440]) suite(width,'Сохранённые сценарии',()=>{
+  check('копия, пересчёт, сравнение, приватность, резервная копия и LWW',async p=>{
+    const got=await p.evaluate(async()=>{
+      const q=s=>document.querySelector(s), cells=()=>[...document.querySelectorAll('#wi-comparison section')];
+      DB.assets=[{id:'bank',date:today(),bankName:'А',amount:100}]; DB.banks=['А']; DB.creditBanks=[];
+      DB.expenses=[]; DB.incomes=[]; DB.plannedEvents=[]; DB.deposits=[]; DB.credits=[]; DB.investments=[];
+      showPage('whatif');
+      const history=localStorage.getItem(FC_HISTORY);
+      wiName='<img src=x>'; wiRules=[{type:'buy',start:today(),amount:100.01,on:true,freq:'once',term:1}];
+      wiSave();
+      const first=wiSaved;
+      wiSave(true);
+      wiRules[0].amount=2.02; wiName='Правка'; wiSave();
+      const ok=[first.rules[0].amount===100.01,first.id!==wiSaved.id,DB.scenarios.length===2,!q('#wi-controls img')];
+      wiRules=[{type:'loan',start:today(),amount:1200,rate:12,term:12,on:true,freq:'once'}];
+      wiSave(true); wiSave(true);
+      document.querySelectorAll('.wi-saved input').forEach(el=>el.click());
+      ok.push(cells().length===4,wiSelected.length===3,!q('#wi-comparison img'),
+        cells()[1].textContent.includes(fmt(.01)),cells()[3].textContent.includes(fmt(wiLoan(wiRules[0],wiShift(today(),3)).debt)),
+        cells()[3].textContent.includes(fmt(wiLoan(wiRules[0],today()).interest)),
+        q('#wi-comparison').scrollWidth<=q('#wi-comparison').clientWidth+1,history===localStorage.getItem(FC_HISTORY));
+      DB.assets[0].amount=200; saveDB(); await Promise.resolve();
+      ok.push(cells()[1].textContent.includes(fmt(99.99)));
+      await wiOpen(first.id);
+      ok.push(wiRules[0].amount===100.01,!!JSON.parse(localStorage.budgetDB_v2).scenarios);
+      const backup=JSON.parse(JSON.stringify({...buildPayload(),backupVersion:1}));
+      ok.push(_validBackup(backup),!('rows' in backup.scenarios[0]));
+      const broken=structuredClone(backup);
+      broken.scenarios[0].rules[0].term=-1;
+      ok.push(!_validBackup(broken));
+      DB.scenarios=[]; _prepareRestoredData(backup,false);
+      ok.push(DB.scenarios.length===4);
+      delete backup.scenarios; ok.push(_validBackup(backup));
+      _prepareRestoredData(backup,false); renderWhatIf();
+      ok.push(DB.scenarios.length===4);
+      setPrivacyMode(true); ok.push(!!q('#wi-comparison .prv'));
+      DB.assets=[]; wiRefresh(); ok.push(!cells()[0].textContent.includes('Дефицит'));
+      const deletion=wiDelete(); _confirmAnswer(true); await deletion;
+      mergePullData({scenarios:[first]});
+      ok.push(DB.scenarios[0]._deleted,wiLibrary().length===3,!DB.scenarios[0].rules);
+      mergePullData({scenarios:[{...first,name:'С другого устройства',updatedAt:DB.scenarios[0].updatedAt+1}]});
+      ok.push(wiLibrary()[0].name==='С другого устройства');
+      return ok;
+    });
+    eq(got.every(Boolean),true,'сценарии '+got.join());
   });
 });
 

@@ -12,7 +12,7 @@ const FILE_DATA = 'nto_data.json';
 const SECRET = '';
 // Версия скрипта уходит в каждом JSON-ответе (v11.5): приложение сверяет её со
 // своей и в Настройках подсказывает, что скрипт пора переразвернуть.
-const VERSION = '11.10';
+const VERSION = '11.11';
 const BAK_PREFIX = 'nto_data.bak.';   // nto_data.bak.YYYY-MM-DD.json
 const BAK_KEEP = 7;                    // суточных копий храним столько
 
@@ -95,6 +95,17 @@ function saveData(content, force) {
         const currentDb = JSON.parse(file.getBlob().getDataAsString());
         let incomingDb = _preservePlannedEvents(currentDb, JSON.parse(content));
         incomingDb = _preserveTelegramNotifs(currentDb, incomingDb);
+        // Между pull и push другое устройство могло изменить или удалить сценарий.
+        if (Array.isArray(currentDb.scenarios)) {
+          const byId = new Map((incomingDb.scenarios || []).map(s => [s.id, s]));
+          const cutoff = Date.now() - 90 * 86400000;
+          currentDb.scenarios.forEach(s => {
+            const local = byId.get(s.id);
+            if (!local && s._deleted && s.updatedAt < cutoff) return;
+            if (!local || s.updatedAt > local.updatedAt) byId.set(s.id, s);
+          });
+          incomingDb.scenarios = Array.from(byId.values());
+        }
         if (currentDb.insightPrefs && (!incomingDb.insightPrefs ||
             (Number(currentDb.insightPrefs.updatedAt)||0) > (Number(incomingDb.insightPrefs.updatedAt)||0))) {
           incomingDb.insightPrefs = currentDb.insightPrefs;
