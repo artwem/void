@@ -817,7 +817,40 @@ function _telegramCleanupMarkers(props, now) {
   });
 }
 
-function _telegramAddTemplate(message) {
+function _telegramTextExpense(text, db) {
+  if (text.length > 300 || /[\r\n]/.test(text)) return null;
+  const match = text.trim().match(/^(.+?)\s+(\d{1,12})(?:[.,](\d{1,2}))?\s*₽?$/);
+  if (!match) return null;
+  const cents = Number(match[2]) * 100 + Number(((match[3] || '') + '00').slice(0, 2));
+  const label = match[1].trim();
+  if (!cents || /^\//.test(label) || /[—–+\-₽]$|(?:^|\s)\d+$/.test(label)) return null;
+  const colon = label.indexOf(':');
+  const name = (colon < 0 ? label : label.slice(0, colon)).trim().toLowerCase();
+  const comment = label.slice(colon + 1).trim();
+  if (!name || !comment) return null;
+
+  const categories = (db.categories || []).map(function(c) { return c.trim().toLowerCase(); });
+  const ids = db.catIds || [];
+  let candidates = [];
+  categories.forEach(function(c, i) { if (c === name) candidates.push(i); });
+  if (!candidates.length && colon < 0) {
+    (db.templates || []).forEach(function(t) {
+      if (t._deleted || String(t.name).trim().toLowerCase() !== name) return;
+      const index = t.catId ? ids.indexOf(t.catId) : t.cat;
+      if (candidates.indexOf(index) < 0) candidates.push(index);
+    });
+    if (!candidates.length && name.length >= 3) {
+      categories.forEach(function(c, i) {
+        if (c.split(/[\s,+/()–—-]+/).includes(name)) candidates.push(i);
+      });
+    }
+  }
+  const cat = candidates[0];
+  if (candidates.length !== 1 || !ids[cat] || !categories[cat]) return null;
+  return { name: comment, amount: cents / 100, cat: cat, catId: ids[cat] };
+}
+
+function _telegramAddExpense(message, freeText) {
   const key = 'message:' + message.chat.id + ':' + message.message_id;
   const operationKey = 'operation:' + key;
   const lock = LockService.getScriptLock();
@@ -848,16 +881,19 @@ function _telegramAddTemplate(message) {
       const matches = (db.templates || []).filter(function(t) {
         return !t._deleted && _telegramTemplateLabel(t) === text;
       });
-      if (matches.length !== 1) {
+      const entry = freeText ? _telegramTextExpense(text, db) : matches[0];
+      if (freeText && !entry) {
+        outcome = 'unknown';
+      } else if (!freeText && matches.length !== 1) {
         outcome = matches.length ? 'ambiguous' : 'changed';
       } else {
-        rec = _telegramExpenseFromTemplate(matches[0], db, now);
+        rec = _telegramExpenseFromTemplate(entry, db, now);
         if (operation) {
           rec.id = operation.id;
         } else {
           operation = {
             id: rec.id,
-            label: _telegramTemplateLabel(matches[0]),
+            label: _telegramTemplateLabel(entry) + (freeText ? ' · ' + db.categories[entry.cat] : ''),
             committed: false,
             notifications: { keyboard: false, confirmation: false },
             createdAt: now.getTime(),
@@ -876,7 +912,7 @@ function _telegramAddTemplate(message) {
         operation.committed = true;
       }
     }
-    if (operation && operation.committed && outcome !== 'changed' && outcome !== 'ambiguous') {
+    if (operation && operation.committed) {
       props.setProperty(operationKey, JSON.stringify(operation));
       try {
         cache.put(key, '1', 600);
@@ -897,6 +933,7 @@ function _telegramAddTemplate(message) {
   } finally {
     try { lock.releaseLock(); } catch(_) {}
   }
+  if (outcome === 'unknown') return _telegramHelp(message, db, 0, true);
   if (outcome === 'changed' || outcome === 'ambiguous') {
     _telegramApi('sendMessage', {
       chat_id: message.chat.id,
@@ -909,14 +946,16 @@ function _telegramAddTemplate(message) {
     return null;
   }
   const keyboardSignature = _telegramKeyboardSignature(db);
-  if (props.getProperty('TELEGRAM_KEYBOARD_SIGNATURE') !== keyboardSignature) {
+  const previousSignature = props.getProperty('TELEGRAM_KEYBOARD_SIGNATURE') || '[]';
+  if (previousSignature !== keyboardSignature) {
     _telegramApi('sendMessage', {
       chat_id: message.chat.id,
-      text: 'Шаблоны обновлены:',
-      reply_markup: _telegramKeyboard(db, 0),
+      text: keyboardSignature === '[]' ? 'Активных шаблонов больше нет.' : 'Шаблоны обновлены:',
+      reply_markup: keyboardSignature === '[]' ? { remove_keyboard: true } : _telegramKeyboard(db, 0),
     });
     props.setProperty('TELEGRAM_KEYBOARD_SIGNATURE', keyboardSignature);
   }
+  operation.notifications.keyboard = true;
   if (!operation.notifications.confirmation) {
     _telegramApi('sendMessage', {
       chat_id: message.chat.id,
@@ -1021,21 +1060,26 @@ function _telegramHandleMessage(message) {
     _telegramRememberKeyboard(db);
     return;
   }
-  if (templates.length === 1) {
-    _telegramAddTemplate(message);
+  if (templates.length === 1 || (!navigation && /\d/.test(text) && !text.startsWith('/'))) {
+    _telegramAddExpense(message, !templates.length);
     return;
   }
-  let page = 0;
-  let reply = 'Выберите шаблон кнопкой ниже.';
-  if (text === '/start' || navigation) reply = 'Выберите шаблон:';
-  if (navigation) page = Number(navigation[2]) - 1;
-  if (!(db.templates || []).some(function(t) { return !t._deleted; })) {
-    reply += '\nАктивных шаблонов нет. Создайте шаблоны в приложении.';
+  _telegramHelp(message, db, navigation ? Number(navigation[2]) - 1 : 0, false);
+}
+
+function _telegramHelp(message, db, page, rejected) {
+  const keyboard = _telegramKeyboard(db, page);
+  let reply = rejected ? 'Расход не записан. Проверьте сумму и уточните категорию.\n' : '';
+  reply += 'Напишите название и сумму, например «такси 450», или укажите категорию явно: «Продукты: хлеб 65,50».';
+  if (rejected || message.text === '/start') {
+    reply += (db.categories || []).length ? '\nКатегории: ' + db.categories.join(', ').slice(0, 3000)
+      : '\nСинхронизируйте категории приложения с Drive.';
   }
+  reply += keyboard.keyboard.length ? '\nИли выберите шаблон кнопкой ниже.' : '\nДля кнопок создайте шаблоны в приложении.';
   _telegramApi('sendMessage', {
     chat_id: message.chat.id,
     text: reply,
-    reply_markup: _telegramKeyboard(db, page),
+    reply_markup: keyboard.keyboard.length ? keyboard : { remove_keyboard: true },
   });
   _telegramRememberKeyboard(db);
 }

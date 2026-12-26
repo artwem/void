@@ -317,7 +317,7 @@ check('polling обрабатывает сообщения и продвигае
   eq(payload.offset, 0, 'первый запуск без смещения');
   eq(payload.allowed_updates.join(','), 'message,callback_query', 'типы обновлений');
   const reply = sentPayload(calls, 1);
-  eq(reply.text, 'Выберите шаблон:', 'ответ на /start');
+  eq(reply.text.includes('такси 450'), true, 'ответ на /start');
   eq(reply.reply_markup.is_persistent, true, 'постоянная клавиатура');
 });
 
@@ -456,6 +456,66 @@ function expenseFixture() {
     expenses: [],
   };
 }
+
+check('свободный текст без шаблонов проходит polling, повтор, stale push и отмену', () => {
+  const fixture = {...expenseFixture(), templates:[], categories:['Еда','Транспорт и такси']};
+  const updates = [
+    message('такси 1', {from:{id:43}, message_id:2}),
+    message('такси 2', {chat:{id:-42,type:'group'}, message_id:3}),
+    message('такси 450'), message('такси 450'),
+  ].map((message,i)=>({update_id:i+1,message}));
+  const {context,state,calls} = loadGs({db:fixture,telegramResponses:{getUpdates:updates}});
+  context.pollTelegramUpdates();
+  eq(state.db.expenses.length,1,'одна запись');
+  const rec = state.db.expenses[0];
+  eq(rec.catId,'c2','стабильный id'); eq(rec.cat,1,'позиция');
+  eq(rec.comment,'такси','название'); eq(rec.amount,450,'сумма');
+  eq(rec.source,'telegram','источник');
+  eq(calls.urlFetch.length,2,'только polling и подтверждение');
+  const reply = sentPayload(calls,1);
+  eq(reply.text.includes('Транспорт и такси'),true,'видна категория');
+  const data = reply.reply_markup.inline_keyboard[0][0].callback_data;
+  eq(data,'undo:'+rec.id,'отмена');
+  eq(context._mergeTelegramExpenses(state.db,fixture).expenses[0].id,rec.id,'защита от stale push');
+  context._telegramUndo({id:'cb',from:{id:42},message:message(reply.text),data});
+  const deleted = context._mergeTelegramExpenses(state.db,{expenses:[rec]}).expenses[0];
+  eq(deleted._deleted,true,'удаление побеждает');
+  eq(deleted.amount,0,'обнуление'); eq(deleted._trash.amount,450,'корзина');
+  eq(deleted._trash.comment,'такси','комментарий в корзине');
+});
+
+check('после удаления последней кнопки текстовый расход убирает клавиатуру один раз', () => {
+  const fixture = expenseFixture();
+  const {context,calls,state} = loadGs({db:{...fixture,templates:[]}});
+  context._telegramRememberKeyboard(fixture);
+  context._telegramHandleMessage(message('такси 15'));
+  context._telegramHandleMessage(message('такси 16',{message_id:2}));
+  eq(sentPayload(calls).reply_markup.remove_keyboard,true,'убрана клавиатура');
+  eq(calls.urlFetch.length,3,'одно обновление и два подтверждения');
+  eq(state.db.expenses.length,2,'оба расхода сохранены');
+});
+
+check('текст с копейками, явной категорией и именем шаблона после перестановки', () => {
+  const fixture = {...expenseFixture(),categories:['Такси','Еда'],catIds:['c2','c1']};
+  const {context,state} = loadGs({db:fixture});
+  context._telegramRememberKeyboard(fixture);
+  context._telegramHandleMessage(message(' КОФЕ 125,05 ₽ '));
+  context._telegramHandleMessage(message('еда: обед в кафе 10.5',{message_id:2}));
+  const [a,b] = state.db.expenses;
+  eq(a.cat,1,'индекс по catId'); eq(a.amount,125.05,'своя сумма');
+  eq(a.comment,'КОФЕ','свой текст'); eq(a.oneoff,null,'без флагов шаблона');
+  eq(b.comment,'обед в кафе','комментарий'); eq(b.amount,10.5,'точка'); eq(b.catId,'c1','категория');
+});
+
+check('неясная категория, устаревшие кнопки и некорректные суммы не создают расходов', () => {
+  const fixture = {...expenseFixture(), categories:['Еда и такси','Транспорт и такси']};
+  const {context,state,calls} = loadGs({db:fixture});
+  ['такси 450','неизвестно 20','Кофе — 99 ₽','Удалён — 999 ₽','кофе 0','кофе -1','кофе 1.234',
+    'кофе 1 200','кофе 99999999999999999','/start 10','кофе 12abc','кофе 10\nтакси 20']
+    .forEach((text,i)=>context._telegramHandleMessage(message(text,{message_id:i+1})));
+  eq(state.db.expenses.length,0,'нет записей');
+  eq(sentPayload(calls).text.includes('Транспорт и такси'),true,'подсказка с категориями');
+});
 
 check('расход из шаблона сохраняет копейки, категорию и московскую дату', () => {
   const expenseDb = expenseFixture();
@@ -645,15 +705,15 @@ check('пустая клавиатура предлагает создать ш�
   const { context, calls } = loadGs({ db: { templates: [], expenses: [] } });
   context._telegramHandleMessage(message('/start'));
   const payload = sentPayload(calls);
-  eq(payload.text.includes('Создайте шаблоны в приложении'), true, 'инструкция для пустого списка');
-  eq(payload.reply_markup.keyboard.length, 0, 'клавиатура остаётся пустой');
+  eq(payload.text.includes('создайте шаблоны в приложении'), true, 'инструкция для пустого списка');
+  eq(payload.reply_markup.remove_keyboard, true, 'убираем старую клавиатуру');
 });
 
 check('неизвестный текст возвращает подсказку и клавиатуру', () => {
   const { context, state, calls } = loadGs({ db });
   context._telegramHandleMessage(message('что-то другое'));
   const payload = sentPayload(calls);
-  eq(payload.text, 'Выберите шаблон кнопкой ниже.', 'подсказка');
+  eq(payload.text.includes('такси 450'), true, 'подсказка');
   eq(payload.reply_markup.keyboard.flat().map(b => b.text).join('|'), 'Кофе — 350 ₽|Такси — 12,50 ₽', 'шаблоны');
   eq(state.db.expenses.length, 0, 'расходы не созданы');
 });
@@ -1473,7 +1533,7 @@ check('полный morning/evening run: отдельные сообщения, 
   eq(payloads.some(p => p.text.includes('Сводка за')), false, 'dailySummary выключен');
   eq(payloads.length, 4, 'выключенные daily/missed не добавляют вечерние сообщения');
   const result = JSON.parse(post(context, { action:'ping' }).getData());
-  eq(result.version, '11.7', 'backend version');
+  eq(result.version, '11.8', 'backend version');
 });
 
 check('старый клиент не затирает Telegram-настройки, явное поле и force сохраняют семантику', () => {
