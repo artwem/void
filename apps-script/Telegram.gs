@@ -960,6 +960,7 @@ function _telegramUndo(callbackQuery) {
     cache.put(key, '1', 600);
     props.setProperty(key, String(now.getTime()));
     if (outcome === 'ok') {
+      rec._trash = {amount:rec.amount, comment:rec.comment || '', deletedAt:now.getTime()};
       rec._deleted = true;
       rec.amount = 0;
       rec.updatedAt = Math.max(now.getTime(), (Number(rec.updatedAt) || 0) + 1);

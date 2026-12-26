@@ -711,6 +711,8 @@ check('callback отменяет только bot-расход и идемпот
   context._telegramUndo(callback);
   const undone = state.db.expenses.find(e => e.id === rec.id);
   eq(undone._deleted, true, 'мягкое удаление');
+  eq(undone._trash.amount, 12.5, 'сумма в корзине');
+  eq(undone._trash.deletedAt, now, 'дата удаления');
   eq(undone.amount, 0, 'сумма обнулена');
   eq(undone.updatedAt, now, 'новый updatedAt');
   eq(state.cache['callback:cb-undo'], '1', 'done-маркер callback в Cache');
@@ -1471,7 +1473,7 @@ check('полный morning/evening run: отдельные сообщения, 
   eq(payloads.some(p => p.text.includes('Сводка за')), false, 'dailySummary выключен');
   eq(payloads.length, 4, 'выключенные daily/missed не добавляют вечерние сообщения');
   const result = JSON.parse(post(context, { action:'ping' }).getData());
-  eq(result.version, '11.6', 'backend version');
+  eq(result.version, '11.7', 'backend version');
 });
 
 check('старый клиент не затирает Telegram-настройки, явное поле и force сохраняют семантику', () => {

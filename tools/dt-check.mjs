@@ -15,6 +15,53 @@ export function check(name, fn) { current.checks.push({ name, fn }); }
 
 const SUITES = [];
 
+suite(390, 'Корзина', () => {
+  check('удаление, приватность, восстановление после pull и LWW', async p => {
+    const result = await p.evaluate(() => {
+      const stamp = Date.now()+1000;
+      DB.expenses = [{id:'ex', date:today(), amount:12.34, catId:DB.catIds[1], cat:1, comment:'<img src=x>', oneoff:true, updatedAt:stamp}];
+      DB.incomes = [{id:'inc', date:today(), amount:56.78, source:'<b>Тест</b>', tag:'Тег', invId:'inv', updatedAt:stamp}];
+      editingExpenseId='ex'; deleteExpense();
+      editingIncomeId='inc'; deleteIncome();
+      const {expenses,incomes} = structuredClone(buildPayload());
+      const deleted = [...expenses,...incomes].every(r=>r.amount===0 && r._deleted && r.updatedAt>stamp);
+      DB.expenses=[]; DB.incomes=[];
+      mergePullData({expenses:structuredClone(expenses),incomes:structuredClone(incomes)});
+      showPage('settings'); setPrivacyMode(true);
+      document.querySelector('[onclick="openTrash()"]').click();
+      const list = document.querySelector('#trash-list');
+      const masked = list.querySelectorAll('.prv').length===2 && getComputedStyle(list.querySelector('.prv')).color==='rgba(0, 0, 0, 0)';
+      const safe = !list.querySelector('img') && list.textContent.includes('<b>Тест</b>');
+      list.querySelector('button').click();
+      list.querySelector('button').click();
+      const empty = list.textContent==='Корзина пуста';
+      mergePullData({expenses,incomes});
+      const saved = JSON.parse(localStorage.getItem('budgetDB_v2'));
+      const e=DB.expenses[0], i=DB.incomes[0];
+      return {deleted,masked,safe,empty, restored:e.id==='ex' && e.amount===12.34 && e.comment==='<img src=x>' && e.oneoff && e.catId===DB.catIds[1] &&
+        i.id==='inc' && i.invId==='inv' && i.tag==='Тег' && i.amount===56.78 &&
+        [e,i].every(r=>!r._trash && !r._deleted && r.updatedAt>stamp+1) && saved._dirty && saved.incomes[0].amount===56.78};
+    });
+    for(const [key,value] of Object.entries(result)) eq(value,true,key);
+  });
+  check('прежние удаления, срок хранения и отмена свайпа', async p => {
+    const result = await p.evaluate(() => {
+      closeModal('modal-trash');
+      DB.incomes.push({id:'old',_deleted:true,amount:0,date:today(),updatedAt:Date.now()},
+        {id:'expired',_deleted:true,amount:0,_trash:{amount:50},date:today(),updatedAt:Date.now()-91*86400000});
+      openTrash();
+      const list=document.querySelector('#trash-list');
+      const legacy=list.children.length===1 && !list.querySelector('button') && list.textContent.includes('Сумма не сохранилась');
+      closeModal('modal-trash'); showPage('day');
+      deleteExpenseById('ex');
+      document.querySelector('.toast-undo').click();
+      const e=DB.expenses[0];
+      return legacy && !e._deleted && !e._trash && e.amount===12.34 && e.comment==='<img src=x>';
+    });
+    eq(result,true,'корзина и быстрая отмена');
+  });
+});
+
 export function eq(actual, expected, what) {
   if (actual !== expected) throw new Error(`${what}: ожидалось ${expected}, получено ${actual}`);
 }
@@ -4122,12 +4169,12 @@ suite(390, 'идеи v1.83.0', () => {
       DB.syncUrl = 'http://sync.test/x'; renderSettings();
       const row = () => document.getElementById('sync-script-version').textContent;
       _noteScriptVersion('10.4'); res.old = row();
-      _noteScriptVersion('11.6'); res.cur = row();
+      _noteScriptVersion('11.7'); res.cur = row();
       res.less = [_verLess('10.4', '10.5'), _verLess('10.5', '10.5'), _verLess('10.10', '10.9'), _verLess('<10.5', '10.5')].join(',');
       const realFetch = window.fetch;
       window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true }) });
       await syncRequest('ping'); res.legacy = _remoteScriptVersion + '|' + row();
-      window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true, version: '11.6' }) });
+      window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true, version: '11.7' }) });
       await syncRequest('push', {}); res.signed = _remoteScriptVersion;
       // полный pull — файл данных без подписи: версию не трогает
       window.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ expenses: [] }) });
@@ -4137,13 +4184,13 @@ suite(390, 'идеи v1.83.0', () => {
       DB.syncUrl = ''; renderSettings();
       return res;
     });
-    if (!/v10\.4 · нужен v11\.6, обновите/.test(got.old)) throw new Error('старый скрипт: ' + got.old);
-    if (!/v11\.6 ✓/.test(got.cur)) throw new Error('актуальный скрипт: ' + got.cur);
+    if (!/v10\.4 · нужен v11\.7, обновите/.test(got.old)) throw new Error('старый скрипт: ' + got.old);
+    if (!/v11\.7 ✓/.test(got.cur)) throw new Error('актуальный скрипт: ' + got.cur);
     eq(got.less, 'true,false,false,true', 'сравнение версий');
     if (!/^<10\.5\|старый/.test(got.legacy)) throw new Error('ответ без version → старый: ' + got.legacy);
-    eq(got.signed, '11.6', 'версия из подписанного ответа');
-    eq(got.afterPull, '11.6', 'файл данных версию не сбивает');
-    eq(got.stored, '11.6', 'версия сохранена между запусками');
+    eq(got.signed, '11.7', 'версия из подписанного ответа');
+    eq(got.afterPull, '11.7', 'файл данных версию не сбивает');
+    eq(got.stored, '11.7', 'версия сохранена между запусками');
   });
 
   check('копии на Drive: список, восстановление, force-push', async p => {
@@ -4192,7 +4239,7 @@ suite(390, 'идеи v1.83.0', () => {
       closeModal('modal-backups');
       return document.getElementById('backups-list').textContent;
     });
-    if (!/разверните Apps Script v11\.6/.test(got)) throw new Error('подсказка: ' + got);
+    if (!/разверните Apps Script v11\.7/.test(got)) throw new Error('подсказка: ' + got);
   });
 
   check('в отчёте без прошлого года колонки «vs» нет', async p => {
@@ -4354,8 +4401,8 @@ suite(1280, 'Telegram-уведомления — настройки дескто
 });
 
 suite(390, 'Telegram-уведомления — данные и синхронизация', () => {
-  check('клиент ожидает Apps Script 11.6', async p => {
-    eq(await p.evaluate(() => APPS_SCRIPT_VERSION), '11.6', 'APPS_SCRIPT_VERSION');
+  check('клиент ожидает Apps Script 11.7', async p => {
+    eq(await p.evaluate(() => APPS_SCRIPT_VERSION), '11.7', 'APPS_SCRIPT_VERSION');
   });
   const keys = ['plannedExpenses','plannedIncomes','deposits','grace','splits','assets','investments','missedExpenses','dailySummary','weeklySummary','negativeForecast'];
   check('defaults независимы, все типы включены до общего opt-in и попадают в payload', async p => {

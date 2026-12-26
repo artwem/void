@@ -698,6 +698,10 @@ if ('serviceWorker' in navigator) {
   <div class="spacer"></div>
   <div class="sec-hdr"><span class="sec-title">Данные</span></div>
   <div class="settings-list">
+    <button type="button" class="setting-row" style="width:100%;font:inherit;color:inherit" onclick="openTrash()">
+      <span class="setting-label">Корзина</span>
+      <span class="setting-chevron">›</span>
+    </button>
     <div class="setting-row" onclick="backupDB()">
       <span class="setting-label">Скачать резервную копию</span>
       <span class="setting-chevron">›</span>
@@ -1441,6 +1445,15 @@ if ('serviceWorker' in navigator) {
 
 <!-- MODAL: SYNC CHOICE -->
 <!-- MODAL: КОПИИ НА DRIVE (суточные копии Code.gs ≥10.5, см. openDriveBackups) -->
+<div class="overlay" data-dt="dialog" id="modal-trash" role="dialog" aria-modal="true" aria-labelledby="trash-title">
+  <div class="sheet">
+    <button class="close-btn" aria-label="Закрыть" onclick="closeModal('modal-trash')"><svg class="ico"><use href="#i-close"/></svg></button>
+    <h2 id="trash-title">Корзина</h2>
+    <p style="font-size:13px;color:var(--muted);margin:6px 0 12px;line-height:1.5">Расходы и доходы можно вернуть в течение 90 дней после удаления. Они сохраняются в резервных копиях и при синхронизации.</p>
+    <div id="trash-list"></div>
+  </div>
+</div>
+
 <div class="overlay" data-dt="dialog" id="modal-backups">
   <div class="sheet">
     <button class="close-btn" onclick="closeModal('modal-backups')"><svg class="ico"><use href="#i-close"/></svg></button>
@@ -1598,7 +1611,7 @@ if ('serviceWorker' in navigator) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.97.4</div>
+        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.98.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -3275,10 +3288,7 @@ function deleteExpense(){
   if(!editingExpenseId) return;
   const exp = DB.expenses.find(e=>e.id===editingExpenseId);
   if(exp){
-    exp.amount = 0;
-    exp.comment = '';
-    exp._deleted = true;
-    exp.updatedAt = Date.now();
+    _trashOperation(exp);
     saveDB();
   }
   closeModal('modal-expense');
@@ -4432,7 +4442,7 @@ function _offerDup(rec){
   toastUndo(fmt(rec.amount) + ' — похоже на повтор', () => {
     const e = DB.expenses.find(x => x.id === rec.id);
     if(!e) return;
-    e.amount = 0; e.comment = ''; e._deleted = true; e.updatedAt = Date.now();
+    _trashOperation(e);
     saveDB();
     renderCurrentPage();
     toast('Повтор удалён');
@@ -4603,16 +4613,14 @@ function _makeSwipeable(row, onDelete){
 
 function deleteExpenseById(id){
   const e = DB.expenses.find(x=>x.id===id);
-  if(!e) return;
-  const snap = {amount:e.amount, comment:e.comment, _deleted:e._deleted};
-  e.amount=0; e.comment=''; e._deleted=true; e.updatedAt=Date.now();
+  if(!e || e._deleted) return;
+  _trashOperation(e);
+  const stamp = e.updatedAt;
   saveDB();
   const rerender=()=>{ if(currentPage==='day') renderDay(); else if(currentPage==='stats') renderStats(); else renderBudget(); };
   rerender();
   toastUndo('Удалено', ()=>{
-    e.amount=snap.amount; e.comment=snap.comment; e._deleted=snap._deleted; e.updatedAt=Date.now();
-    saveDB();
-    rerender();
+    _restoreOperation('expenses', id, stamp);
   });
 }
 
@@ -4942,7 +4950,7 @@ function saveIncome(){
 function deleteIncome(){
   if(!editingIncomeId) return;
   const inc = (DB.incomes||[]).find(i => i.id === editingIncomeId);
-  if(inc){ inc._deleted=true; inc.amount=0; inc.updatedAt=Date.now(); }
+  if(inc) _trashOperation(inc);
   saveDB();
   closeModal('modal-income');
   if(currentPage === 'calendar') renderCalendar();
@@ -9400,6 +9408,70 @@ function deleteAssetDateConfirm(){
 // ═══ settings.js ═══
 
 // ─── RENDER: SETTINGS ───────────────────────────────────────────────
+// Для старых клиентов удалённая операция по-прежнему имеет нулевую сумму.
+function _trashOperation(rec){
+  if(rec._deleted) return;
+  rec._trash = {amount:rec.amount, comment:rec.comment || '', deletedAt:Date.now()};
+  rec.amount = 0;
+  rec.comment = '';
+  rec._deleted = true;
+  rec.updatedAt = Math.max(rec._trash.deletedAt, (Number(rec.updatedAt)||0)+1);
+}
+function _trashTime(rec){
+  return Number(rec._trash?.deletedAt || rec.updatedAt) || 0;
+}
+function _trashAmount(rec){
+  const amount = rec._trash?.amount ?? rec.amount;
+  return Number.isFinite(amount) && amount > 0 ? amount : 0;
+}
+function _inTrash(rec){
+  return rec && rec._deleted && _trashTime(rec) >= Date.now()-90*86400000;
+}
+function _restoreOperation(key, id, stamp){
+  const rec = DB[key].find(r=>r.id===id);
+  if(!_inTrash(rec) || rec.updatedAt!==stamp || !_trashAmount(rec)){
+    toast('Запись изменилась или недоступна', 'err');
+  } else {
+    rec.amount = _trashAmount(rec);
+    if(rec._trash) rec.comment = rec._trash.comment || '';
+    delete rec._trash;
+    delete rec._deleted;
+    rec.updatedAt = Math.max(Date.now(), (Number(stamp)||0)+1);
+    if(key==='expenses') _reindexCats();
+    if(saveDB()) toast(key==='expenses' ? 'Расход восстановлен' : 'Доход восстановлен');
+    renderCurrentPage();
+  }
+  if(document.getElementById('modal-trash').classList.contains('open')) renderTrash();
+}
+function openTrash(){
+  renderTrash();
+  openModal('modal-trash');
+}
+function renderTrash(){
+  const list = document.getElementById('trash-list');
+  const rows = ['expenses','incomes'].flatMap(key=>(DB[key]||[]).filter(_inTrash).map(rec=>({key,rec})));
+  rows.sort((a,b)=>_trashTime(b.rec)-_trashTime(a.rec));
+  list.textContent = rows.length ? '' : 'Корзина пуста';
+  for(const {key,rec} of rows){
+    const income = key==='incomes', amount = _trashAmount(rec);
+    const name = income ? rec.source : DB.categories[rec.catId ? DB.catIds.indexOf(rec.catId) : rec.cat] || 'Без категории';
+    const detail = [name, rec._trash?.comment ?? rec.comment].filter(Boolean).join(' · ');
+    const row = document.createElement('div');
+    row.style.cssText = 'padding:12px 0;border-top:1px solid var(--border);font-size:13px;overflow-wrap:anywhere;line-height:1.5';
+    row.innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+      <b>${income?'Доход':'Расход'} · ${esc(fmtDate(rec.date))}</b>
+      <b>${amount ? fmtH(amount) : 'Сумма не сохранилась'}</b></div>
+      <div>${esc(detail)}</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:6px">
+        <span style="color:var(--muted)">Удалено ${esc(fmtDate(_calDateStr(new Date(_trashTime(rec)))))}</span>
+        ${amount ? '<button type="button" class="btn small">Вернуть</button>' : '<span>Восстановление недоступно</span>'}
+      </div>`;
+    const {id,updatedAt} = rec;
+    if(amount) row.querySelector('button').onclick = ()=>_restoreOperation(key,id,updatedAt);
+    list.appendChild(row);
+  }
+}
+
 function renderSettings(){
   document.getElementById('undo-restore').style.display = sessionStorage.getItem('beforeRestore') ? 'flex' : 'none';
   const hasSyncUrl = !!DB.syncUrl;
@@ -11591,7 +11663,7 @@ async function syncRequest(action, data, opts) {
 // Приложение знает, какой Code.gs ему нужен (APPS_SCRIPT_VERSION), а скрипт
 // подписывает ответы своей версией. Расхождение раньше было невидимым: после
 // обновления приложения синк молча работал по-старому, без хэша и копий.
-const APPS_SCRIPT_VERSION = '11.6';
+const APPS_SCRIPT_VERSION = '11.7';
 let _remoteScriptVersion = uiGet('scriptVersion', '');
 function _verLess(a, b){ // '10.4' < '10.5'; '<10.5' — заведомо старый
   if(String(a).startsWith('<')) return true;
