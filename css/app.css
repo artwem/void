@@ -663,6 +663,7 @@ body.privacy-mode .prv *{color:transparent!important}
   #page-stats > .hdr,
   #page-stats > .spacer,
   #page-stats > .page-end,
+  #ins-stats,
   #cw-summary,
   #cw-daycompare{grid-column:1 / -1}
   /* Поиск с v1.86.0 — обычная полуширинная карточка: так сетка складывается в
@@ -796,6 +797,38 @@ body.privacy-mode .prv *{color:transparent!important}
 .cal-icon{background:none;color:var(--muted);border:0;cursor:pointer;width:40px;height:40px;margin:-6px 0;display:grid;place-items:center}
 .cal-icon svg{width:21px;height:21px}
 #page-day .app-gear{margin-left:auto}
+
+/* Наблюдения */
+.ins-card{margin:0 16px 12px;background:var(--card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.ins-card button,.ins-setting,#ins-body button:not(.sw-track){font:inherit;color:inherit;cursor:pointer;background:none;text-align:left;border:none}
+.ins-setting,.ins-card button{width:100%}
+.ins-card .ins-head,.ins-row,.ins-pair{display:flex;align-items:center;justify-content:space-between;gap:12px;overflow-wrap:anywhere}
+.ins-card .ins-head{padding:14px;font-size:15px;font-weight:600}
+.ins-card .ins-head span,.ins-row small,#ins-body button.ins-link:not(.sw-track){color:var(--blue)}
+.ins-card .ins-row,#ins-body .ins-row{width:100%;padding:11px 14px;font-size:13px;line-height:1.45}
+#ins-body button.ins-row:not(.sw-track){padding-inline:0;border-top:1px solid var(--border)}
+.ins-row strong,.ins-row small{display:block}
+.ins-row small{font-size:12px;margin-bottom:3px}
+.ins-row b{font-size:19px;color:var(--muted)}
+.ins-card button+button,#ins-body .ins-row,.ins-pair{border-top:1px solid var(--border)}
+.ins-card p,#ins-body p{font-size:13px;line-height:1.5;color:var(--muted);margin:0 14px 14px}
+#ins-body p{margin-inline:0}
+#ins-body h3{margin:16px 0 8px;font-size:16px;overflow-wrap:anywhere}
+#ins-body .ins-link{padding:10px 0;font-size:14px}
+.ins-controls{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0}
+#ins-body .ins-controls button{padding:8px;border-radius:var(--r-sm);font-size:13px}
+#ins-body .ins-controls button[aria-pressed=true]{background:var(--blue-bg);color:var(--blue);font-weight:600}
+#ins-stats{scroll-margin-top:64px}
+.ins-pair{padding:10px 0;font-size:14px}
+.ins-pair .prv{flex-shrink:0;max-width:55%}
+.ins-pair .sw-track{border:0;cursor:pointer}
+.ins-track{background:var(--border);border-radius:5px;overflow:hidden;margin-bottom:14px}
+.ins-track div{height:8px}
+.privacy-mode .ins-track div{visibility:hidden}
+@media(min-width:1000px){
+  #ins-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #ins-stats :is(.ins-head,p){grid-column:1/-1}
+}
 .app-gear{order:3}
 .plans-icon{position:relative;display:flex}
 #nav-calendar[data-risk=negative] .plans-icon:after,#nav-calendar[data-risk=low] .plans-icon:after,.calendar-day.intraday:after{content:'';position:absolute;top:0;right:-2px;background:var(--amber);width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 1px var(--card)}

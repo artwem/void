@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.103.2">
+<link rel="stylesheet" href="css/app.css?v=1.104.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -181,6 +181,7 @@ if (navigator.serviceWorker) {
     <button type="button" id="open-purchase-price-day" class="purchase-action" onclick="openPurchasePrice()">Оценить покупку<span aria-hidden="true">›</span></button>
     <button type="button" id="open-payday" class="purchase-action" onclick="openPayday()">Свободные деньги до зарплаты<span aria-hidden="true">›</span></button>
   </div>
+  <div id="ins-day" class="ins-card" hidden></div>
   <div id="template-chips" style="display:flex;flex-wrap:wrap;gap:6px;padding:8px 16px 10px"></div>
   <!-- Быстрый ввод: категория+сумма+✓ одной строкой; комментарий подъезжает при фокусе -->
   <div style="display:flex;gap:8px;padding:0 16px 6px;align-items:center">
@@ -277,6 +278,7 @@ if (navigator.serviceWorker) {
       <div id="day-compare-summary" style="margin-top:10px"></div>
     </div>
   </div>
+  <div id="ins-stats" class="ins-card"></div>
   <div class="chart-wrap" id="cw-weekday">
     <div class="chart-card">
       <div class="chart-title" style="margin-bottom:4px">Дни недели</div>
@@ -756,6 +758,10 @@ if (navigator.serviceWorker) {
         <span style="font-size:13px;color:var(--muted)">%</span>
       </div>
     </div>
+    <button type="button" class="setting-row ins-setting" onclick="insightSettings()">
+      <span class="setting-label">Финансовые наблюдения</span>
+      <span class="setting-chevron">›</span>
+    </button>
     <div class="setting-row" id="telegram-notif-settings-row" onclick="showPage('telegram-notifs')">
       <span class="setting-label">Telegram</span>
       <span class="setting-chevron">›</span>
@@ -900,6 +906,12 @@ if (navigator.serviceWorker) {
 </div>
 
 <!-- MODAL: PURCHASE PRICE -->
+<div class="overlay" id="modal-insights">
+  <div class="sheet">
+    <button type="button" class="close-btn" aria-label="Закрыть" onclick="closeModal('modal-insights')"><svg class="ico"><use href="#i-close"/></svg></button>
+    <div id="ins-body"></div>
+  </div>
+</div>
 <div class="overlay" data-dt="insp" id="modal-payday">
   <div class="sheet">
     <button type="button" class="close-btn" aria-label="Закрыть" onclick="closeModal('modal-payday')"><svg class="ico"><use href="#i-close"/></svg></button>
@@ -1661,7 +1673,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.103.2</div>
+        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.104.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -1778,6 +1790,7 @@ let DB = {
   incomeTagColors: {},
   listsMeta: {},          // имя списка → updatedAt: LWW-merge для categories/banks/tags
   specPlan: {},           // "YYYY-MM" → {catId: сколько ещё ждём особых}; 0 = «этого не будет»
+  insightPrefs:{updatedAt:0,types:{},sensitivity:'normal'},
   telegramNotifs: _defaultTelegramNotifs(),
   _lastSyncedLimits: {},  // снимок limits на момент последнего синка — baseline 3-way merge (device-local)
   _lastSyncedSpecPlan: {} // то же для specPlan
@@ -4804,7 +4817,275 @@ function _renderDayEnvelope(){
       : 'лимит месяца исчерпан') + '</div>';
 }
 
+// ═══ insights.js ═══
+// Общий расчёт клиента и Telegram.gs. Идентичность проверяет gs-check.
+function financialInsights(db, date, oneoff, oblig, limits){
+  const cfg=db.insightPrefs||{}, types=cfg.types||{}, ids=db.catIds||[], out=[];
+  const factor=cfg.sensitivity==='high'?0.5:cfg.sensitivity==='low'?1.5:1;
+  const [y,m,d]=date.split('-').map(Number), month=date.slice(0,7);
+  const days=new Date(Date.UTC(y,m,0)).getUTCDate();
+  const buckets=new Map();
+  for(let i=0;i<=6;i++){
+    const end=new Date(Date.UTC(y,m-i,0));
+    if(end.getUTCDate()>=d) buckets.set(end.toISOString().slice(0,7),{exp:[],inc:[],all:[]});
+  }
+  for(const kind of ['expenses','incomes']){
+    for(const e of db[kind]||[]){
+      if(!e || e._deleted || !(e.amount>0) || !Number.isFinite(+e.amount) || !/^\d{4}-\d\d-\d\d$/.test(e.date) || e.date>date) continue;
+      const b=buckets.get(e.date.slice(0,7)), day=+e.date.slice(-2);
+      if(!b || !day || day>d) continue;
+      const cat=e.catId?ids.indexOf(e.catId):e.cat;
+      const row={date:e.date,v:Math.round(e.amount*100),cat,name:String(kind==='expenses'?
+        e.comment|| (db.categories||[])[cat] || 'Расход':e.source||'Доход').slice(0,90)};
+      if(kind==='incomes'){ b.inc.push(row); continue; }
+      const resolved={...e,cat};
+      row.once=oneoff(resolved);
+      row.fixed=oblig(resolved);
+      b.all.push(row);
+      if(!row.once) b.exp.push(row);
+    }
+  }
+  const [now,...past]=Array.from(buckets.values());
+  const sum=rows=>rows.reduce((s,r)=>s+r.v,0);
+  const mean=values=>values.reduce((s,v)=>s+v,0)/values.length;
+  const significant=(a,b)=>b>0 && Math.abs(a-b)>=100000*factor && Math.abs(a-b)>=b*0.2*factor;
+  const top=rows=>rows.slice().sort((a,b)=>b.v-a.v).slice(0,5).map(r=>[r.date,r.name,r.v]);
+  const history=past.filter(b=>b.exp.length);
+  const incomeHistory=past.filter(b=>b.inc.length);
+  const both=history.filter(b=>b.inc.length);
+  // Суммы в копейках, доли и темпы в процентах. Для истории сохраняем только срез.
+  function add(type,id,title,a,b,rows,months,impact,opts={}){
+    const key=type+'/'+id;
+    if(types[type]===false || (cfg.hidden||{})[key]>=date || !Number.isFinite(a+b+impact)) return;
+    const important=!!opts.urgent || impact>=500000;
+    out.push({type,key,date,title,a,b,months,important,score:impact*(opts.urgent?3:1),
+      rows:top(rows),...opts});
+  }
+  const total=sum(now.exp), inc=sum(now.inc);
+  const baseline=history.length>=3?mean(history.map(b=>sum(b.exp))):0;
+  const changes=[];
+  for(const [cat,id] of ids.entries()){
+    if(!id) continue;
+    const name=String((db.categories||[])[cat]||'Категория').slice(0,80);
+    const select=rows=>rows.filter(r=>r.cat===cat);
+    const rows=select(now.exp), a=sum(rows);
+    const values=history.map(b=>sum(select(b.exp)));
+    if(total && values.filter(Boolean).length>=3){
+      const b=mean(values);
+      if(significant(a,b)){
+        add(a>b?'rise':'fall',id,name+(a>b?' · расходы выросли':' · расходы снизились'),a,b,rows,values.length,Math.abs(a-b),
+          {prior:top(history.flatMap(h=>select(h.exp)))});
+      }
+      if(a>b) changes.push({name,delta:a-b,rows});
+    }
+    const all=select(now.all), spent=sum(all), limit=Math.round((limits[cat]||0)*100);
+    if(limit>0 && spent>0 && (spent>limit || (d<days && spent>=limit*0.8 && spent*days>limit*d))){
+      add('limit',id,name+(spent>limit?' · лимит превышен':' · риск превышения лимита'),
+        spent,limit,all,0,Math.max(spent-limit,spent*(days-d)/days,1),{urgent:true,
+          daily:spent<=limit && d<days?Math.floor((limit-spent)/(days-d+1)):null});
+    }
+  }
+  if(total>baseline && significant(total,baseline) && changes.length){
+    const leaders=changes.sort((a,b)=>b.delta-a.delta).slice(0,3);
+    add('drivers','','Что увеличило расходы · '+leaders.map(c=>c.name).join(', '),total,baseline,
+      leaders.flatMap(c=>c.rows),history.length,total-baseline,{drivers:leaders.map(c=>[c.name,c.delta])});
+  }
+  function compare(type,label,rows,groups,metric=sum){
+    if(!rows.length || groups.length<3) return;
+    const vals=groups.map(metric);
+    if(vals.filter(v=>v>0).length<3) return;
+    const a=metric(rows), b=mean(vals);
+    const impact=Math.abs(a-b)*(type==='check'?rows.length:1);
+    if(type==='fixed' && a<=b) return;
+    if(impact>=100000*factor && Math.abs(a-b)>=b*0.2*factor)
+      add(type,'',label+(a>b?' выросли':' снизились'),a,b,rows,groups.length,impact,{prior:top(groups.flat())});
+  }
+  const fixed=r=>r.fixed, small=r=>r.v<=50000;
+  compare('fixed','Обязательные расходы',now.exp.filter(fixed),history.map(h=>h.exp.filter(fixed)));
+  compare('small','Траты до 500 ₽',now.exp.filter(small),history.map(h=>h.exp.filter(small)));
+  if(now.exp.length>=3) compare('check','Расходы на одну покупку',now.exp,
+    history.filter(h=>h.exp.length>=3).map(h=>h.exp),rows=>sum(rows)/rows.length);
+  compare('income','Доходы',now.inc,incomeHistory.map(h=>h.inc));
+  if(total && inc && both.length>=3){
+    const e=mean(both.map(h=>sum(h.exp))), i=mean(both.map(h=>sum(h.inc)));
+    const er=100*(total/e-1), ir=100*(inc/i-1);
+    const extra=total-inc*e/i;
+    const parts={percent:true,incomes:top(now.inc),amounts:[total,e,inc,i]};
+    if(er>0 && er-ir>=10*factor && extra>=100000*factor)
+      add('pace','','Расходы растут быстрее доходов',er,ir,now.exp,both.length,extra,{...parts,urgent:true});
+    const a=100*(1-total/inc), b=100*(1-e/i);
+    if(Math.abs(a-b)>=5*factor && Math.abs(extra)>=100000*factor)
+      add('share','','Доля сохранённого дохода '+(a>b?'выросла':'снизилась'),a,b,now.exp,both.length,Math.abs(extra),parts);
+  }
+  // Сопоставляем с крупнейшими обычными покупками категории за прошлые периоды.
+  // Иначе регулярная аренда каждую неделю оказывается «нетипичной».
+  if(history.length>=3){
+    const checks=history.flatMap(h=>h.exp);
+    const typical=new Map();
+    for(const cat of new Set(checks.map(r=>r.cat))){
+      const peaks=history.map(h=>h.exp.filter(r=>r.cat===cat).reduce((a,r)=>!a||a.v<r.v?r:a,null)).filter(Boolean);
+      if(peaks.length>=3) typical.set(cat,peaks);
+    }
+    for(const once of [true,false]){
+      for(const r of now.all.filter(r=>r.once===once).sort((a,b)=>b.v-a.v)){
+        const samples=typical.get(r.cat);
+        if(!samples && (!once || r.fixed)) continue;
+        const base=samples||checks, usual=sum(base)/base.length;
+        if(!usual || r.v<usual*(1+3*factor) || r.v-usual<100000*factor) continue;
+        add('large',once?'once':'regular',once?'Крупная разовая покупка':'Нетипично крупная покупка',
+          r.v,usual,[r],samples?samples.length:history.length,r.v-usual,{prior:top(base),peaks:!!samples});
+        break;
+      }
+    }
+  }
+  if(baseline && d>=14 && total){
+    const weekdays=Array.from({length:7},()=>({count:0,rows:[]}));
+    for(let n=1;n<=d;n++) weekdays[new Date(Date.UTC(y,m-1,n)).getUTCDay()].count++;
+    for(const r of now.exp) weekdays[new Date(r.date+'T00:00:00Z').getUTCDay()].rows.push(r);
+    const ranked=weekdays.map(({count,rows},day)=>({day,rows,avg:sum(rows)/count})).sort((a,b)=>b.avg-a.avg);
+    const w=ranked[0], base=baseline/d;
+    if(new Set(w.rows.map(r=>r.date)).size>=2 && w.avg>ranked[1].avg && w.avg>base && significant(w.avg,base))
+      add('weekday','', 'Самый затратный день · '+['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'][w.day],
+        w.avg,base,w.rows,history.length,w.avg-base);
+  }
+  return out.sort((a,b)=>b.score-a.score);
+}
+
+const INSIGHT_TYPES={
+  rise:'Рост расходов категории',fall:'Снижение расходов категории',drivers:'Причины роста расходов',
+  limit:'Риск превышения лимита',fixed:'Рост обязательных расходов',check:'Средний чек',
+  small:'Покупки до 500 ₽',income:'Изменение доходов',pace:'Темпы расходов и доходов',
+  share:'Доля сохранённого дохода',large:'Нетипично крупная покупка',weekday:'Самый затратный день недели'
+};
+let insightList=[], insightArchive=[], insightFilter='Все';
+function currentInsights(date=today()){
+  const [y,m]=date.split('-').map(Number);
+  const limits=Object.keys(DB.limits||{}).length?getLimits(y,m-1):[];
+  return financialInsights(DB,date,_isOneoff,_isOblig,limits);
+}
+function refreshInsights(){
+  const date=today(), cutoff=_calAddDays(date,-89), week=_calAddDays(date,-7);
+  insightList=currentInsights(date);
+  const raw=uiGet('voidInsightHistory','[]');
+  let saved=[];
+  try{ saved=JSON.parse(raw); }catch(_){}
+  insightArchive=Array.isArray(saved)?saved.filter(r=>r && r.date>=cutoff && r.date<=date):[];
+  // Карточка актуализируется, но в ленту попадает один снимок за неделю.
+  const recent=new Set(insightArchive.filter(r=>r.date>week).map(r=>r.key));
+  insightArchive=insightList.filter(r=>!recent.has(r.key)).concat(insightArchive);
+  const next=JSON.stringify(insightArchive);
+  if(raw!==next) uiSet('voidInsightHistory',next);
+}
+function insightValue(r,v){
+  return r.percent?'<span class="prv">'+v.toLocaleString('ru-RU',{maximumFractionDigits:2})+'%</span>':fmtH(v/100);
+}
+function insightSummary(r){
+  if(r.type==='limit') return insightValue(r,r.a)+' из '+insightValue(r,r.b);
+  if(r.type==='pace') return 'Расходы '+insightValue(r,r.a)+' · доходы '+insightValue(r,r.b);
+  return insightValue(r,r.a)+' вместо '+insightValue(r,r.b);
+}
+function insightRow(r,i,day=false){
+  return '<button type="button" class="ins-row" onclick="'+(day?'openInsights()':'insightDetail('+i+')')+'">'+
+    '<span>'+(day?'<small>Наблюдения за месяц · '+insightList.length+'</small>':'')+
+    (i<0?'<small>'+esc(fmtDate(r.date,{year:true}))+'</small>':'')+
+    '<strong>'+esc(r.title)+'</strong><span>'+insightSummary(r)+'</span></span><b aria-hidden="true">›</b></button>';
+}
+function renderInsights(){
+  refreshInsights();
+  const day=document.getElementById('ins-day'), stats=document.getElementById('ins-stats');
+  day.hidden=!insightList.length;
+  day.innerHTML=day.hidden?'':insightRow(insightList[0],0,true);
+  stats.innerHTML='<button type="button" class="ins-head" onclick="openInsights('+(!insightList.length)+')">Наблюдения за месяц <span>'+
+    (insightList.length?'Все · '+insightList.length:'История')+' ›</span></button>'+
+    insightList.slice(0,10).map((r,i)=>insightRow(r,i)).join('')+
+    (!insightList.length?'<p>Значимых изменений нет. Для сравнения нужны данные минимум за три прошлых месяца.</p>':'');
+}
+function insightPanel(html){
+  const box=document.getElementById('ins-body');
+  box.innerHTML=html;
+  openModal('modal-insights');
+  box.parentElement.scrollTop=0;
+}
+function openInsights(past=false,filter='Все'){
+  refreshInsights();
+  insightFilter=filter;
+  const rows=(past?insightArchive:insightList).map((r,i)=>{
+    const income=['income','share','pace'].includes(r.type);
+    if((filter==='Доходы' && !income) || (filter==='Расходы' && r.type==='income') ||
+      (filter==='Важное' && !r.important)) return '';
+    return insightRow(r,past?-i-1:i);
+  }).join('');
+  insightPanel('<h2>Наблюдения</h2><div class="ins-controls">'+
+    [false,true].map(v=>'<button type="button" aria-pressed="'+(v===past)+'" onclick="openInsights('+v+')">'+
+      (v?'История · 90 дней':'Сейчас')+'</button>').join('')+'</div><div class="ins-controls">'+
+    ['Все','Важное','Расходы','Доходы'].map(f=>'<button type="button" aria-pressed="'+(filter===f)+'" onclick="openInsights('+past+','+jsArg(f)+')">'+f+'</button>').join('')+
+    '</div>'+(rows||'<p>Здесь пока нет наблюдений.</p>')+
+    '<button type="button" class="ins-link" onclick="insightSettings()">Настроить наблюдения</button>');
+}
+function insightDetail(index){
+  const past=index<0, r=past?insightArchive[-index-1]:insightList[index];
+  if(!r) return openInsights();
+  const labels={
+    limit:['Потрачено с разовыми','Лимит'],pace:['Рост расходов','Рост доходов'],
+    large:['Покупка',r.peaks?'Средний максимум категории':'Обычный средний чек'],weekday:['В среднем за этот день недели','Обычный день'],
+    check:['Средний чек','Среднее прошлых месяцев'],share:['Сохранено сейчас','Обычно сохранялось']
+  }[r.type]||['С начала месяца','Среднее прошлых месяцев'];
+  const bar=(v,i)=>'<div class="ins-pair"><span>'+labels[i]+'</span>'+insightValue(r,v)+'</div>'+
+    '<div class="ins-track"><div style="width:'+100*(Math.abs(v)/Math.max(1,Math.abs(r.a),Math.abs(r.b)))+'%;background:var(--'+(i?'muted':'blue')+')"></div></div>';
+  const lines=(label,rows)=>!rows?.length?'':'<h3>'+label+'</h3>'+rows.map(([date,name,v])=>
+    '<div class="ins-pair"><span>'+esc(fmtDate(date))+' · '+esc(name)+'</span>'+fmtH(v/100)+'</div>').join('');
+  const context=r.months?'Сравнение с 1-го по '+Number(r.date.slice(-2))+'-е число за '+r.months+' мес.'+
+    (r.type==='income'?'':' База расходов без разовых.'):
+    'Учтены все покупки категории по дату наблюдения.';
+  const explanation={
+    share:'Доля равна остатку после расходов, делённому на доход.',
+    weekday:'Среднее по каждому дню недели учитывает и дни без трат. Для сравнения взят средний день прошлых месяцев.',
+    drivers:'Ниже показано, на сколько выросли расходы в каждой из ведущих категорий.',
+    limit:r.a<=r.b?'Использовано не менее 80% лимита, а доля потраченного выше доли прошедших дней.':'',
+    large:r.peaks?'Для каждого прошлого месяца взята самая крупная покупка той же категории.':''
+  }[r.type];
+  insightPanel('<h2>Сравнение</h2><button class="ins-link" type="button" onclick="openInsights('+past+','+jsArg(insightFilter)+')">‹ К списку</button>'+
+    '<h3>'+esc(r.title)+'</h3><p>'+esc(fmtDate(r.date,{year:true}))+' · '+context+'</p>'+
+    bar(r.a,0)+bar(r.b,1)+
+    (explanation?'<p>'+explanation+'</p>':'')+
+    (r.amounts?'<p>Расходы '+fmtH(r.amounts[0]/100)+' вместо '+fmtH(r.amounts[1]/100)+
+      '<br>Доходы '+fmtH(r.amounts[2]/100)+' вместо '+fmtH(r.amounts[3]/100)+'</p>':'')+
+    (r.daily!=null?'<p>На дату расчёта до конца месяца, включая этот день, можно тратить до '+fmtH(r.daily/100)+' в день по категории.</p>':'')+
+    (r.drivers||[]).map(([name,v])=>'<div class="ins-pair"><span>'+esc(name)+'</span>+'+fmtH(v/100)+'</div>').join('')+
+    lines('Крупнейшие операции',r.rows)+lines('Поступления',r.incomes)+lines('В прошлых месяцах',r.prior)+
+    (past?'':'<button type="button" class="ins-link" onclick="hideInsight('+jsArg(r.key)+')">Скрыть на 7 дней</button>'));
+}
+function updateInsightPrefs(change){
+  const prefs=DB.insightPrefs||{};
+  DB.insightPrefs={...prefs,...change,updatedAt:Math.max(Date.now(),(+prefs.updatedAt||0)+1)};
+  saveDB();
+  renderInsights();
+}
+function hideInsight(key){
+  const hidden={...DB.insightPrefs?.hidden};
+  for(const key of Object.keys(hidden)) if(hidden[key]<today()) delete hidden[key];
+  hidden[key]=_calAddDays(today(),6);
+  updateInsightPrefs({hidden});
+  openInsights(false,insightFilter);
+}
+function insightSettings(type,sensitivity){
+  const cfg=DB.insightPrefs||{}, types={...cfg.types};
+  if(type) types[type]=types[type]===false;
+  if(type || sensitivity) updateInsightPrefs({types,sensitivity:sensitivity||cfg.sensitivity||'normal'});
+  const selected=DB.insightPrefs?.sensitivity||'normal';
+  insightPanel('<h2>Наблюдения</h2><h3>Чувствительность</h3><div class="ins-controls">'+
+    Object.entries({low:'Низкая',normal:'Обычная',high:'Высокая'}).map(([v,label])=>
+      '<button type="button" aria-pressed="'+(selected===v)+'" onclick="insightSettings(null,'+jsArg(v)+')">'+label+'</button>').join('')+
+    '</div><p>Порог изменения категории · '+({low:'30% и 1 500 ₽',normal:'20% и 1 000 ₽',high:'10% и 500 ₽'})[selected]+
+    '. Настройки действуют и для воскресной сводки Telegram.</p>'+
+    Object.entries(INSIGHT_TYPES).map(([key,label])=>'<div class="ins-pair"><span>'+label+'</span>'+
+      '<button type="button" class="sw-track'+(types[key]===false?'':' on')+'" aria-label="'+label+'" aria-pressed="'+
+      (types[key]!==false)+'" onclick="insightSettings('+jsArg(key)+')"><span class="sw-thumb"></span></button></div>').join('')+
+    '<button class="ins-link" type="button" onclick="openInsights()">К наблюдениям</button>');
+}
+
 function renderDay(){
+  renderInsights();
   renderQuickAdd();
   // Шапку обновляем всегда — иначе при активном фильтре висит итог чужого дня
   const calInp = document.getElementById('day-cal-input');
@@ -6647,6 +6928,7 @@ function _renderCushionChart(lastN){
 }
 
 function renderStats(){
+  renderInsights();
   const now = new Date();
   statsPeriod = _periodMonths(statsPeriodMode);
   const es = _expStartMk();
@@ -11087,6 +11369,7 @@ function _applyRestoredData(d, makeAuthoritative){
     _prepareRestoredData(d, makeAuthoritative);
     DB._dirty = true;
     saveLocal({restoring:true});
+    uiSet('voidInsightHistory','[]');
   } catch(e){
     DB = previous;
     throw e;
@@ -11116,6 +11399,8 @@ function _prepareRestoredData(d, makeAuthoritative){
   DB.oneoffThreshold = d.oneoffThreshold === undefined ? 6000 : d.oneoffThreshold;
   DB.syncUrl = curUrl;
   DB.syncToken = curToken;
+  if(d.insightPrefs && typeof d.insightPrefs==='object' && !Array.isArray(d.insightPrefs))
+    DB.insightPrefs={...d.insightPrefs,updatedAt:makeAuthoritative?Date.now():d.insightPrefs.updatedAt};
   if(Object.prototype.hasOwnProperty.call(d, 'telegramNotifs')){
     const defaults = _defaultTelegramNotifs(), saved = d.telegramNotifs;
     DB.telegramNotifs = {...defaults, ...(saved && typeof saved === 'object' ? saved : {}),
@@ -11151,7 +11436,7 @@ function _validBackup(d){
     if(k in d && (!Array.isArray(d[k]) || d[k].some(v => typeof v !== 'string'))) return false;
   }
   if(d.catIds && (d.catIds.length !== d.categories.length || new Set(d.catIds).size !== d.catIds.length || d.catIds.some(id=>!id))) return false;
-  for(const k of ['catColors','catOblig','incomeTagColors','specPlan','listsMeta','telegramNotifs']){
+  for(const k of ['catColors','catOblig','incomeTagColors','specPlan','listsMeta','telegramNotifs','insightPrefs']){
     if(k in d && !obj(d[k])) return false;
   }
   for(const k of Object.keys(_backupGroups)){
@@ -12089,6 +12374,8 @@ function fillTestData(){
 // listsMeta — вклады задваивались при заливке демо, а старые метки списков
 // при повторном подключении синка не давали списку с Drive победить дефолтный.
 function doClearData(){
+  uiSet('voidInsightHistory','[]');
+  DB.insightPrefs={updatedAt:0,types:{},sensitivity:'normal'};
   ['expenses','incomes','assets','templates','deposits','investments','credits','plannedEvents'].forEach(k => { DB[k] = []; });
   DB.limits      = {};
   DB.specPlan    = {};
@@ -12250,7 +12537,7 @@ async function syncRequest(action, data, opts) {
 // Приложение знает, какой Code.gs ему нужен (APPS_SCRIPT_VERSION), а скрипт
 // подписывает ответы своей версией. Расхождение раньше было невидимым: после
 // обновления приложения синк молча работал по-старому, без хэша и копий.
-const APPS_SCRIPT_VERSION = '11.9';
+const APPS_SCRIPT_VERSION = '11.10';
 let _remoteScriptVersion = uiGet('scriptVersion', '');
 function _verLess(a, b){ // '10.4' < '10.5'; '<10.5' — заведомо старый
   if(String(a).startsWith('<')) return true;
@@ -13610,6 +13897,10 @@ function mergePullData(d){
     | _mergeList(d, 'incomeTags', 'incomeTagColors')
     | _mergeList(d, 'incomeTagOrder', null);
   if(listsChanged) changed = true;
+  if(d.insightPrefs && (+d.insightPrefs.updatedAt||0)>(+DB.insightPrefs?.updatedAt||0)){
+    DB.insightPrefs=d.insightPrefs;
+    changed=true;
+  }
   if(_mergeTelegramNotifs(d)) changed = true;
 
   // Limits: 3-way через _lastSyncedLimits — удалённое берём только для месяцев,

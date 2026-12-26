@@ -408,6 +408,157 @@ function _telegramFmtSignedMoney(value) {
   return (value > 0 ? '+' : '') + _telegramFmtMoney(value);
 }
 
+// Общий расчёт клиента и Telegram.gs. Идентичность проверяет gs-check.
+function financialInsights(db, date, oneoff, oblig, limits){
+  const cfg=db.insightPrefs||{}, types=cfg.types||{}, ids=db.catIds||[], out=[];
+  const factor=cfg.sensitivity==='high'?0.5:cfg.sensitivity==='low'?1.5:1;
+  const [y,m,d]=date.split('-').map(Number), month=date.slice(0,7);
+  const days=new Date(Date.UTC(y,m,0)).getUTCDate();
+  const buckets=new Map();
+  for(let i=0;i<=6;i++){
+    const end=new Date(Date.UTC(y,m-i,0));
+    if(end.getUTCDate()>=d) buckets.set(end.toISOString().slice(0,7),{exp:[],inc:[],all:[]});
+  }
+  for(const kind of ['expenses','incomes']){
+    for(const e of db[kind]||[]){
+      if(!e || e._deleted || !(e.amount>0) || !Number.isFinite(+e.amount) || !/^\d{4}-\d\d-\d\d$/.test(e.date) || e.date>date) continue;
+      const b=buckets.get(e.date.slice(0,7)), day=+e.date.slice(-2);
+      if(!b || !day || day>d) continue;
+      const cat=e.catId?ids.indexOf(e.catId):e.cat;
+      const row={date:e.date,v:Math.round(e.amount*100),cat,name:String(kind==='expenses'?
+        e.comment|| (db.categories||[])[cat] || 'Расход':e.source||'Доход').slice(0,90)};
+      if(kind==='incomes'){ b.inc.push(row); continue; }
+      const resolved={...e,cat};
+      row.once=oneoff(resolved);
+      row.fixed=oblig(resolved);
+      b.all.push(row);
+      if(!row.once) b.exp.push(row);
+    }
+  }
+  const [now,...past]=Array.from(buckets.values());
+  const sum=rows=>rows.reduce((s,r)=>s+r.v,0);
+  const mean=values=>values.reduce((s,v)=>s+v,0)/values.length;
+  const significant=(a,b)=>b>0 && Math.abs(a-b)>=100000*factor && Math.abs(a-b)>=b*0.2*factor;
+  const top=rows=>rows.slice().sort((a,b)=>b.v-a.v).slice(0,5).map(r=>[r.date,r.name,r.v]);
+  const history=past.filter(b=>b.exp.length);
+  const incomeHistory=past.filter(b=>b.inc.length);
+  const both=history.filter(b=>b.inc.length);
+  // Суммы в копейках, доли и темпы в процентах. Для истории сохраняем только срез.
+  function add(type,id,title,a,b,rows,months,impact,opts={}){
+    const key=type+'/'+id;
+    if(types[type]===false || (cfg.hidden||{})[key]>=date || !Number.isFinite(a+b+impact)) return;
+    const important=!!opts.urgent || impact>=500000;
+    out.push({type,key,date,title,a,b,months,important,score:impact*(opts.urgent?3:1),
+      rows:top(rows),...opts});
+  }
+  const total=sum(now.exp), inc=sum(now.inc);
+  const baseline=history.length>=3?mean(history.map(b=>sum(b.exp))):0;
+  const changes=[];
+  for(const [cat,id] of ids.entries()){
+    if(!id) continue;
+    const name=String((db.categories||[])[cat]||'Категория').slice(0,80);
+    const select=rows=>rows.filter(r=>r.cat===cat);
+    const rows=select(now.exp), a=sum(rows);
+    const values=history.map(b=>sum(select(b.exp)));
+    if(total && values.filter(Boolean).length>=3){
+      const b=mean(values);
+      if(significant(a,b)){
+        add(a>b?'rise':'fall',id,name+(a>b?' · расходы выросли':' · расходы снизились'),a,b,rows,values.length,Math.abs(a-b),
+          {prior:top(history.flatMap(h=>select(h.exp)))});
+      }
+      if(a>b) changes.push({name,delta:a-b,rows});
+    }
+    const all=select(now.all), spent=sum(all), limit=Math.round((limits[cat]||0)*100);
+    if(limit>0 && spent>0 && (spent>limit || (d<days && spent>=limit*0.8 && spent*days>limit*d))){
+      add('limit',id,name+(spent>limit?' · лимит превышен':' · риск превышения лимита'),
+        spent,limit,all,0,Math.max(spent-limit,spent*(days-d)/days,1),{urgent:true,
+          daily:spent<=limit && d<days?Math.floor((limit-spent)/(days-d+1)):null});
+    }
+  }
+  if(total>baseline && significant(total,baseline) && changes.length){
+    const leaders=changes.sort((a,b)=>b.delta-a.delta).slice(0,3);
+    add('drivers','','Что увеличило расходы · '+leaders.map(c=>c.name).join(', '),total,baseline,
+      leaders.flatMap(c=>c.rows),history.length,total-baseline,{drivers:leaders.map(c=>[c.name,c.delta])});
+  }
+  function compare(type,label,rows,groups,metric=sum){
+    if(!rows.length || groups.length<3) return;
+    const vals=groups.map(metric);
+    if(vals.filter(v=>v>0).length<3) return;
+    const a=metric(rows), b=mean(vals);
+    const impact=Math.abs(a-b)*(type==='check'?rows.length:1);
+    if(type==='fixed' && a<=b) return;
+    if(impact>=100000*factor && Math.abs(a-b)>=b*0.2*factor)
+      add(type,'',label+(a>b?' выросли':' снизились'),a,b,rows,groups.length,impact,{prior:top(groups.flat())});
+  }
+  const fixed=r=>r.fixed, small=r=>r.v<=50000;
+  compare('fixed','Обязательные расходы',now.exp.filter(fixed),history.map(h=>h.exp.filter(fixed)));
+  compare('small','Траты до 500 ₽',now.exp.filter(small),history.map(h=>h.exp.filter(small)));
+  if(now.exp.length>=3) compare('check','Расходы на одну покупку',now.exp,
+    history.filter(h=>h.exp.length>=3).map(h=>h.exp),rows=>sum(rows)/rows.length);
+  compare('income','Доходы',now.inc,incomeHistory.map(h=>h.inc));
+  if(total && inc && both.length>=3){
+    const e=mean(both.map(h=>sum(h.exp))), i=mean(both.map(h=>sum(h.inc)));
+    const er=100*(total/e-1), ir=100*(inc/i-1);
+    const extra=total-inc*e/i;
+    const parts={percent:true,incomes:top(now.inc),amounts:[total,e,inc,i]};
+    if(er>0 && er-ir>=10*factor && extra>=100000*factor)
+      add('pace','','Расходы растут быстрее доходов',er,ir,now.exp,both.length,extra,{...parts,urgent:true});
+    const a=100*(1-total/inc), b=100*(1-e/i);
+    if(Math.abs(a-b)>=5*factor && Math.abs(extra)>=100000*factor)
+      add('share','','Доля сохранённого дохода '+(a>b?'выросла':'снизилась'),a,b,now.exp,both.length,Math.abs(extra),parts);
+  }
+  // Сопоставляем с крупнейшими обычными покупками категории за прошлые периоды.
+  // Иначе регулярная аренда каждую неделю оказывается «нетипичной».
+  if(history.length>=3){
+    const checks=history.flatMap(h=>h.exp);
+    const typical=new Map();
+    for(const cat of new Set(checks.map(r=>r.cat))){
+      const peaks=history.map(h=>h.exp.filter(r=>r.cat===cat).reduce((a,r)=>!a||a.v<r.v?r:a,null)).filter(Boolean);
+      if(peaks.length>=3) typical.set(cat,peaks);
+    }
+    for(const once of [true,false]){
+      for(const r of now.all.filter(r=>r.once===once).sort((a,b)=>b.v-a.v)){
+        const samples=typical.get(r.cat);
+        if(!samples && (!once || r.fixed)) continue;
+        const base=samples||checks, usual=sum(base)/base.length;
+        if(!usual || r.v<usual*(1+3*factor) || r.v-usual<100000*factor) continue;
+        add('large',once?'once':'regular',once?'Крупная разовая покупка':'Нетипично крупная покупка',
+          r.v,usual,[r],samples?samples.length:history.length,r.v-usual,{prior:top(base),peaks:!!samples});
+        break;
+      }
+    }
+  }
+  if(baseline && d>=14 && total){
+    const weekdays=Array.from({length:7},()=>({count:0,rows:[]}));
+    for(let n=1;n<=d;n++) weekdays[new Date(Date.UTC(y,m-1,n)).getUTCDay()].count++;
+    for(const r of now.exp) weekdays[new Date(r.date+'T00:00:00Z').getUTCDay()].rows.push(r);
+    const ranked=weekdays.map(({count,rows},day)=>({day,rows,avg:sum(rows)/count})).sort((a,b)=>b.avg-a.avg);
+    const w=ranked[0], base=baseline/d;
+    if(new Set(w.rows.map(r=>r.date)).size>=2 && w.avg>ranked[1].avg && w.avg>base && significant(w.avg,base))
+      add('weekday','', 'Самый затратный день · '+['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'][w.day],
+        w.avg,base,w.rows,history.length,w.avg-base);
+  }
+  return out.sort((a,b)=>b.score-a.score);
+}
+
+function _telegramInsights(db,date){
+  const maps=db.limits||{}, key=Object.keys(maps).filter(k=>k<=date.slice(0,7)).sort().pop();
+  const map=maps[key]||{};
+  const limits=Array.isArray(map)?map:(db.catIds||[]).map(id=>map[id]||0);
+  return financialInsights(db,date,e=>_telegramIsOneoff(db,e),e=>_telegramIsOblig(db,e),limits);
+}
+
+function _telegramInsightText(db,date){
+  const rows=_telegramInsights(db,date).slice(0,3);
+  if(!rows.length) return '';
+  return '\n\nНаблюдения за месяц\n'+rows.map(r=>{
+    const fmt=v=>r.percent?v.toFixed(2).replace('.',',')+'%':_telegramFmtMoney(v/100);
+    const comparison=r.type==='pace'?'расходы '+fmt(r.a)+', доходы '+fmt(r.b):
+      fmt(r.a)+(r.type==='limit'?' из ':' вместо ')+fmt(r.b);
+    return '• '+r.title.replace(/[\r\n]/g,' ')+' — '+comparison;
+  }).join('\n');
+}
+
 function _telegramSummaryCandidates(db, dayKey, slot) {
   if (slot !== 'evening' || !_telegramCalDate(dayKey)) return [];
   const out = [];
@@ -428,10 +579,10 @@ function _telegramSummaryCandidates(db, dayKey, slot) {
   if (date.getUTCDay() === 0) {
     const from = _telegramCalAddDays(dayKey, -6);
     const weekly = _telegramFactTotals(db, from, dayKey);
-    const categories = {};
+    const categories = Object.create(null);
     (db.expenses || []).forEach(function(expense) {
       if (!expense || expense._deleted || !_telegramCalDate(expense.date) || expense.date < from || expense.date > dayKey) return;
-      const index = Number(expense.cat);
+      const index = expense.catId ? (db.catIds || []).indexOf(expense.catId) : Number(expense.cat);
       const name = (db.categories || [])[index] || 'Без категории';
       if (!categories[name]) categories[name] = 0;
       categories[name] += Number(expense.amount) || 0;
@@ -445,7 +596,8 @@ function _telegramSummaryCandidates(db, dayKey, slot) {
         '\nРасходы: ' + weekly.expenseCount + ' · ' + _telegramFmtMoney(weekly.expenses) +
         '\nДоходы: ' + weekly.incomeCount + ' · ' + _telegramFmtMoney(weekly.incomes) +
         '\nБаланс: ' + _telegramFmtSignedMoney(weekly.balance) +
-        (top.length ? '\n' + top.map(function(item) { return item.name + ': ' + _telegramFmtMoney(item.amount); }).join('\n') : ''),
+        (top.length ? '\n' + top.map(function(item) { return item.name + ': ' + _telegramFmtMoney(item.amount); }).join('\n') : '') +
+        _telegramInsightText(db,dayKey),
       cooldownDays:0,
     });
   }

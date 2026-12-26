@@ -12,7 +12,7 @@ const FILE_DATA = 'nto_data.json';
 const SECRET = '';
 // Версия скрипта уходит в каждом JSON-ответе (v11.5): приложение сверяет её со
 // своей и в Настройках подсказывает, что скрипт пора переразвернуть.
-const VERSION = '11.9';
+const VERSION = '11.10';
 const BAK_PREFIX = 'nto_data.bak.';   // nto_data.bak.YYYY-MM-DD.json
 const BAK_KEEP = 7;                    // суточных копий храним столько
 
@@ -95,6 +95,10 @@ function saveData(content, force) {
         const currentDb = JSON.parse(file.getBlob().getDataAsString());
         let incomingDb = _preservePlannedEvents(currentDb, JSON.parse(content));
         incomingDb = _preserveTelegramNotifs(currentDb, incomingDb);
+        if (currentDb.insightPrefs && (!incomingDb.insightPrefs ||
+            (Number(currentDb.insightPrefs.updatedAt)||0) > (Number(incomingDb.insightPrefs.updatedAt)||0))) {
+          incomingDb.insightPrefs = currentDb.insightPrefs;
+        }
         if (typeof _mergeTelegramExpenses === 'function') {
           incomingDb = _mergeTelegramExpenses(currentDb, incomingDb);
         }

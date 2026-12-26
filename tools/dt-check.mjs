@@ -15,6 +15,82 @@ export function check(name, fn) { current.checks.push({ name, fn }); }
 
 const SUITES = [];
 
+suite(390,'Наблюдения',()=>{
+  check('порог, одинаковые дни, история, фильтры, приватность и настройки',async p=>{
+    const result=await p.evaluate(()=>{
+      let day='2026-12-10';
+      today=()=>day;
+      DB.categories=['<img src=x>']; DB.catIds=['a']; DB.limits={}; DB.incomes=[];
+      DB.expenses=['09','10','12'].map(m=>({catId:'a',amount:m==='12'?6000:5000,date:'2026-'+m+'-01'}));
+      renderInsights();
+      const checks=[document.querySelector('#ins-day').hidden];
+      DB.expenses.push({catId:'a',date:'2026-11-01',amount:5000},
+        {catId:'a',date:'2026-11-21',amount:6000},{catId:'a',date:'2026-12-11',amount:100,_deleted:true});
+      DB.expenses[2].amount=5999.99;
+      checks.push(!currentInsights().some(r=>r.type==='rise'));
+      DB.expenses[2].amount=6000;
+      renderInsights(); renderInsights();
+      const count=insightArchive.length;
+      checks.push(count>0 && count===insightList.length && insightList.some(r=>r.type==='rise'));
+      document.querySelector('#ins-day button').click();
+      checks.push(!document.querySelector('#ins-body img'));
+      openInsights(false,'Доходы');
+      checks.push(!document.querySelector('#ins-body .ins-row'));
+      openInsights();
+      document.body.classList.add('privacy-mode');
+      document.querySelector('#ins-body .ins-row').click();
+      checks.push(getComputedStyle(document.querySelector('.ins-track div')).visibility==='hidden',
+        getComputedStyle(document.querySelector('#ins-body .prv')).color==='rgba(0, 0, 0, 0)');
+      const key=insightList[0].key;
+      document.querySelector('#ins-body button:last-child').click();
+      day='2026-12-16'; refreshInsights();
+      checks.push(!insightList.some(r=>r.key===key) && insightArchive.length===count);
+      day='2026-12-17'; refreshInsights();
+      checks.push(insightList.some(r=>r.key===key) && insightArchive.length===2*count);
+      openInsights(true); document.querySelector('#ins-body .ins-row').click();
+      checks.push(!!document.querySelector('#ins-body .ins-track'));
+      insightSettings(); document.querySelector('#ins-body .sw-track').click();
+      checks.push(buildPayload().insightPrefs.types.rise===false && !currentInsights().some(r=>r.type==='rise'));
+      insightSettings('rise','low');
+      checks.push(!currentInsights().some(r=>r.type==='rise'));
+      const stamp=DB.insightPrefs.updatedAt;
+      mergePullData({insightPrefs:{updatedAt:stamp-1,sensitivity:'high'}});
+      checks.push(DB.insightPrefs.sensitivity==='low');
+      mergePullData({insightPrefs:{updatedAt:stamp+1,sensitivity:'high'}});
+      checks.push(DB.insightPrefs.sensitivity==='high');
+      const backup=JSON.parse(JSON.stringify(buildPayload()));
+      delete backup.insightPrefs;
+      _prepareRestoredData(backup,false);
+      checks.push(DB.insightPrefs.sensitivity==='high');
+      _prepareRestoredData({...backup,insightPrefs:{sensitivity:'normal',updatedAt:2}},true);
+      checks.push(DB.insightPrefs.sensitivity==='normal' && DB.insightPrefs.updatedAt>2);
+      DB.expenses=[];
+      day=_calAddDays('2026-12-10',89); refreshInsights();
+      checks.push(insightArchive.length===count*2);
+      day=_calAddDays(day,1); refreshInsights();
+      checks.push(insightArchive.length===count);
+      return checks;
+    });
+    eq(result.indexOf(false),-1,'индекс провала '+JSON.stringify(result));
+  });
+});
+
+for(const width of [390,1440]) suite(width,'Наблюдения на демо',()=>{
+  check('паритет с Telegram, геометрия, максимум десять строк',async p=>{
+    const ok=await p.evaluate(source=>{
+      showPage('stats');
+      const calc=new Function(source+'\nreturn _telegramInsights;')();
+      const date=today().slice(0,8)+'25';
+      const parity=JSON.stringify(currentInsights(date))===JSON.stringify(calc(DB,date));
+      openInsights();
+      const box=document.getElementById('ins-body');
+      return parity && document.querySelectorAll('#ins-stats .ins-row').length===Math.min(10,insightList.length)
+        && box.scrollWidth<=box.clientWidth+1 && document.body.scrollWidth<=innerWidth;
+    },TELEGRAM_GS_SOURCE);
+    eq(ok,true,'список и расчёт');
+  });
+},{demo:true});
+
 suite(390, 'Свободные деньги до зарплаты', () => {
   check('общий снимок, операции со следующего дня и переводы', async p => {
     const got = await p.evaluate(() => {
@@ -4371,12 +4447,12 @@ suite(390, 'идеи v1.83.0', () => {
       DB.syncUrl = 'http://sync.test/x'; renderSettings();
       const row = () => document.getElementById('sync-script-version').textContent;
       _noteScriptVersion('10.4'); res.old = row();
-      _noteScriptVersion('11.9'); res.cur = row();
+      _noteScriptVersion('11.10'); res.cur = row();
       res.less = [_verLess('10.4', '10.5'), _verLess('10.5', '10.5'), _verLess('10.10', '10.9'), _verLess('<10.5', '10.5')].join(',');
       const realFetch = window.fetch;
       window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true }) });
       await syncRequest('ping'); res.legacy = _remoteScriptVersion + '|' + row();
-      window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true, version: '11.9' }) });
+      window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true, version: '11.10' }) });
       await syncRequest('push', {}); res.signed = _remoteScriptVersion;
       // полный pull — файл данных без подписи: версию не трогает
       window.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ expenses: [] }) });
@@ -4386,13 +4462,13 @@ suite(390, 'идеи v1.83.0', () => {
       DB.syncUrl = ''; renderSettings();
       return res;
     });
-    if (!/v10\.4 · нужен v11\.9, обновите/.test(got.old)) throw new Error('старый скрипт: ' + got.old);
-    if (!/v11\.9 ✓/.test(got.cur)) throw new Error('актуальный скрипт: ' + got.cur);
+    if (!/v10\.4 · нужен v11\.10, обновите/.test(got.old)) throw new Error('старый скрипт: ' + got.old);
+    if (!/v11\.10 ✓/.test(got.cur)) throw new Error('актуальный скрипт: ' + got.cur);
     eq(got.less, 'true,false,false,true', 'сравнение версий');
     if (!/^<10\.5\|старый/.test(got.legacy)) throw new Error('ответ без version → старый: ' + got.legacy);
-    eq(got.signed, '11.9', 'версия из подписанного ответа');
-    eq(got.afterPull, '11.9', 'файл данных версию не сбивает');
-    eq(got.stored, '11.9', 'версия сохранена между запусками');
+    eq(got.signed, '11.10', 'версия из подписанного ответа');
+    eq(got.afterPull, '11.10', 'файл данных версию не сбивает');
+    eq(got.stored, '11.10', 'версия сохранена между запусками');
   });
 
   check('копии на Drive: список, восстановление, force-push', async p => {
@@ -4441,7 +4517,7 @@ suite(390, 'идеи v1.83.0', () => {
       closeModal('modal-backups');
       return document.getElementById('backups-list').textContent;
     });
-    if (!/разверните Apps Script v11\.9/.test(got)) throw new Error('подсказка: ' + got);
+    if (!/разверните Apps Script v11\.10/.test(got)) throw new Error('подсказка: ' + got);
   });
 
   check('в отчёте без прошлого года колонки «vs» нет', async p => {
@@ -4603,8 +4679,8 @@ suite(1280, 'Telegram-уведомления — настройки дескто
 });
 
 suite(390, 'Telegram-уведомления — данные и синхронизация', () => {
-  check('клиент ожидает Apps Script 11.9', async p => {
-    eq(await p.evaluate(() => APPS_SCRIPT_VERSION), '11.9', 'APPS_SCRIPT_VERSION');
+  check('клиент ожидает Apps Script 11.10', async p => {
+    eq(await p.evaluate(() => APPS_SCRIPT_VERSION), '11.10', 'APPS_SCRIPT_VERSION');
   });
   const keys = ['plannedExpenses','plannedIncomes','deposits','grace','splits','assets','investments','missedExpenses','dailySummary','weeklySummary','negativeForecast'];
   check('defaults независимы, все типы включены до общего opt-in и попадают в payload', async p => {

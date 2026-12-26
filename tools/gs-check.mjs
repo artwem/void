@@ -1369,6 +1369,45 @@ check('missed expenses: evening, активная запись и tombstone', ()
   eq(malformed.some(c => c.type === 'dailySummary'), true, 'повреждённые записи не блокируют сводку');
 });
 
+check('наблюдения: все типы, единый расчёт, настройки и воскресная сводка', () => {
+  const {context}=loadGs();
+  const html=readFileSync(join(ROOT,'index.html'),'utf8');
+  eq(html.includes(context.financialInsights.toString().replace(/\r/g,'')),true,'формулы клиента и бота');
+  const data={catIds:['a','b','c'],categories:['Дом','Кафе','Мелочи'],catOblig:{a:true},
+    expenses:[],incomes:[],limits:{'2026-11':{a:31000.55}}};
+  for(const m of ['09','10','11','12']){
+    const now=m==='12', date='2026-'+m+'-06';
+    const add=(catId,amount,day=date)=>data.expenses.push({catId,cat:2,amount,date:day});
+    add('a',now?15000:1000);
+    add('a',now?15000:1000,date.slice(0,8)+'13');
+    add('b',now?1000:5000);
+    for(let i=0;i<(now?5:1);i++) add('c',500);
+    add('b',80000,date.slice(0,8)+'21');
+    data.incomes.push({date,amount:now?25000:20000});
+  }
+  data.expenses.push({date:'2026-12-01',amount:999999,_deleted:true,catId:'a'},
+    {date:'2026-12-02',amount:90000,catId:'b',oneoff:true});
+  const rows=()=>context._telegramInsights(data,'2026-12-20');
+  eq([...new Set(rows().map(r=>r.type))].sort().join(','),'check,drivers,fall,fixed,income,large,limit,pace,rise,share,small,weekday','12 типов');
+  eq(rows().find(r=>r.type==='fall').b,500000,'без будущих дат и разовых');
+  eq(rows().find(r=>r.type==='limit').daily,8337,'остаток в копейках на 12 дней вниз');
+  const usual=structuredClone(data);
+  usual.expenses=usual.expenses.filter(e=>!e.oneoff);
+  for(const e of usual.expenses) if(e.catId==='a') e.amount=35000;
+  eq(context._telegramInsights(usual,'2026-12-20').some(r=>r.type==='large'),false,'обычная аренда не аномалия');
+  const candidates=context._telegramSummaryCandidates(data,'2026-12-20','evening');
+  eq(candidates.map(r=>r.type).join(','),'missedExpenses,dailySummary,weeklySummary','нет отдельной рассылки');
+  eq(candidates[2].text.split('• ').length,4,'только три наблюдения');
+  eq(candidates[1].text.includes('Наблюдения'),false,'daily без наблюдений');
+  data.insightPrefs={types:{limit:false},hidden:{'fall/b':'2026-12-20'},updatedAt:10};
+  eq(rows().some(r=>['limit','fall'].includes(r.type)),false,'тип и скрытая карточка');
+  const old=loadGs({db:data});
+  for(const insightPrefs of [undefined,{updatedAt:9}]){
+    old.context.saveData(JSON.stringify({...data,insightPrefs}),false);
+    eq(old.state.db.insightPrefs.updatedAt,10,'старый push не сбрасывает настройки');
+  }
+});
+
 function summaryDb() {
   return {
     categories:['Продукты','Кафе','Транспорт','Одежда'], catIds:['c0','c1','c2','c3'], plannedEvents:[{ id:'plan', type:'expense', amount:99999, startDate:'2026-12-20' }],
@@ -1604,7 +1643,7 @@ check('полный morning/evening run: отдельные сообщения, 
   eq(payloads.some(p => p.text.includes('Сводка за')), false, 'dailySummary выключен');
   eq(payloads.length, 4, 'выключенные daily/missed не добавляют вечерние сообщения');
   const result = JSON.parse(post(context, { action:'ping' }).getData());
-  eq(result.version, '11.9', 'backend version');
+  eq(result.version, '11.10', 'backend version');
 });
 
 check('старый клиент не затирает Telegram-настройки, явное поле и force сохраняют семантику', () => {
