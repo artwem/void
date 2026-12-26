@@ -457,6 +457,13 @@ function expenseFixture() {
   };
 }
 
+function pick(prompt, index, overrides = {}) {
+  const button = prompt.reply_markup.inline_keyboard.flat().at(index);
+  eq(Buffer.byteLength(button.callback_data) <= 64, true, 'размер callback');
+  return { id:'pick-'+index, from:{id:42}, message:message(prompt.text,{message_id:100}),
+    data:button.callback_data, ...overrides };
+}
+
 check('свободный текст без шаблонов проходит polling, повтор, stale push и отмену', () => {
   const fixture = {...expenseFixture(), templates:[], categories:['Еда','Транспорт и такси']};
   const updates = [
@@ -466,13 +473,21 @@ check('свободный текст без шаблонов проходит po
   ].map((message,i)=>({update_id:i+1,message}));
   const {context,state,calls} = loadGs({db:fixture,telegramResponses:{getUpdates:updates}});
   context.pollTelegramUpdates();
+  eq(state.db.expenses.length,0,'до выбора записей нет');
+  eq(calls.urlFetch.length,2,'один запрос выбора');
+  const prompt = sentPayload(calls,1);
+  eq(prompt.reply_markup.inline_keyboard.flat().map(b=>b.text).join('|'),'Еда|Транспорт и такси|Отменить ввод','актуальные категории');
+  updates.splice(0,updates.length,...[
+    pick(prompt,0,{from:{id:43}}),pick(prompt,0,{message:message('',{chat:{id:42,type:'group'}})}),
+    pick(prompt,1),pick(prompt,1),pick(prompt,0,{id:'again'})
+  ].map((callback_query,i)=>({update_id:5+i,callback_query})));
+  context.pollTelegramUpdates();
   eq(state.db.expenses.length,1,'одна запись');
   const rec = state.db.expenses[0];
   eq(rec.catId,'c2','стабильный id'); eq(rec.cat,1,'позиция');
   eq(rec.comment,'такси','название'); eq(rec.amount,450,'сумма');
   eq(rec.source,'telegram','источник');
-  eq(calls.urlFetch.length,2,'только polling и подтверждение');
-  const reply = sentPayload(calls,1);
+  const reply = sentPayload(calls,4);
   eq(reply.text.includes('Транспорт и такси'),true,'видна категория');
   const data = reply.reply_markup.inline_keyboard[0][0].callback_data;
   eq(data,'undo:'+rec.id,'отмена');
@@ -490,21 +505,77 @@ check('после удаления последней кнопки тексто�
   context._telegramRememberKeyboard(fixture);
   context._telegramHandleMessage(message('такси 15'));
   context._telegramHandleMessage(message('такси 16',{message_id:2}));
-  eq(sentPayload(calls).reply_markup.remove_keyboard,true,'убрана клавиатура');
-  eq(calls.urlFetch.length,3,'одно обновление и два подтверждения');
+  context._telegramPick(pick(sentPayload(calls,0),0));
+  context._telegramPick(pick(sentPayload(calls,1),1));
+  eq(sentPayload(calls,3).reply_markup.remove_keyboard,true,'убрана клавиатура');
+  eq(calls.urlFetch.length,9,'одно обновление и два подтверждения с обработкой callback');
   eq(state.db.expenses.length,2,'оба расхода сохранены');
 });
 
-check('текст с копейками, явной категорией и именем шаблона после перестановки', () => {
-  const fixture = {...expenseFixture(),categories:['Такси','Еда'],catIds:['c2','c1']};
-  const {context,state} = loadGs({db:fixture});
+check('независимые черновики, копейки, выбор после перестановки и смены дня', () => {
+  let now = Date.parse('2026-11-12T20:59:00Z');
+  const fixture = expenseFixture();
+  const {context,state,calls} = loadGs({db:fixture,now:()=>now});
   context._telegramRememberKeyboard(fixture);
-  context._telegramHandleMessage(message(' КОФЕ 125,05 ₽ '));
-  context._telegramHandleMessage(message('еда: обед в кафе 10.5',{message_id:2}));
-  const [a,b] = state.db.expenses;
+  [' КОФЕ 125,05 ₽ ','10.5 обед в кафе','450','450 такси','Такси 120'].forEach((text,i)=>
+    context._telegramHandleMessage(message(text,{message_id:i+1})));
+  eq(state.db.expenses.length,0,'даже точное совпадение ждёт выбора');
+  state.files['file-1'].content=JSON.stringify({...fixture,categories:['Такси','Еда'],catIds:['c2','c1']});
+  now += 120000;
+  for (const i of [2,0,1,3,4]) context._telegramPick(pick(sentPayload(calls,i),0));
+  const [empty,a,b,c,d] = state.db.expenses;
+  eq(empty.comment,'','пустой комментарий'); eq(empty.amount,450,'только сумма');
+  eq(empty.date,'2026-11-12','дата ввода');
   eq(a.cat,1,'индекс по catId'); eq(a.amount,125.05,'своя сумма');
   eq(a.comment,'КОФЕ','свой текст'); eq(a.oneoff,null,'без флагов шаблона');
   eq(b.comment,'обед в кафе','комментарий'); eq(b.amount,10.5,'точка'); eq(b.catId,'c1','категория');
+  eq(c.comment,'такси','сумма в начале'); eq(d.catId,'c1','выбор важнее текста');
+});
+
+check('отмена ввода, удаление категории и истечение срока кнопок', () => {
+  let now = Date.now();
+  const fixture = expenseFixture();
+  const {context,state,calls} = loadGs({db:fixture,now:()=>now});
+  for (let i=1;i<=3;i++) context._telegramHandleMessage(message('0,01',{message_id:i}));
+  const prompts = [0,1,2].map(i=>sentPayload(calls,i));
+  context._telegramPick(pick(prompts[0],-1));
+  context._telegramPick(pick(prompts[0],0));
+  context._telegramHandleMessage(message('0,01'));
+  eq(state.properties['operation:message:42:1'],undefined,'отмена окончательна');
+  state.files['file-1'].content=JSON.stringify({...fixture,categories:['Новая','Такси'],catIds:['new','c2']});
+  context._telegramPick(pick(prompts[1],0));
+  eq(state.db.expenses.length,0,'замена по индексу запрещена');
+  context._telegramPick(pick(prompts[1],1));
+  eq(state.db.expenses[0].amount,0.01,'другая кнопка работает');
+  now += 86400000;
+  context._telegramPick(pick(prompts[2],1));
+  eq(state.db.expenses.length,1,'просроченная кнопка не пишет');
+});
+
+check('длинный список категорий листается без записи расходов', () => {
+  const categories = Array.from({length:21},(_,i)=>'Категория '+i);
+  const {context,state,calls} = loadGs({db:{categories,catIds:categories.map((_,i)=>'id'+i),expenses:[]}});
+  context._telegramHandleMessage(message('450'));
+  const first = sentPayload(calls);
+  context._telegramPick(pick(first,-2));
+  const second = JSON.parse(calls.urlFetch.at(-1).options.payload);
+  eq(second.reply_markup.inline_keyboard.flat().map(b=>b.text).join('|'),'Категория 20|Назад|Отменить ввод','вторая страница');
+  eq(state.db.expenses.length,0,'пока черновик');
+  context._telegramPick(pick(second,0));
+  eq(state.db.expenses[0].catId,'id20','выбор со второй страницы');
+});
+
+check('сбой Drive и просроченный ответ Telegram допускают повтор выбора', () => {
+  let fail = true;
+  const {context,state,calls} = loadGs({db:expenseFixture(),failWrite:()=>fail,failTelegram:m=>m==='answerCallbackQuery'});
+  context._telegramHandleMessage(message('450'));
+  const query = pick(sentPayload(calls),1);
+  context._telegramPick(query);
+  eq(state.db.expenses.length,0,'сбой');
+  fail = false;
+  context._telegramPick(query);
+  context._telegramPick(query);
+  eq(state.db.expenses.length,1,'один расход');
 });
 
 check('неясная категория, устаревшие кнопки и некорректные суммы не создают расходов', () => {
@@ -514,7 +585,7 @@ check('неясная категория, устаревшие кнопки и �
     'кофе 1 200','кофе 99999999999999999','/start 10','кофе 12abc','кофе 10\nтакси 20']
     .forEach((text,i)=>context._telegramHandleMessage(message(text,{message_id:i+1})));
   eq(state.db.expenses.length,0,'нет записей');
-  eq(sentPayload(calls).text.includes('Транспорт и такси'),true,'подсказка с категориями');
+  eq(calls.urlFetch.filter(c=>JSON.parse(c.options.payload).reply_markup?.inline_keyboard).length,2,'только корректные суммы получают кнопки');
 });
 
 check('расход из шаблона сохраняет копейки, категорию и московскую дату', () => {
@@ -1533,7 +1604,7 @@ check('полный morning/evening run: отдельные сообщения, 
   eq(payloads.some(p => p.text.includes('Сводка за')), false, 'dailySummary выключен');
   eq(payloads.length, 4, 'выключенные daily/missed не добавляют вечерние сообщения');
   const result = JSON.parse(post(context, { action:'ping' }).getData());
-  eq(result.version, '11.8', 'backend version');
+  eq(result.version, '11.9', 'backend version');
 });
 
 check('старый клиент не затирает Telegram-настройки, явное поле и force сохраняют семантику', () => {

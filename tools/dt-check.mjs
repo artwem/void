@@ -4302,12 +4302,12 @@ suite(390, 'идеи v1.83.0', () => {
       DB.syncUrl = 'http://sync.test/x'; renderSettings();
       const row = () => document.getElementById('sync-script-version').textContent;
       _noteScriptVersion('10.4'); res.old = row();
-      _noteScriptVersion('11.8'); res.cur = row();
+      _noteScriptVersion('11.9'); res.cur = row();
       res.less = [_verLess('10.4', '10.5'), _verLess('10.5', '10.5'), _verLess('10.10', '10.9'), _verLess('<10.5', '10.5')].join(',');
       const realFetch = window.fetch;
       window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true }) });
       await syncRequest('ping'); res.legacy = _remoteScriptVersion + '|' + row();
-      window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true, version: '11.8' }) });
+      window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true, version: '11.9' }) });
       await syncRequest('push', {}); res.signed = _remoteScriptVersion;
       // полный pull — файл данных без подписи: версию не трогает
       window.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ expenses: [] }) });
@@ -4317,13 +4317,13 @@ suite(390, 'идеи v1.83.0', () => {
       DB.syncUrl = ''; renderSettings();
       return res;
     });
-    if (!/v10\.4 · нужен v11\.8, обновите/.test(got.old)) throw new Error('старый скрипт: ' + got.old);
-    if (!/v11\.8 ✓/.test(got.cur)) throw new Error('актуальный скрипт: ' + got.cur);
+    if (!/v10\.4 · нужен v11\.9, обновите/.test(got.old)) throw new Error('старый скрипт: ' + got.old);
+    if (!/v11\.9 ✓/.test(got.cur)) throw new Error('актуальный скрипт: ' + got.cur);
     eq(got.less, 'true,false,false,true', 'сравнение версий');
     if (!/^<10\.5\|старый/.test(got.legacy)) throw new Error('ответ без version → старый: ' + got.legacy);
-    eq(got.signed, '11.8', 'версия из подписанного ответа');
-    eq(got.afterPull, '11.8', 'файл данных версию не сбивает');
-    eq(got.stored, '11.8', 'версия сохранена между запусками');
+    eq(got.signed, '11.9', 'версия из подписанного ответа');
+    eq(got.afterPull, '11.9', 'файл данных версию не сбивает');
+    eq(got.stored, '11.9', 'версия сохранена между запусками');
   });
 
   check('копии на Drive: список, восстановление, force-push', async p => {
@@ -4372,7 +4372,7 @@ suite(390, 'идеи v1.83.0', () => {
       closeModal('modal-backups');
       return document.getElementById('backups-list').textContent;
     });
-    if (!/разверните Apps Script v11\.8/.test(got)) throw new Error('подсказка: ' + got);
+    if (!/разверните Apps Script v11\.9/.test(got)) throw new Error('подсказка: ' + got);
   });
 
   check('в отчёте без прошлого года колонки «vs» нет', async p => {
@@ -4534,8 +4534,8 @@ suite(1280, 'Telegram-уведомления — настройки дескто
 });
 
 suite(390, 'Telegram-уведомления — данные и синхронизация', () => {
-  check('клиент ожидает Apps Script 11.8', async p => {
-    eq(await p.evaluate(() => APPS_SCRIPT_VERSION), '11.8', 'APPS_SCRIPT_VERSION');
+  check('клиент ожидает Apps Script 11.9', async p => {
+    eq(await p.evaluate(() => APPS_SCRIPT_VERSION), '11.9', 'APPS_SCRIPT_VERSION');
   });
   const keys = ['plannedExpenses','plannedIncomes','deposits','grace','splits','assets','investments','missedExpenses','dailySummary','weeklySummary','negativeForecast'];
   check('defaults независимы, все типы включены до общего opt-in и попадают в payload', async p => {

@@ -60,7 +60,10 @@ function pollTelegramUpdates() {
       if (_telegramAllowed(update.message.from, update.message.chat)) _telegramHandleMessage(update.message);
     } else if (update.callback_query) {
       const query = update.callback_query;
-      if (_telegramAllowed(query.from, query.message && query.message.chat)) _telegramUndo(query);
+      if (_telegramAllowed(query.from, query.message && query.message.chat)) {
+        if (String(query.data || '').startsWith('pick:')) _telegramPick(query);
+        else _telegramUndo(query);
+      }
     }
     props.setProperty('TELEGRAM_UPDATE_OFFSET', String(update.update_id + 1));
   });
@@ -817,40 +820,96 @@ function _telegramCleanupMarkers(props, now) {
   });
 }
 
-function _telegramTextExpense(text, db) {
+function _telegramTextExpense(text) {
   if (text.length > 300 || /[\r\n]/.test(text)) return null;
-  const match = text.trim().match(/^(.+?)\s+(\d{1,12})(?:[.,](\d{1,2}))?\s*₽?$/);
-  if (!match) return null;
-  const cents = Number(match[2]) * 100 + Number(((match[3] || '') + '00').slice(0, 2));
-  const label = match[1].trim();
-  if (!cents || /^\//.test(label) || /[—–+\-₽]$|(?:^|\s)\d+$/.test(label)) return null;
-  const colon = label.indexOf(':');
-  const name = (colon < 0 ? label : label.slice(0, colon)).trim().toLowerCase();
-  const comment = label.slice(colon + 1).trim();
-  if (!name || !comment) return null;
-
-  const categories = (db.categories || []).map(function(c) { return c.trim().toLowerCase(); });
-  const ids = db.catIds || [];
-  let candidates = [];
-  categories.forEach(function(c, i) { if (c === name) candidates.push(i); });
-  if (!candidates.length && colon < 0) {
-    (db.templates || []).forEach(function(t) {
-      if (t._deleted || String(t.name).trim().toLowerCase() !== name) return;
-      const index = t.catId ? ids.indexOf(t.catId) : t.cat;
-      if (candidates.indexOf(index) < 0) candidates.push(index);
-    });
-    if (!candidates.length && name.length >= 3) {
-      categories.forEach(function(c, i) {
-        if (c.split(/[\s,+/()–—-]+/).includes(name)) candidates.push(i);
-      });
-    }
-  }
-  const cat = candidates[0];
-  if (candidates.length !== 1 || !ids[cat] || !categories[cat]) return null;
-  return { name: comment, amount: cents / 100, cat: cat, catId: ids[cat] };
+  const input = text.trim();
+  const first = input.match(/^(\d{1,12})(?:[.,](\d{1,2}))?\s*₽?(?:\s+(.+))?$/);
+  const last = !first && input.match(/^(.+?)\s+(\d{1,12})(?:[.,](\d{1,2}))?\s*₽?$/);
+  if (!first && !last) return null;
+  const comment = first ? (first[3] || '') : last[1].trim();
+  if (first ? /^\d+(?:[.,]\d+)?(?:\s|$)/.test(comment) :
+      /^\/|[—–+\-₽]$|(?:^|\s)\d+$/.test(comment)) return null;
+  const cents = Number(first ? first[1] : last[2]) * 100 +
+    Number((((first ? first[2] : last[3]) || '') + '00').slice(0, 2));
+  return cents ? { name: comment, amount: cents / 100 } : null;
 }
 
-function _telegramAddExpense(message, freeText) {
+function _telegramCategoryButtons(messageId, operation, db, page) {
+  const prefix = 'pick:' + messageId + ':' + operation.id + ':';
+  const ids = operation.draft.ids;
+  const rows = [];
+  const start = page * 20;
+  ids.slice(start, start + 20).forEach(function(id, i) {
+    const name = (db.categories || [])[(db.catIds || []).indexOf(id)];
+    if (!name) return;
+    if (!rows.length || rows[rows.length - 1].length === 2) rows.push([]);
+    rows[rows.length - 1].push({ text: name, callback_data: prefix + (start + i) });
+  });
+  const nav = [];
+  if (page > 0) nav.push({ text: 'Назад', callback_data: prefix + 'p' + (page - 1) });
+  if (start + 20 < ids.length) nav.push({ text: 'Ещё', callback_data: prefix + 'p' + (page + 1) });
+  if (nav.length) rows.push(nav);
+  rows.push([{ text: 'Отменить ввод', callback_data: prefix + 'x' }]);
+  return { inline_keyboard: rows };
+}
+
+function _telegramPrompt(message, db) {
+  const draft = _telegramTextExpense(message.text);
+  if (!draft) return _telegramHelp(message, db, 0, true);
+  draft.ids = (db.catIds || []).filter(function(id, i) { return id && (db.categories || [])[i]; });
+  if (!draft.ids.length) return _telegramApi('sendMessage', {
+    chat_id: message.chat.id, text: 'Синхронизируйте категории приложения с Drive и отправьте сумму ещё раз.',
+  });
+
+  const key = 'message:' + message.chat.id + ':' + message.message_id;
+  const props = PropertiesService.getScriptProperties();
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(10000);
+    const now = new Date();
+    _telegramCleanupMarkers(props, now);
+    if (props.getProperty(key) || props.getProperty('operation:' + key)) return;
+    draft.date = Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    const operation = { id: Utilities.getUuid(), createdAt: now.getTime(), draft: draft };
+    props.setProperty('operation:' + key, JSON.stringify(operation));
+    try {
+      _telegramApi('sendMessage', {
+        chat_id: message.chat.id,
+        text: _telegramFmtMoney(draft.amount) + (draft.name ? ' · ' + draft.name : '') + '\nВыберите категорию',
+        reply_markup: _telegramCategoryButtons(message.message_id, operation, db, 0),
+      });
+    } catch(err) {
+      props.deleteProperty('operation:' + key);
+      throw err;
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function _telegramPick(query) {
+  const msg = query.message;
+  if (!_telegramAllowed(query.from, msg && msg.chat)) return;
+  // Минутный polling может получить уже просроченный идентификатор callback.
+  try { _telegramApi('answerCallbackQuery', { callback_query_id: query.id }); } catch(_) {}
+  const match = String(query.data).match(/^pick:(\d+):([\w-]+):(x|p?\d+)$/);
+  if (!match) return;
+  const result = _telegramAddExpense({ chat: msg.chat, message_id: match[1] },
+    { id: match[2], index: match[3] });
+  if (!result) return;
+  try {
+    if (result.inline_keyboard) return _telegramApi('editMessageReplyMarkup', {
+      chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: result,
+    });
+    _telegramApi('editMessageText', {
+      chat_id: msg.chat.id, message_id: msg.message_id,
+      text: typeof result === 'string' ? result : 'Категория выбрана · ' + String(msg.text || '').split('\n')[0],
+      reply_markup: { inline_keyboard: [] },
+    });
+  } catch(_) {} // Повторное нажатие может прийти после изменения сообщения.
+}
+
+function _telegramAddExpense(message, choice) {
   const key = 'message:' + message.chat.id + ':' + message.message_id;
   const operationKey = 'operation:' + key;
   const lock = LockService.getScriptLock();
@@ -866,6 +925,9 @@ function _telegramAddExpense(message, freeText) {
     _telegramCleanupMarkers(props, now);
     const savedOperation = props.getProperty(operationKey);
     operation = savedOperation ? JSON.parse(savedOperation) : null;
+    if (choice && (!operation || operation.id !== choice.id))
+      return 'Ввод устарел. Отправьте сумму ещё раз.';
+    if (!choice && operation && operation.draft) return null;
     const notified = operation && operation.committed && operation.notifications &&
       operation.notifications.keyboard && operation.notifications.confirmation;
     if (notified || (!operation && (cache.get(key) || props.getProperty(key)))) return null;
@@ -877,26 +939,50 @@ function _telegramAddExpense(message, freeText) {
     if (rec) {
       operation.committed = true;
     } else if (!operation || !operation.committed) {
+      const draft = operation && operation.draft;
+      if (choice && !draft) return null;
+      if (choice && choice.index.startsWith('p')) {
+        const page = Number(choice.index.slice(1));
+        if (page * 20 >= draft.ids.length) return null;
+        return _telegramCategoryButtons(message.message_id, operation, db, page);
+      }
+      if (choice && choice.index === 'x') {
+        props.setProperty(key, String(now.getTime()));
+        props.deleteProperty(operationKey);
+        return 'Ввод отменён.';
+      }
       const text = String(message.text || '');
       const matches = (db.templates || []).filter(function(t) {
         return !t._deleted && _telegramTemplateLabel(t) === text;
       });
-      const entry = freeText ? _telegramTextExpense(text, db) : matches[0];
-      if (freeText && !entry) {
-        outcome = 'unknown';
-      } else if (!freeText && matches.length !== 1) {
+      let entry = matches[0];
+      if (draft) {
+        const catId = draft.ids[choice.index];
+        const cat = (db.catIds || []).indexOf(catId);
+        if (!catId || cat < 0 || !(db.categories || [])[cat]) {
+          _telegramApi('sendMessage', { chat_id: message.chat.id,
+            text: 'Категория недоступна. Выберите другую или отправьте сумму ещё раз.' });
+          return null;
+        }
+        entry = { name: draft.name, amount: draft.amount, cat: cat, catId: catId };
+      }
+      if (!draft && matches.length !== 1) {
         outcome = matches.length ? 'ambiguous' : 'changed';
       } else {
         rec = _telegramExpenseFromTemplate(entry, db, now);
         if (operation) {
           rec.id = operation.id;
-        } else {
+        }
+        if (draft) rec.date = draft.date;
+        if (!operation || draft) {
           operation = {
             id: rec.id,
-            label: _telegramTemplateLabel(entry) + (freeText ? ' · ' + db.categories[entry.cat] : ''),
+            label: draft ? _telegramFmtMoney(entry.amount) + ' · ' + db.categories[entry.cat] +
+              (entry.name ? ' · ' + entry.name : '') : _telegramTemplateLabel(entry),
+            draft: draft,
             committed: false,
             notifications: { keyboard: false, confirmation: false },
-            createdAt: now.getTime(),
+            createdAt: draft ? operation.createdAt : now.getTime(),
           };
           props.setProperty(operationKey, JSON.stringify(operation));
         }
@@ -913,6 +999,7 @@ function _telegramAddExpense(message, freeText) {
       }
     }
     if (operation && operation.committed) {
+      delete operation.draft;
       props.setProperty(operationKey, JSON.stringify(operation));
       try {
         cache.put(key, '1', 600);
@@ -933,7 +1020,6 @@ function _telegramAddExpense(message, freeText) {
   } finally {
     try { lock.releaseLock(); } catch(_) {}
   }
-  if (outcome === 'unknown') return _telegramHelp(message, db, 0, true);
   if (outcome === 'changed' || outcome === 'ambiguous') {
     _telegramApi('sendMessage', {
       chat_id: message.chat.id,
@@ -1061,7 +1147,8 @@ function _telegramHandleMessage(message) {
     return;
   }
   if (templates.length === 1 || (!navigation && /\d/.test(text) && !text.startsWith('/'))) {
-    _telegramAddExpense(message, !templates.length);
+    if (templates.length) _telegramAddExpense(message);
+    else _telegramPrompt(message, db);
     return;
   }
   _telegramHelp(message, db, navigation ? Number(navigation[2]) - 1 : 0, false);
@@ -1069,8 +1156,8 @@ function _telegramHandleMessage(message) {
 
 function _telegramHelp(message, db, page, rejected) {
   const keyboard = _telegramKeyboard(db, page);
-  let reply = rejected ? 'Расход не записан. Проверьте сумму и уточните категорию.\n' : '';
-  reply += 'Напишите название и сумму, например «такси 450», или укажите категорию явно: «Продукты: хлеб 65,50».';
+  let reply = rejected ? 'Расход не записан. Проверьте сумму.\n' : '';
+  reply += 'Отправьте сумму с комментарием или без него («450», «450 такси», «такси 450»), затем выберите категорию.';
   if (rejected || message.text === '/start') {
     reply += (db.categories || []).length ? '\nКатегории: ' + db.categories.join(', ').slice(0, 3000)
       : '\nСинхронизируйте категории приложения с Drive.';
