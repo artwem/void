@@ -258,6 +258,21 @@ export function near(actual, expected, what, tol = 1) {
 
 // ─── ПРОВЕРКИ ───────────────────────────────────────────────────────
 suite(390, 'офлайн-запуск PWA', () => {
+  check('ярлык календаря переживает первичную установку и открывается офлайн', async p=>{
+    const ctx = await p.browser().createBrowserContext();
+    try {
+      const tab = await ctx.newPage();
+      const url = new URL('./?tab=calendar',p.url()).href;
+      await tab.goto(url);
+      await tab.waitForFunction(()=>navigator.serviceWorker.controller && typeof renderCalendar==='function');
+      await tab.waitForNetworkIdle();
+      const selected = ()=>tab.evaluate(()=>!!document.querySelector('#page-calendar.active .today.selected'));
+      eq(await selected(),true,'календарь после установки');
+      await tab.setOfflineMode(true);
+      await tab.goto(url);
+      eq(await selected(),true,'календарь из кеша');
+    } finally { await ctx.close(); }
+  });
   check('изолированный профиль открывает приложение без сети после установки SW', async p => {
     const ctx = await p.browser().createBrowserContext();
     try {

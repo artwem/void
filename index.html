@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.103.0">
+<link rel="stylesheet" href="css/app.css?v=1.103.1">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -41,12 +41,16 @@
 
 <script>
 if (navigator.serviceWorker) {
+  let hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('./sw.js');
   // SW взял управление (skipWaiting + clients.claim). Перезагрузкой распоряжается
   // _onSwUpdated в init.js: сразу, если пользователь ничего не вводит, иначе —
   // по закрытию модалки или уходу в фон. До этого reload был безусловным и
   // срабатывал дважды (statechange + controllerchange).
   navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // При первой установке уже открыта свежая страница. Повторный запуск
+    // теряет разобранный ярлык и сбрасывает выбранную вкладку.
+    if(!hadController){ hadController = true; return; }
     window._swUpdated = true;
     if (typeof window._onSwUpdated === 'function') window._onSwUpdated();
   });
@@ -1657,7 +1661,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.103.0</div>
+        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.103.1</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -4016,6 +4020,8 @@ function _renderCalOverview(fc,month){
 }
 
 function renderCalendar(){
+  // Этот рендер уже обновляет индикатор. Повторный заменил бы кнопку под фокусом.
+  clearTimeout(_calTimer);
   if(!_calendarView) _calendarView = {y:currentMonth.y,m:currentMonth.m};
   const {y,m} = _calendarView;
   const month = _calDateStr(new Date(y,m,1,12)).slice(0,7);
@@ -13428,18 +13434,24 @@ function _safeToReload(){
   const a = document.activeElement;
   return !(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
 }
+function _reloadAfterSw(){
+  if(currentPage==='calendar'){
+    try { history.replaceState(null,'',location.pathname+'?tab=calendar'+location.hash); } catch(_){}
+  }
+  location.reload();
+}
 function _onSwUpdated(){
-  if(_safeToReload()) location.reload();
+  if(_safeToReload()) _reloadAfterSw();
   else _swReloadPending = true;
 }
 function _offerSwReload(){
   if(!_swReloadPending || _saveFailed || _restoring) return;
-  toastUndo('Приложение обновлено', () => location.reload(), 8000, 'Перезагрузить');
+  toastUndo('Приложение обновлено', _reloadAfterSw, 8000, 'Перезагрузить');
 }
 function _wireSwReload(){
   window._onSwUpdated = _onSwUpdated;
   if(window._swUpdated) _onSwUpdated(); // SW сменился раньше, чем дошли сюда
-  document.addEventListener('visibilitychange', () => { if(document.hidden && _swReloadPending && !_saveFailed && !_restoring) location.reload(); });
+  document.addEventListener('visibilitychange', () => { if(document.hidden && _swReloadPending && !_saveFailed && !_restoring) _reloadAfterSw(); });
 }
 
 // ─── ЕДИНЫЙ ЦИКЛ СИНХРОНИЗАЦИИ ───────────────────────────────────────
