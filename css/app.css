@@ -1061,6 +1061,17 @@ body.privacy-mode .prv *{color:transparent!important}
 .sc-steps button,.sc-return{padding:12px}
 .sc-steps button:disabled{opacity:.35}
 .sc-return{display:block;margin:auto}
+#screen-editor .sc-tabs{margin:14px 16px 0;padding:3px;background:var(--card);border-radius:var(--r)}
+#screen-editor .sc-tabs button{flex:1;min-height:38px;border-radius:var(--r-sm);font-size:clamp(12px,3.55vw,14px)}
+#screen-editor .sc-tabs button[aria-pressed=true],#sc-preview .sc-done{background:var(--text);color:var(--card)}
+#sc-preview{margin:auto;padding:0;border:0;width:100%;max-width:430px;max-height:100%;height:100%;background:var(--bg);color:var(--text);overscroll-behavior:contain}
+#sc-preview::backdrop{background:var(--bg)}
+#sc-preview .sc-top{position:sticky;top:0;z-index:10;background:var(--bg);padding:calc(6px + var(--tg-content-top,0px)) 0 6px;border-bottom:1px solid var(--border);font-size:13px}
+#sc-preview .sc-top button{font:500 14px var(--font-text);border:0;border-radius:var(--r-sm);padding:10px;cursor:pointer}
+#sc-preview .sc-return{margin:0;color:var(--text);background:none}
+#sc-preview #stats-tabs button:last-child{opacity:.55}
+@media(min-width:1000px){#sc-preview{max-width:min(1050px,100% - 64px)}}
+@media(min-width:1200px){#sc-preview{max-width:min(1050px,100% - 208px)}}
 .sc-tile{padding:14px 0;background:var(--card);border-radius:var(--r);font-size:15px}
 .sc-tile b{font-weight:600}
 .sc-sample .sc-tile{padding:16px;margin:10px 0;border:1px solid var(--border)}

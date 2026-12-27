@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.114.3">
+<link rel="stylesheet" href="css/app.css?v=1.114.4">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -280,6 +280,13 @@ if (navigator.serviceWorker) {
   </div>
   <div class="page-end"></div>
 </div>
+<dialog id="sc-preview" aria-label="Предпросмотр аналитики" oncancel="event.preventDefault();screenView(false)">
+  <div class="sc-top">
+    <button type="button" class="sc-return" onclick="screenView(false)">‹ К настройке</button>
+    <b>Просмотр</b>
+    <button type="button" class="sc-done" onclick="saveScreens()">Готово</button>
+  </div>
+</dialog>
 <div id="page-stats" class="page">
   <div class="hdr hdr-row"><h1>Аналитика</h1><button type="button" class="cal-icon quick-theme" aria-label="Сменить тему" onclick="settingsTheme();renderCurrentPage()"><svg class="st-icon" aria-hidden="true"><use href="#st-moon"/></svg></button><button type="button" class="cal-icon app-gear" onclick="showPage('settings',document.getElementById('nav-settings'))" aria-label="Настройки"><svg class="ico"><use href="#i-gear"/></svg></button></div>
   <div id="stats-controls">
@@ -1844,7 +1851,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.114.3</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.114.4</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -2805,6 +2812,7 @@ let _calcBack = 'assets';
 function openInCalc(p){ _calcPrefill = p || null; showPage('calc'); }
 
 function showPage(name,btn){
+  closeStatsPreview();
   const navs = Array.from(document.querySelectorAll('.nav-btn'));
   const prevIdx = navs.findIndex(b => b.classList.contains('active'));
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active','slide-l','slide-r'));
@@ -5735,7 +5743,7 @@ function refreshInsights(){
   const recent=new Set(insightArchive.filter(r=>r.date>week).map(r=>r.key));
   insightArchive=insightList.filter(r=>!recent.has(r.key)).concat(insightArchive);
   const next=JSON.stringify(insightArchive);
-  if(raw!==next) uiSet('voidInsightHistory',next);
+  if(raw!==next && !statsPreview.open) uiSet('voidInsightHistory',next);
 }
 function insightValue(r,v){
   return r.percent?'<span class="prv">'+v.toLocaleString('ru-RU',{maximumFractionDigits:2})+'%</span>':fmtH(v/100);
@@ -8002,16 +8010,21 @@ const statsSections={
 let statsTab=uiGet('statsTab','overview');
 if(!Object.hasOwn(statsSections,statsTab)) statsTab='overview';
 function setStatsTab(tab){
+  if(statsPreview.open){
+    screenStatsTab=tab;
+    renderStatsPreview();
+    return;
+  }
   statsTab=tab;
   uiSet('statsTab',tab);
   renderStats();
   window.scrollTo(0,0);
 }
-function layoutStats(){
-  _segActive([...document.querySelectorAll('#stats-tabs button')].map((btn,i)=>[btn,Object.keys(statsSections)[i]===statsTab]));
-  const panels=document.getElementById('stats-panels'), columns=statsSections[statsTab];
-  const rows=screenSaved.stats, ids=columns.flat();
-  const signature=statsTab+JSON.stringify(rows);
+function layoutStats(tab,rows){
+  _segActive([...document.querySelectorAll('#stats-tabs button')].map((btn,i)=>[btn,Object.keys(statsSections)[i]===tab]));
+  const panels=document.getElementById('stats-panels'), columns=statsSections[tab];
+  const ids=columns.flat();
+  const signature=tab+JSON.stringify(rows);
   const order=rows.map(r=>r.id).filter(id=>ids.includes(id));
   const visible=new Set(rows.filter(r=>r.on && ids.includes(r.id)).map(r=>r.id));
   if(panels.dataset.layout===signature) return visible;
@@ -8102,15 +8115,16 @@ function statShares(title,items,label,limit=Infinity){
   return '<b>'+title+'</b>'+(rows.slice(0,limit).join('')||'<p>Нет операций за период</p>')+more;
 }
 function renderStats(){
-  const visible=layoutStats();
+  const tab=statsPreview.open?screenStatsTab:statsTab;
+  const visible=layoutStats(tab,statsPreview.open?draftScreens().stats:screenSaved.stats);
   const expense=DB.expenses.some(e=>!e._deleted), income=DB.incomes.some(i=>!i._deleted);
-  const empty=statsTab==='income'?!income:statsTab==='expenses'?!expense:!expense && !income;
+  const empty=tab==='income'?!income:tab==='expenses'?!expense:!expense && !income;
   const prompts={
     overview:['Пока нечего сравнивать','Запишите расход или доход, чтобы увидеть итоги месяца.','Записать расход','startExpense()', '<button type="button" class="guide-link" onclick="openAddIncome()">Добавить доход</button>'],
     expenses:['Расходов пока нет','После первой записи здесь появятся суммы по категориям.','Записать расход','startExpense()'],
     income:['Доходов пока нет','Добавьте поступление, чтобы увидеть доходы по источникам.','Добавить доход','openAddIncome()']
   };
-  pagePrompt('stats',empty && visible.size?emptyCard(...prompts[statsTab]):'');
+  pagePrompt('stats',empty && visible.size?emptyCard(...prompts[tab]):'');
   document.getElementById('stats-panels').hidden=empty;
   if(empty) return;
   const now = new Date();
@@ -11586,20 +11600,20 @@ const screenCatalog={
     purchase:['Цена покупки','Оценить влияние на бюджет','#open-purchase-price-budget'],
     limits:['Лимиты','Продукты · 18 540 из 25 000 ₽','#limits-head,#cat-list',74]
   }},
-  stats:{name:'Аналитика',key:'Расходы · 58 540 ₽',action:'Годовой отчёт',anchor:'#stats-controls',blocks:{
-    summary:['Сводка','Доходы по источникам и расходы по категориям','#cw-summary'],
-    daily:['День за днём','Сравнение расходов по дням','#cw-daycompare','line'],
-    accuracy:['Точность прогноза','Прогноз и фактические расходы','#cw-accuracy'],
-    cushion:['Финансовая подушка','Хватит на 4,2 месяца','#cw-cushion',70],
-    insights:['Финансовые наблюдения','Расходы за неделю снизились на 12%','#ins-stats'],
-    search:['Поиск по тратам','Категория, сумма или комментарий','#cw-search'],
-    pie:['Структура расходов','Продукты · 32 % расходов','#cw-pie',32],
-    categories:['Категории','Расходы за период','#cw-categories'],
-    groups:['Расходы по группам','Обязательные · 26 900 ₽','#cw-grouped',46],
-    weekday:['Дни недели','Больше всего трат по субботам','#cw-weekday'],
-    trend:['Динамика доходов','Итого и в среднем','#cw-income','bars'],
-    sources:['Источники','Доходы за период','#cw-sources'],
-    tags:['Доходы по тегам','Зарплата · 85 000 ₽','#income-tags-chart-wrap',89]
+  stats:{name:'Аналитика',blocks:{
+    summary:['Финансовая сводка','','#cw-summary'],
+    daily:['День за днём','','#cw-daycompare'],
+    accuracy:['Прогноз расходов и точность прогноза','','#cw-accuracy'],
+    cushion:['Финансовая подушка','','#cw-cushion'],
+    insights:['Наблюдения за месяц','','#ins-stats'],
+    search:['Поиск по тратам','','#cw-search'],
+    pie:['Структура','','#cw-pie'],
+    categories:['По категориям','','#cw-categories'],
+    groups:['По группам и график расходов','','#cw-grouped'],
+    weekday:['Дни недели','','#cw-weekday'],
+    trend:['Динамика доходов','','#cw-income'],
+    sources:['Источники','','#cw-sources'],
+    tags:['Доходы по тегам','','#income-tags-chart-wrap']
   }},
   assets:{name:'Накопления',key:'Всего активов · 246 000 ₽',action:'Внести снимок',anchor:'#total-fx',blocks:{
     charts:['Динамика накоплений','За полгода +42 000 ₽','#assets-charts','line'],
@@ -11702,16 +11716,49 @@ stWide.addEventListener('change',()=>{
   const render={day:renderDay,budget:renderBudget,stats:renderStats,assets:renderAssets,calendar:renderCalendar};
   render[currentPage]?.();
 });
+const statsPreview=document.getElementById('sc-preview');
+let screenStatsTab=statsTab;
 function startScreenEditor(index){
+  screenStatsTab=statsTab;
   screenDraft={};
   screenPage=Object.keys(screenCatalog)[index] || 'day';
   screenView(false);
 }
+function draftScreens(){
+  return screenDraft[screenStorage()]??=readScreens();
+}
 function screenRows(){
-  const draft=screenDraft[screenStorage()]??=readScreens();
-  return draft[screenPage];
+  const draft=draftScreens();
+  if(screenPage!=='stats') return draft[screenPage];
+  const ids=statsSections[screenStatsTab].flat();
+  return draft.stats.filter(r=>ids.includes(r.id));
+}
+// Показываем саму страницу с её графиками, сохраняя единственный набор DOM-id.
+function renderStatsPreview(){
+  const page=document.getElementById('page-stats');
+  if(!statsPreview.open){
+    statsPreview.append(page);
+    page.querySelector('.hdr-row').append(document.getElementById('sync-widget'));
+    page.classList.add('active');
+    statsPreview.showModal();
+  }
+  renderStats();
+  for(const node of page.querySelectorAll(':scope > :not(#stats-controls),#stats-period,#stats-tabs button:last-child')) node.inert=true;
+  _fitVals(page);
+  statsPreview.scrollTop=0;
+}
+function closeStatsPreview(){
+  if(!statsPreview.open) return;
+  const page=document.getElementById('page-stats');
+  statsPreview.close();
+  document.getElementById('fab').before(document.getElementById('sync-widget'));
+  page.classList.remove('active');
+  for(const node of page.querySelectorAll(':scope > [inert],#stats-period,#stats-tabs button:last-child')) node.inert=false;
+  statsPreview.after(page);
+  screenPreview=false;
 }
 function screenView(preview){
+  if(!preview) closeStatsPreview();
   screenPreview=preview;
   renderScreenEditor();
   window.scrollTo(0,0);
@@ -11728,6 +11775,11 @@ function renderScreenEditor(){
   const icon=id=>'<svg class="st-icon" aria-hidden="true"><use href="#st-'+id+'"/></svg>';
   const head=`<div class="sc-top"><button type="button" class="dt-hide" aria-label="Назад" onclick="${screenPreview?'screenView(false)':'settingsBack()'}">${icon('back')}</button>
     <h2>${screenPreview?name:'Настройка экранов'}</h2><button type="button" class="sc-done" onclick="saveScreens()">Готово</button></div>`;
+  if(screenPreview && screenPage==='stats') return renderStatsPreview();
+  const stats=screenPage==='stats';
+  const tabs=stats?Object.keys(statsSections).map((tab,i)=>
+    `<button type="button" aria-pressed="${tab===screenStatsTab}" onclick="screenStatsTab='${tab}';renderScreenEditor()">${document.querySelectorAll('#stats-tabs button')[i].textContent}</button>`
+  ).join(''):'';
   if(screenPreview){
     screenEditor.innerHTML=head+`<button type="button" class="sc-return" onclick="screenView(false)">Вернуться к настройке</button>
       <div class="sc-sample"><small>Пример экрана</small><div class="sc-tile"><strong class="prv">${key}</strong><b>${action}</b></div>
@@ -11737,20 +11789,20 @@ function renderScreenEditor(){
   screenEditor.innerHTML=head+`<div class="sc-controls">
     <select aria-label="Экран" onchange="screenPage=this.value;renderScreenEditor()">${Object.entries(screenCatalog).map(([id,s])=>'<option value="'+id+'" '+(id===screenPage?'selected':'')+'>'+s.name+'</option>').join('')}</select>
     <button type="button" onclick="screenView(true)">${icon('eye')} Посмотреть</button></div>
+    ${stats?`<div class="seg sc-tabs" role="group" aria-label="Вкладка аналитики">${tabs}</div>
+      <p class="st-note">Порядок и видимость блоков меняются только на выбранной вкладке. «Отчёты» открывают отдельный экран.</p>`:''}
     ${screenPage==='day'?`<label class="sc-label">Показывать все шаблоны<input type="checkbox" id="day-expanded" ${screenDraft[screenStorage()].expanded?'checked':''} onchange="screenDraft[screenStorage()].expanded=this.checked"></label>`:''}
     <div class="sc-label">${stWide.matches?'Компьютер':'Телефон'}<span aria-live="polite">Видно ${visible.length} из ${rows.length}</span></div>
     <div class="sc-cards">${rows.map(({id,on},i)=>{
       const block=blocks[id];
-      const section=screenPage==='stats'?Object.keys(statsSections).find(k=>statsSections[k].flat().includes(id)):null;
-      const label=section?document.querySelectorAll('#stats-tabs button')[Object.keys(statsSections).indexOf(section)].textContent+' · '+block[0]:block[0];
       return `<div class="sc-unit">
         <button type="button" class="sc-handle" aria-label="Переместить ${block[0]}" aria-expanded="false" title="Перетащите или нажмите для перемещения" onpointerdown="screenGrab(event,${i})" onclick="screenSteps(this,${i})" onkeydown="screenStep(event,${i})">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">${[4,10,16].map(y=>'<circle cx="7" cy="'+y+'" r="1.55"/><circle cx="13" cy="'+y+'" r="1.55"/>').join('')}</svg></button>
-        ${on?screenTile([label,...block.slice(1)]):'<span>'+label+'</span>'}
+        ${on && !stats?screenTile(block):'<span>'+block[0]+'</span>'}
         <button type="button" role="switch" aria-label="${block[0]}" aria-checked="${on}" onclick="screenToggle(${i})"><i></i></button></div>`;
     }).join('')}</div>
-    <p class="st-note">Перетащите блок за точки или нажмите на них. Основные суммы и действия всегда видны. Карточки показывают примеры. Настройки сохраняются только в этом браузере, отдельно для телефона и компьютера.</p>
-    <button type="button" class="sc-return" onclick="restoreScreen()">Восстановить стандартный вид</button>`;
+    <p class="st-note">Перетащите блок за точки или нажмите на них. ${stats?'«Посмотреть» откроет Аналитику с вашими данными.':'Основные суммы и действия всегда видны. Карточки показывают примеры.'} Настройки сохраняются только в этом браузере, отдельно для телефона и компьютера.</p>
+    <button type="button" class="sc-return" onclick="restoreScreen()">Восстановить стандартный вид${stats?" вкладки":""}</button>`;
 }
 function screenToggle(i){
   const row=screenRows()[i];
@@ -11758,10 +11810,17 @@ function screenToggle(i){
   renderScreenEditor();
   screenEditor.querySelectorAll('[role=switch]')[i].focus({preventScroll:true});
 }
+// В старом плоском списке вкладки могли чередоваться. Заменяем только их собственные позиции.
+function replaceStatsRows(rows){
+  const draft=draftScreens(), ids=statsSections[screenStatsTab].flat();
+  let i=0;
+  draft.stats=draft.stats.map(row=>ids.includes(row.id)?rows[i++]:row);
+}
 function screenMove(i,j){
   const rows=screenRows();
   if(j<0 || j>=rows.length || i===j) return;
   rows.splice(j,0,rows.splice(i,1)[0]);
+  if(screenPage==='stats') replaceStatsRows(rows);
   renderScreenEditor();
   screenEditor.querySelectorAll('.sc-handle')[j].focus();
 }
@@ -11823,7 +11882,8 @@ function screenGrab(e,i){
 }
 function restoreScreen(){
   if(screenPage==='day') screenDraft[screenStorage()].expanded=false;
-  screenDraft[screenStorage()][screenPage]=screenDefaults(screenPage);
+  if(screenPage==='stats') replaceStatsRows(statsSections[screenStatsTab].flat().map(id=>({id,on:true})));
+  else screenDraft[screenStorage()][screenPage]=screenDefaults(screenPage);
   screenView(false);
   toast('Стандартный вид восстановлен · Нажмите «Готово»');
 }
@@ -11835,6 +11895,11 @@ function saveScreens(){
   }
   for(const page of screenLayouts.keys()) resetScreen(page);
   screenSaved=readScreens();
+  closeStatsPreview();
+  if(screenPage==='stats'){
+    statsTab=screenStatsTab;
+    uiSet('statsTab',statsTab);
+  }
   screenDraft={};
   showPage(screenPage,document.getElementById('nav-'+screenPage));
   toast('Настройки экранов сохранены');
@@ -11936,6 +12001,7 @@ function settingsGo(i,x){
   if(target.getBoundingClientRect().bottom>innerHeight-90) target.scrollIntoView({block:'center'});
 }
 function settingsHome(){
+  closeStatsPreview();
   if(stActive===screenSection){
     stActive=stSections.find(s=>s.dataset.icon==='sync');
     for(const section of stSections) section.hidden=section!==stActive;

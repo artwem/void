@@ -290,8 +290,8 @@ for(const width of [390,1440]) suite(width,'Настройка экранов',(
     await p.click('.sc-controls button');
     eq(await p.$$eval('.sc-sample .sc-tile',els=>els.length),2,'пример без скрытой карточки');
     eq(await p.evaluate(()=>localStorage.getItem(screenStorage())),null,'просмотр не сохраняет');
-    await p.click('.sc-return');
-    await p.click('.sc-done');
+    await p.click('#screen-editor .sc-return');
+    await p.click('#screen-editor .sc-done');
     eq(await isVisible(p,'#day-templates'),false,'скрыто на Дне');
     eq(await isVisible(p,'#quick-entry'),true,'остальные действия доступны');
     eq(await p.evaluate(()=>readScreens().day[1].on),false,'настройка сохранена');
@@ -299,6 +299,59 @@ for(const width of [390,1440]) suite(width,'Настройка экранов',(
     await p.waitForSelector('#day-templates',{visible:true,timeout:2000});
     await p.setViewport({width,height:900});
     await p.waitForSelector('#day-templates',{hidden:true,timeout:2000});
+  });
+  check('Аналитика: старый порядок, отдельные вкладки и совпадение просмотра с экраном',async p=>{
+    const before=await p.evaluate(()=>{
+      const saved=readScreens();
+      saved.stats=['pie','summary','sources','search','trend'].map(id=>({id,on:id!=='sources'}));
+      uiSet(screenStorage(),JSON.stringify(saved));
+      screenSaved=readScreens();
+      showPage('settings');
+      settingsGo(stSections.indexOf(screenSection),2);
+      return uiGet(screenStorage());
+    });
+    const ids=()=>p.evaluate(()=>screenRows().map(r=>r.id+(r.on?'':'-')).join());
+    eq(await p.$$eval('.sc-tabs button',bs=>bs.map(b=>b.textContent).join()),'Обзор,Расходы,Доходы','вкладки');
+    await p.click('.sc-tabs button:nth-child(2)');
+    eq(await ids(),'pie,search,categories,groups,weekday','старый порядок');
+    await p.click('.sc-handle');
+    await p.click('.sc-steps button:last-child');
+    await p.click('.sc-unit:first-child [role=switch]');
+    eq(await ids(),'search-,pie,categories,groups,weekday','перестановка');
+    await p.click('.sc-tabs button:last-child');
+    eq(await ids(),'sources-,trend,tags','старое скрытие');
+    await p.click('#screen-editor .sc-return');
+    eq(await ids(),'trend,sources,tags','сброс вкладки');
+    await p.click('.sc-controls button');
+    await p.click('#stats-tabs button:nth-child(2)');
+    await p.click('#sc-preview .sc-return');
+    eq(await ids(),'search-,pie,categories,groups,weekday','возврат в выбранную вкладку');
+    await p.evaluate(()=>{screenRows().forEach(r=>r.on=false);screenView(true)});
+    eq(await isVisible(p,'#stats-empty'),true,'все блоки скрыты');
+    await p.keyboard.press('Escape');
+    await p.evaluate(()=>{screenRows().forEach(r=>r.on=r.id!=='search');screenMove(1,2);screenView(true)});
+    const snapshot=()=>p.evaluate(()=>{
+      const panels=document.getElementById('stats-panels'), base=panels.getBoundingClientRect();
+      return JSON.stringify([...panels.querySelectorAll('[id]')].filter(n=>n.offsetWidth && (n.classList.contains('chart-wrap') || n.id==='ins-stats')).map(n=>{
+        const r=n.getBoundingClientRect();
+        return [n.id,n.innerText,Math.round(r.x-base.x),Math.round(r.y-base.y),n.offsetWidth,n.offsetHeight];
+      }));
+    });
+    const samples=[];
+    for(let i=1;i<=3;i++){
+      await p.click('#stats-tabs button:nth-child('+i+')');
+      samples.push(await snapshot());
+    }
+    eq(JSON.parse(samples[1]).map(r=>r[0]).join(),'cw-categories,cw-pie,cw-grouped,cw-weekday','состав расходов');
+    eq(await p.evaluate(()=>uiGet(screenStorage())),before,'просмотр не сохраняет');
+    eq(await p.evaluate(()=>statsTab),'overview','исходная вкладка');
+    await p.click('#sc-preview .sc-done');
+    eq(await p.evaluate(()=>statsTab),'income','открыта последняя вкладка');
+    for(let i=1;i<=3;i++){
+      await p.click('#stats-tabs button:nth-child('+i+')');
+      eq((await snapshot())===samples[i-1],true,'содержимое и геометрия вкладки '+i);
+    }
+    await p.evaluate(()=>setStatsTab('overview'));
   });
   check('Пять экранов, повторная отрисовка, закреплённые действия и сброс',async p=>{
     const checks=await p.evaluate(()=>{
