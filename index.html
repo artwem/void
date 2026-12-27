@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.113.0">
+<link rel="stylesheet" href="css/app.css?v=1.113.1">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -718,14 +718,24 @@ if (navigator.serviceWorker) {
           </button>
         </div>
       </section>
-      <section data-group="1" data-icon="moon" data-keys="темная светлая оформление дизайн" hidden>
+      <section data-group="1" data-icon="moon" data-keys="тема темная светлая оформление дизайн" hidden>
         <h2>Внешний вид</h2>
-        <p class="st-note">Цветовая тема приложения</p>
-        <div class="settings-list">
-          <div class="setting-row" style="cursor:default">
-            <span class="setting-label">Тема</span>
-            <select aria-label="Тема" id="theme-picker" onchange="setTheme(this.value)" style="border:none;background:transparent;color:var(--muted);font-size:14px;font-weight:500;-webkit-appearance:none;appearance:none;cursor:pointer;font-family:inherit;max-width:140px"></select>
-          </div>
+        <p class="st-note">Солнце и луна переключают две выбранные темы. В режиме «Авто» светлую или тёмную тему выбирает система или Telegram.</p>
+        <div class="settings-list theme-settings">
+          <label class="setting-row">
+            <span class="setting-label">Режим</span>
+            <select id="theme-picker" onchange="setTheme(themeChoice(this.value))">
+              <option value="auto">Авто</option><option value="light">Светлый</option><option value="dark">Тёмный</option>
+            </select>
+          </label>
+          <label class="setting-row" data-keys="сепия сакура">
+            <span class="setting-label">Светлая тема</span>
+            <select id="theme-light" onchange="choosePalette('light',this.value)"></select>
+          </label>
+          <label class="setting-row" data-keys="лес океан неон gruvbox dracula solarized">
+            <span class="setting-label">Тёмная тема</span>
+            <select id="theme-dark" onchange="choosePalette('dark',this.value)"></select>
+          </label>
         </div>
       </section>
       <section data-group="1" data-icon="eye" data-keys="размытие скрыть деньги баланс" hidden>
@@ -1830,7 +1840,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.113.0</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.113.1</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -6623,17 +6633,35 @@ function _savingsBreakdownHtml(periodIncs, totalExp, ssKey){
 }
 
 // ─── THEME ──────────────────────────────────────────────────────────
-const THEMES = ['light','dark','sepia','sakura','ocean','forest','gruvbox','dracula','solarized','neon'];
+const THEME_PALETTES={
+  light:{light:'☀️ Светлая',sepia:'📜 Сепия',sakura:'🌸 Сакура'},
+  dark:{dark:'🌙 Тёмная',ocean:'🌊 Океан',forest:'🌲 Лес',gruvbox:'🪵 Gruvbox',dracula:'🧛 Dracula',solarized:'🌅 Solarized',neon:'🌃 Неон'}
+};
+const THEMES=Object.values(THEME_PALETTES).flatMap(Object.keys);
+function themeMode(val){
+  return !val || val==='auto'?'auto':Object.hasOwn(THEME_PALETTES.dark,val)?'dark':'light';
+}
+function themeChoice(mode){
+  if(mode==='auto') return 'auto';
+  const stored=uiGet('themeChoice-'+mode,mode);
+  return Object.hasOwn(THEME_PALETTES[mode],stored)?stored:mode;
+}
+function choosePalette(mode,val){
+  uiSet('themeChoice-'+mode,val);
+  if(themeMode(DB.theme)===mode) setTheme(val);
+  else if(themeMode(DB.theme)==='auto') applyTheme();
+}
 const _THEME_MIGRATE = {hellokitty:'sakura', nord:'dracula'};
 function applyTheme(){
   // Migrate retired themes to their nearest surviving equivalent
   if(DB.theme && _THEME_MIGRATE[DB.theme]){ DB.theme = _THEME_MIGRATE[DB.theme]; saveLocal(); }
-  const theme = DB.theme || 'auto';
-  const tg = theme === 'auto' ? _tgWebApp() : null;
+  const mode=themeMode(DB.theme);
+  const tg=mode==='auto'?_tgWebApp():null;
+  const dark=mode==='auto'?(tg?tg.colorScheme==='dark':matchMedia('(prefers-color-scheme:dark)').matches):mode==='dark';
+  // При первом запуске после обновления запоминаем уже выбранную палитру.
+  if(mode!=='auto' && themeChoice(mode)!==DB.theme) uiSet('themeChoice-'+mode,DB.theme);
   document.documentElement.classList.remove(...THEMES, 'hellokitty', 'nord');
-  if(theme !== 'auto') document.documentElement.classList.add(theme);
-  else if(tg) document.documentElement.classList.add(tg.colorScheme === 'dark' ? 'dark' : 'light');
-  const dark=isDarkTheme();
+  document.documentElement.classList.add(mode==='auto'?themeChoice(dark?'dark':'light'):DB.theme);
   for(const btn of document.querySelectorAll('.quick-theme,.st-theme')){
     btn.setAttribute('aria-label',dark?'Включить светлую тему':'Включить тёмную тему');
     btn.querySelector('use').setAttribute('href',dark?'#st-sun':'#st-moon');
@@ -11693,13 +11721,9 @@ function saveScreens(){
   toast('Настройки экранов сохранены');
 }
 
-function isDarkTheme(){
-  const root=document.documentElement;
-  return root.matches('.dark,.forest,.ocean,.gruvbox,.dracula,.solarized,.neon') ||
-    (!root.matches('.light,.sepia,.sakura') && matchMedia('(prefers-color-scheme:dark)').matches);
-}
 function settingsTheme(){
-  setTheme(isDarkTheme()?'light':'dark');
+  const dark=Object.keys(THEME_PALETTES.dark).some(name=>document.documentElement.classList.contains(name));
+  setTheme(themeChoice(dark?'light':'dark'));
 }
 function settingsKey(e){
   if(e.isComposing) return;
@@ -11841,23 +11865,11 @@ function renderSettings(){
   _renderMergeRow();
   const intervalInput = document.getElementById('sync-interval-input');
   if(intervalInput) intervalInput.value = getSyncInterval(); // seconds
-  const themeEl = document.getElementById('theme-picker');
-  if(themeEl){
-    const cur = DB.theme || 'auto';
-    themeEl.innerHTML = [
-      {v:'auto',       l:'🔄 Авто'},
-      {v:'light',      l:'☀️ Светлая'},
-      {v:'dark',       l:'🌙 Тёмная'},
-      {v:'sepia',      l:'📜 Сепия'},
-      {v:'sakura',     l:'🌸 Сакура'},
-      {v:'ocean',      l:'🌊 Океан'},
-      {v:'forest',     l:'🌲 Лес'},
-      {v:'gruvbox',    l:'🪵 Gruvbox'},
-      {v:'dracula',    l:'🧛 Dracula'},
-      {v:'solarized',  l:'🌅 Solarized'},
-      {v:'neon',       l:'🌃 Неон'},
-    ].map(t=>`<option value="${t.v}">${t.l}</option>`).join('');
-    themeEl.value = cur;
+  document.getElementById('theme-picker').value=themeMode(DB.theme);
+  for(const [mode,choices] of Object.entries(THEME_PALETTES)){
+    const picker=document.getElementById('theme-'+mode);
+    if(!picker.options.length) for(const [value,label] of Object.entries(choices)) picker.add(new Option(label,value));
+    picker.value=themeChoice(mode);
   }
   const privEl = document.getElementById('privacy-toggle');
   if(privEl){

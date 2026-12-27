@@ -1104,6 +1104,41 @@ suite(1600, 'годовой отчёт: вход и раскладка', () => {
   });
 });
 
+for(const width of [320,390,1440]) suite(width,'Светлая и тёмная темы',()=>{
+  check('Лес сохраняется при переключении и работает в паре с Сакурой',async p=>{
+    await p.evaluate(()=>{
+      DB.theme='forest';applyTheme();showPage('day');
+    });
+    const theme=()=>p.evaluate(()=>THEMES.find(t=>document.documentElement.classList.contains(t)));
+    await p.click('#page-day .quick-theme');
+    eq(await theme(),'light','светлая по умолчанию');
+    await p.click('#page-day .quick-theme');
+    eq(await theme(),'forest','возврат к Лесу');
+    await p.evaluate(()=>{
+      showPage('settings');settingsGo(stSections.findIndex(s=>s.dataset.icon==='moon'),-1);
+    });
+    eq(await p.$eval('#theme-dark',el=>el.value),'forest','ранее выбранная палитра');
+    await p.select('#theme-light','sakura');
+    eq(await theme(),'forest','выбор для другого режима');
+    if(width<1000) await p.click('.st-back');
+    await p.click('.st-theme');
+    if(width<1000) await p.evaluate(()=>settingsGo(stSections.findIndex(s=>s.dataset.icon==='moon'),-1));
+    eq(await theme(),'sakura','светлая палитра');
+    await p.select('#theme-light','sepia');
+    eq(await theme(),'sepia','сразу применена');
+    await p.select('#theme-picker','auto');
+    for(const [value,name] of [['dark','forest'],['light','sepia']]){
+      await p.emulateMediaFeatures([{name:'prefers-color-scheme',value}]);
+      await p.waitForFunction(t=>document.documentElement.classList.contains(t),{timeout:2500},name);
+    }
+    eq(await p.evaluate(()=>DB.theme==='auto' && !JSON.stringify(buildPayload()).includes('themeChoice')),true,'локальный выбор');
+    eq(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'без прокрутки по горизонтали');
+    await p.evaluate(()=>showPage('stats'));
+    await p.click('#page-stats .quick-theme');
+    eq(await theme(),'forest','из аналитики');
+  });
+});
+
 suite(390,'Быстрые действия дня',()=>{
   check('Тень, тема и переход к сценариям',async p=>{
     await p.evaluate(()=>showPage('day'));
