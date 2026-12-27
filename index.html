@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.112.2">
+<link rel="stylesheet" href="css/app.css?v=1.113.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -1830,7 +1830,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.112.2</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.113.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -3507,13 +3507,14 @@ function saveExpense(){
     if(idx<0 || DB.expenses[idx]._deleted) return toast('Расход недоступен','err');
     before = DB.expenses[idx];
     // special — legacy-поле: снимаем, чтобы правка не оставила два источника вида
-    rec = DB.expenses[idx] = {...before, cat, catId, amount: amt, date, comment, oneoff, special:null, _deleted:false, updatedAt:Math.max(Date.now(),(Number(before.updatedAt)||0)+1)};
+    rec = DB.expenses[idx] = {...before, createdAt:before.createdAt ?? _calRecordTime(before,'createdAt'), cat, catId, amount: amt, date, comment, oneoff, special:null, _deleted:false, updatedAt:Math.max(Date.now(),(Number(before.updatedAt)||0)+1)};
   } else {
     rec = { id:uid(), cat, catId, amount:amt, date, comment, oneoff, updatedAt:Date.now() };
     if(_calendarFactContext && !_linkCalendarFact(_calendarFactContext, rec)){
       toast('План изменился, факт не сохранён', 'err');
       return;
     }
+    rec.createdAt=rec.updatedAt;
     DB.expenses.push(rec);
   }
   _rememberOperation('expenses', rec, before);
@@ -3985,13 +3986,13 @@ function _calBalance(day,readOnly=false){
   let raw = parseMoney((b?.balance || 0)+income-expense+transfers+deposits);
   let fix;
   try { fix = JSON.parse(uiGet('calFix','null')); } catch(_){}
-  if(fix && (fix.date!==date || !Number.isFinite(fix.delta))){
+  if(fix && (fix.date!==date || (fix.at!=null && fix.at!==(b?.at||0)) || !Number.isFinite(fix.delta))){
     if(!readOnly) uiSet('calFix','null');
     fix = null;
   }
-  // На дату снимка обычные операции исключены. После ручной сверки
-  // учитываем только изменения оборота за эту дату.
-  const snapshotNet = date ? _calDayNet(date) : 0;
+  // Сверка отслеживает только оборот, исключённый из расчёта на дату снимка.
+  // Остальные операции уже вошли в income и expense, повторно их не добавляем.
+  const snapshotNet = b?.excluded ?? 0;
   const afterFix = fix && Number.isFinite(fix.net) ? parseMoney(snapshotNet-fix.net) : 0;
   raw = parseMoney(raw+afterFix);
   const cash = b || fix ? parseMoney(raw+(fix?.delta || 0)) : null;
@@ -4116,11 +4117,24 @@ function _calLine(name,n){
   return `<div class="cal-line"><span>${name}</span>${fmtH(n)}</div>`;
 }
 
+function _calSnapshotLabel(b){
+  const time=b.at?' · '+new Date(b.at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'';
+  return (b.partial?'Последний снимок · ':'Снимок · ')+fmtDate(b.date,{year:true})+time;
+}
+function _calBalanceNote(a){
+  const b=a.b;
+  if(!b || !b.approximate || a.fix) return '';
+  const reason=b.missing?'Учтены только счета со снимками. Без данных — '+b.missing+'.':
+    b.partial?'Снимки сделаны в разное время.':'Точное время есть не у всех записей.';
+  const cutoff=b.at?'После последнего снимка учитываем операции по времени ввода.':'Время снимка неизвестно. Учитываем операции со следующего дня.';
+  return '<p class="pp-sub">Остаток примерный. '+reason+' '+cutoff+'</p>';
+}
+
 function openCalSettings(cash=false){
   const a = _calBalance(today());
   document.getElementById('cal-form').innerHTML = cash ? `
     <h2>Сейчас</h2>
-    ${a.b ? _calLine('Общий снимок · '+fmtDate(a.date),a.b.balance) : '<div class="pp-sub">Нет общего снимка дебетовых счетов. Укажите доступную сумму.</div>'}
+    ${a.b ? _calLine(_calSnapshotLabel(a.b),a.b.balance)+_calBalanceNote(a) : '<div class="pp-sub">Нет снимков дебетовых счетов. Укажите доступную сумму.</div>'}
     ${a.b || a.fix ? _calLine('Доходы',a.income)+_calLine('Расходы',-a.expense)+_calLine('Инвестиции',a.transfers)+_calLine('Вклады',a.deposits) : ''}
     ${a.afterFix?_calLine('После сверки в день снимка',a.afterFix):''}
     ${a.fix?_calLine(a.b?'Поправка':'Начальная сумма',a.fix.delta):''}
@@ -4128,7 +4142,7 @@ function openCalSettings(cash=false){
     <div class="fgrp"><label class="flbl" for="cal-cash">Уточнить остаток, ₽</label>
     <input id="cal-cash" inputmode="decimal" oninput="formatMoneyInput(this)" placeholder="Введите сумму"/>
     <label class="cal-check"><input id="cal-minus" type="checkbox">Отрицательный остаток</label>
-    <div class="pp-sub">Поправка действует до следующего общего снимка. Новые операции учтутся автоматически.</div></div>
+    <div class="pp-sub">Поправка действует до следующего снимка. Новые операции учтутся автоматически.</div></div>
     ${a.fix?'<button type="button" class="btn" onclick="saveCalSettings(true)">Сбросить поправку</button>':''}` : `
     <h2>Прогноз остатка</h2>
     <div class="fgrp"><label class="flbl" for="cal-cushion">Подушка, ₽</label>
@@ -4151,7 +4165,7 @@ function saveCalSettings(reset=false){
     if(!reset && cash.value===''){ toast('Введите остаток'); return; }
     const a = _calBalance(today());
     const value = parseMoney(cash.value)*(document.getElementById('cal-minus').checked?-1:1);
-    uiSet('calFix',JSON.stringify(reset?null:{date:a.date,net:a.snapshotNet,delta:parseMoney(value-a.raw+a.afterFix)}));
+    uiSet('calFix',JSON.stringify(reset?null:{date:a.date,at:a.b?.at||0,net:a.snapshotNet,delta:parseMoney(value-a.raw+a.afterFix)}));
   } else {
     const rate = document.getElementById('cal-rate').value;
     uiSet('calRate',rate===''?'':parseMoney(rate));
@@ -4199,11 +4213,12 @@ function _renderCalOverview(fc,month){
   const late = fc.overdue.length;
   document.getElementById('cal-overview').innerHTML = `
     <div class="summary-grid cal-tiles">
-      ${tile('Сейчас',fc.balance.cash,'openCalSettings(true)')}
+      ${tile(fc.balance.b?.approximate && !fc.balance.fix?'Сейчас ≈':'Сейчас',fc.balance.cash,'openCalSettings(true)')}
       ${tile(last && last.date===fc.end && _calAddDays(last.date,1).startsWith(month)?'На '+fmtDate(last.date):'Конец месяца',last?.close,jump(last),last?.risk)}
       ${tile(min?'Мин. · '+fmtDate(min.date).split(' ').slice(0,2).join(' '):'Минимум',min?.close,jump(min),min?.risk)}
       ${tile('Подушка',fc.cushion,'openCalSettings()','cal-reserve')}
     </div>
+    ${_calBalanceNote(fc.balance)}
     ${fc.balance.cash==null?'<button type="button" class="cal-warning" onclick="openCalSettings(true)">Укажите остаток для прогноза ›</button>':''}
     ${bad?`<button type="button" class="cal-warning ${bad.risk}" onclick="${jump(bad)}">${fmtDate(bad.date)} · ${bad.close<0?'Отрицательный остаток':bad.short?'Может не хватить до поступлений':'Ниже подушки'} ›</button>`:''}
     ${late?`<label class="cal-check"><input type="checkbox" ${_calLate?'checked':''} onchange="_calLate=this.checked;renderCalendar()">Учесть сегодня просроченные планы (${late})</label>`:''}
@@ -5285,7 +5300,8 @@ function wiRefresh(){
     <strong id="wi-current"></strong>
     <p class="pp-sub">«Без изменений» — прогноз из «Планов». «Со сценарием» учитывает включённые условия. Реальные операции и планы останутся прежними.</p>
     <div class="seg seg-12">${[1,3,6,12].map(m=>`<button type="button" aria-pressed="${m===wiMonths}" onclick="wiMonths=${m};wiRefresh()">${m} мес</button>`).join('')}</div>
-    ${a.cash==null?'<p class="cal-warning">Для расчёта остатка нужен общий снимок дебетовых счетов или остаток в «Планах». Пока доступны обороты.</p>':
+    ${a.cash==null?'':_calLine('Сейчас',a.cash)+_calBalanceNote(a)}
+    ${a.cash==null?'<p class="cal-warning">Для расчёта остатка нужен снимок хотя бы одного дебетового счёта или остаток в «Планах». Пока доступны обороты.</p>':
       `<p class="pp-sub">Остаток на ${fmtDate(end,{year:true})}</p><strong class="wi-total">${fmtH(last.close)}</strong>
       <div class="pp-sub">${diff>0?'+':''}${fmtH(diff)} по сравнению с прогнозом без изменений</div>
       ${DB.privacyMode?'':'<div class="wi-plot"><canvas id="wi-chart" aria-label="Остаток по дням"></canvas></div>'}`}
@@ -5304,7 +5320,7 @@ function wiRefresh(){
       ${_calLine('Выдача · '+fmtDate(l.start,{year:true}),l.amount)}
       ${l.schedule.map(p=>`<p>${fmtDate(p.date,{year:true})}${p.date>end?' · за горизонтом':''}</p>${_calLine('Платёж',p.payment)}${_calLine('В т. ч. проценты',p.fee)}${_calLine('Долг',p.balance)}`).join('')}</div></details></div>`).join('')}
     <details class="chart-card"><summary>Как рассчитан прогноз</summary>
-      ${a.b?_calLine('Снимок · '+fmtDate(a.date,{year:true}),a.b.balance):'Нет общего снимка'}
+      ${a.b?_calLine(_calSnapshotLabel(a.b),a.b.balance):'Нет снимков счетов'}
       ${_calLine('Доходы после снимка',a.income)}${_calLine('Расходы после снимка',-a.expense)}
       ${_calLine('Переводы и вклады',a.transfers+a.deposits)}${_calLine('Сверка',a.afterFix+(a.fix?.delta||0))}
       ${a.cash==null?'':_calLine('Сейчас',a.cash)}
@@ -5344,35 +5360,50 @@ function wiRefresh(){
 }
 
 // ═══ payday.js ═══
-// Общая дата нужна, поскольку операции не привязаны к счетам.
+// Для прежних записей сначала пробуем время из uid(), затем дату последней записи.
+// Время, не совпадающее с календарной датой, не подходит для сравнения внутри дня.
+function _calRecordTime(row,field){
+  const legacyId=typeof row.id==='string' && /^[a-z0-9]{12}$/.test(row.id) ? parseInt(row.id.slice(0,-4),36) : 0;
+  const time=row[field] ?? (legacyId || row.updatedAt);
+  return Number.isFinite(time) && time>0 && _calDateStr(new Date(time))===row.date ? time : 0;
+}
 function _paydayBalance(day){
-  const names = getAllBanks(), banks = new Set((DB.banks || []).filter(n => !(DB.creditBanks || []).includes(n)));
-  const byDate = new Map();
-  for(const a of DB.assets || []){
-    if(!a || a._deleted || !_calDate(a.date) || a.date > day) continue;
-    const name = a.bankName || names[a.bank];
+  const names=getAllBanks(), banks=new Set((DB.banks||[]).filter(n=>!(DB.creditBanks||[]).includes(n)));
+  const latest=new Map();
+  for(const a of DB.assets||[]){
+    if(!a || a._deleted || a.date>day || !_calDate(a.date) || !Number.isFinite(a.amount)) continue;
+    const name=a.bankName || names[a.bank], prev=latest.get(name);
     if(!banks.has(name)) continue;
-    if(!byDate.has(a.date)) byDate.set(a.date,new Map());
-    const rows = byDate.get(a.date), prev = rows.get(name);
-    if(!prev || (a.updatedAt || 0) > (prev.updatedAt || 0)) rows.set(name,a);
+    if(!prev || a.date>prev.date || (a.date===prev.date && (a.updatedAt||0)>(prev.updatedAt||0))) latest.set(name,a);
   }
-  const dates = [...byDate.keys()].sort().reverse();
-  const date = dates.find(d => byDate.get(d).size === banks.size);
-  if(!date) return null;
-  const sum = rows => {
-    let cents = 0;
-    for(const row of rows){
-      if(!Number.isFinite(row.amount)) return NaN;
-      cents += Math.round(row.amount*100);
+  if(!latest.size) return null;
+  const rows=[...latest.values()], date=rows.map(a=>a.date).sort().at(-1);
+  // У операций нет счёта. Применяем их один раз после самого свежего замера.
+  const at=Math.max(...rows.filter(a=>a.date===date).map(a=>_calRecordTime(a,'snapshotAt')));
+  const missing=banks.size-latest.size;
+  const partial=missing>0 || rows.some(a=>a.date!==date || _calRecordTime(a,'snapshotAt')!==at);
+  let approximate=partial || !at || rows.some(a=>a.snapshotAt==null);
+  let excluded=0;
+  function turnover(list,sign){
+    let cents=0;
+    for(const r of list){
+      if(r._deleted || !r.date || r.date<date || r.date>day) continue;
+      const amount=Math.round(r.amount*100);
+      if(r.date===date){
+        const time=_calRecordTime(r,'createdAt');
+        if(!time || r.createdAt==null) approximate=true;
+        if(!at || time<=at){ excluded+=sign*amount; continue; }
+      }
+      cents+=amount;
     }
     return cents/100;
-  };
-  const since = rows => sum(rows.filter(r => !r._deleted && r.date > date && r.date <= day));
-  const balance = sum(byDate.get(date).values()), income = since(DB.incomes), expense = since(DB.expenses);
-  const transfers = [...banks].reduce((s,n) => s + _bankPending(n,date,day),0);
-  const cash = parseMoney(balance + income - expense + transfers);
+  }
+  const balance=rows.reduce((s,a)=>s+Math.round(a.amount*100),0)/100;
+  const income=turnover(DB.incomes,1), expense=turnover(DB.expenses,-1);
+  const transfers=[...latest].reduce((s,[name,a])=>s+_bankPending(name,a.date,day),0);
+  const cash=parseMoney(balance+income-expense+transfers);
   if(![balance,income,expense,transfers,cash].every(Number.isFinite)) return null;
-  return {date,age:_depDays(date,day),balance,income,expense,transfers,cash,partial:dates[0] !== date};
+  return {date,at,missing,partial,approximate,age:_depDays(date,day),balance,income,expense,transfers,cash,excluded:excluded/100};
 }
 
 // Для планов без связи принимаем только однозначную пару, как в Telegram.
@@ -6018,6 +6049,7 @@ function addFromTemplate(id,btn){
   const date = currentPage==='day' ? currentDay : today();
   const tmplNote = templateNote(t);
   const rec = {id:uid(), cat:t.cat, catId:t.catId||(DB.catIds||[])[t.cat], amount:t.amount, date, comment:tmplNote, oneoff:_isOneoff(t)?true:null, updatedAt:Date.now()};
+  rec.createdAt=rec.updatedAt;
   DB.expenses.push(rec);
   _rememberOperation('expenses', rec);
   saveDB();
@@ -6167,6 +6199,7 @@ function quickAddSave(btn){
   if(isNaN(cat)){ toast('Выберите категорию'); return; }
   const comment = (document.getElementById('qa-comment').value || '').trim();
   const rec = {id: uid(), cat, catId: DB.catIds[cat], amount: amt, date: currentDay, comment, updatedAt: Date.now()};
+  rec.createdAt=rec.updatedAt;
   DB.expenses.push(rec);
   _rememberOperation('expenses', rec);
   if(!saveDB()) return;
@@ -6467,13 +6500,14 @@ function saveIncome(){
     if(idx<0 || DB.incomes[idx]._deleted) return toast('Доход недоступен','err');
     before = DB.incomes[idx];
     obj.updatedAt = Math.max(Date.now(),(Number(before.updatedAt)||0)+1);
-    rec = DB.incomes[idx] = {...before, ...obj};
+    rec = DB.incomes[idx] = {...before, ...obj, createdAt:before.createdAt ?? _calRecordTime(before,'createdAt')};
   } else {
     obj.id = uid();
     if(_calendarFactContext && !_linkCalendarFact(_calendarFactContext, obj)){
       toast('План изменился, факт не сохранён', 'err');
       return;
     }
+    obj.createdAt=obj.updatedAt;
     DB.incomes.push(obj);
   }
   _rememberOperation('incomes', rec, before);
@@ -10359,7 +10393,7 @@ function saveInvContribution(){
     if(!DB.incomeTags.includes('Инвестиции')){ DB.incomeTags.push('Инвестиции'); touchList('incomeTags'); }
     if(!DB.incomeTagOrder.includes('Инвестиции')){ DB.incomeTagOrder.push('Инвестиции'); touchList('incomeTagOrder'); }
     const tag = document.getElementById('inv-close-income-tag').value || 'Инвестиции';
-    DB.incomes.push({id:uid(),source:'Прибыль по инвестициям '+v.name,amount:close.remaining,date,comment:'',tag,invId:v.id,_deleted:false,updatedAt:Date.now()});
+    DB.incomes.push({id:uid(),createdAt:bank?0:Date.now(),source:'Прибыль по инвестициям '+v.name,amount:close.remaining,date,comment:'',tag,invId:v.id,_deleted:false,updatedAt:Date.now()});
   }
   saveDB();
   closeModal('modal-inv-contrib');
@@ -10527,7 +10561,7 @@ function confirmCloseDeposit(){
     if(!DB.incomes) DB.incomes = [];
     const tag = document.getElementById('close-dep-tag').value || '';
     d.interestId = uid();
-    DB.incomes.push({id:d.interestId, source:'Проценты по вкладу '+d.name, amount:interest, date, comment:'', tag, _deleted:false, updatedAt:Date.now()});
+    DB.incomes.push({id:d.interestId, createdAt:Date.now(), source:'Проценты по вкладу '+d.name, amount:interest, date, comment:'', tag, _deleted:false, updatedAt:Date.now()});
   }
   d.closedAt = date;
   d.closedInterest = interest;
@@ -10551,11 +10585,12 @@ function _bankAdjust(bankName, date, delta){
   const now = Date.now();
   let rec = (DB.assets||[]).find(a=>!a._deleted && a.date===date && (a.bankName||'')===bankName);
   if(rec){
+    rec.snapshotAt ??= _calRecordTime(rec,'snapshotAt');
     rec.amount += delta;
     rec.updatedAt = now;
   } else {
     const base = _lastKnownAmount(bankName, date) || 0;
-    DB.assets.push({id:uid(), date, bankName, amount: base + delta, updatedAt: now});
+    DB.assets.push({id:uid(), date, bankName, amount: base + delta, snapshotAt:0, updatedAt: now});
   }
 }
 
@@ -10904,7 +10939,7 @@ function saveBankName(type, i){
   touchList(type === 'credit' ? 'creditBanks' : 'banks');
   // Update bankName in all assets (+ штамп, чтобы rename пережил LWW-merge)
   const now = Date.now();
-  DB.assets.forEach(a => { if(a.bankName === oldName){ a.bankName = newName; a.updatedAt = now; } });
+  DB.assets.forEach(a => { if(a.bankName === oldName){ a.snapshotAt ??= _calRecordTime(a,'snapshotAt'); a.bankName = newName; a.updatedAt = now; } });
   (DB.credits||[]).forEach(c => { if(c.kind==='grace' && c.bank===oldName){ c.bank=newName; c.updatedAt=Date.now(); } });
   (DB.investments||[]).forEach(v => (v.contributions||[]).forEach(c => { if(c.bank===oldName){ c.bank=newName; c.updatedAt=now; v.updatedAt=now; } }));
   saveDB();
@@ -11195,9 +11230,9 @@ function _saveAssetEditRows(){
     }
     const val = parseMoney(inp.value);
     if(cur){
-      if(cur.amount !== val || cur.bankName !== bankName){ cur.amount = val; cur.bankName = bankName; cur.bank = idx; cur.updatedAt = now; }
+      if(cur.amount !== val || cur.bankName !== bankName){ cur.snapshotAt = now; cur.amount = val; cur.bankName = bankName; cur.bank = idx; cur.updatedAt = now; }
     } else {
-      DB.assets.push({ id: uid(), bank: idx, bankName, amount: val, date, updatedAt: now });
+      DB.assets.push({ id: uid(), bank: idx, bankName, amount: val, date, snapshotAt:now, updatedAt: now });
     }
   });
   // Записи банков, которых в списке больше нет (призраки) — тумбстоун, как раньше

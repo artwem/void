@@ -400,7 +400,59 @@ for(const width of [390,1440]) suite(width,'Наблюдения на демо',
 },{demo:true});
 
 suite(390, 'Общий остаток для календаря', () => {
-  check('общий снимок, операции со следующего дня и переводы', async p => {
+  check('ввод снимка, расхода и дохода через формы, повторное сохранение и правка',async p=>{
+    const got=await p.evaluate(()=>{
+      DB.banks=['А']; DB.creditBanks=[]; DB.assets=[]; DB.deposits=[]; DB.investments=[];
+      DB.expenses=[]; DB.incomes=[]; DB.plannedEvents=[]; DB.credits=[];
+      const date=today(), original=Date.now;
+      let now=_calDate(date).getTime();
+      Date.now=()=>now;
+      try{
+        const amount=document.getElementById('qa-amount');
+        showPage('day'); amount.value='50'; quickAddSave();
+        const first=DB.expenses[0];
+        now+=60000;
+        showPage('assets'); openAssetSnapshot();
+        document.getElementById('asset-edit-inp-0').value='1000';saveAssetEdit();
+        const stamp=DB.assets[0].snapshotAt;
+        now+=60000;
+        showPage('day'); amount.value='25,55';quickAddSave();
+        openAddIncome({source:'Доход',amount:100.01,date});saveIncome();
+        now+=60000;
+        editExpense(first.id);document.getElementById('exp-amount').value='75';saveExpense();
+        const saved=JSON.parse(localStorage.budgetDB_v2);
+        return [saved.expenses[0].createdAt<stamp,stamp<saved.expenses[1].createdAt,stamp<saved.incomes[0].createdAt,
+          saved.assets[0].snapshotAt===stamp,_calBalance(date).cash,wiModel([],1).fc.balance.cash];
+      }finally{Date.now=original;}
+    });
+    eq(got.join(),'true,true,true,true,1074.46,1074.46','время ввода не заменяется временем правки');
+  });
+  check('время снимка, изменения задним числом, сверка и сценарий',async p=>{
+    const got=await p.evaluate(()=>{
+      const date=today(), at=_calDate(date).getTime();
+      DB.banks=['А','Б']; DB.creditBanks=[]; DB.investments=[]; DB.deposits=[]; DB.plannedEvents=[]; DB.credits=[];
+      DB.assets=[{date,bankName:'А',amount:100,snapshotAt:at,updatedAt:at+9000}];
+      DB.expenses=[{date,createdAt:at-1,updatedAt:at+2000,amount:30},{date,createdAt:at,amount:20},
+        {date,createdAt:at+1,amount:10.01},{date,createdAt:at+1,amount:500,_deleted:true}];
+      DB.incomes=[{date,createdAt:at+2,amount:25.04},{date,createdAt:at-5,amount:70}];
+      showPage('whatif');
+      const out=[wiModel([],1).fc.balance.cash,document.querySelector('#wi-results').textContent.includes('Остаток примерный')];
+      showPage('calendar');openCalSettings(true);
+      document.getElementById('cal-cash').value='90';saveCalSettings();
+      DB.expenses.push({date,createdAt:at+5,amount:5.12});
+      out.push(_calBalance(date).cash);
+      DB.assets[0].snapshotAt=at+10;
+      out.push(_calBalance(date).cash,uiGet('calFix'));
+      DB.assets=[{date,bankName:'А',updatedAt:at,amount:100}];
+      DB.expenses=[{date,amount:3,updatedAt:at+1}];DB.incomes=[];
+      out.push(_calBalance(date).cash);
+      DB.assets[0].updatedAt=_calDate(_calAddDays(date,1)).getTime();
+      out.push(_calBalance(date).cash);
+      return out;
+    });
+    eq(got.join(),'115.03,true,84.88,100,null,97,100','только после снимка, без двойного учёта');
+  });
+  check('последний снимок каждого банка, пропуски и переводы', async p => {
     const got = await p.evaluate(() => {
       DB.banks=['А','Б']; DB.creditBanks=['К'];
       const date='2026-12-30', day='2027-01-01';
@@ -408,12 +460,12 @@ suite(390, 'Общий остаток для календаря', () => {
         {date:day,bank:0,amount:999},{date:day,bank:1,amount:10,_deleted:true}];
       DB.incomes=[{date,amount:800},{date:day,amount:10},{date:'2027-01-02',amount:500}];
       DB.expenses=[{date:day,amount:3.21},{date:day,amount:1,_deleted:true}];
-      DB.investments=[{contributions:[{bank:'А',date:day,amount:5}]}];
+      DB.investments=[{contributions:[{bank:'А',date:day,amount:5},{bank:'Б',date:day,amount:2}]}];
       const b=_paydayBalance(day);
       DB.assets[1]._deleted=true;
-      return [b.cash,b.age,b.partial,_paydayBalance(day)];
+      return [b.cash,b.age,b.partial,_paydayBalance(day).cash,_paydayBalance(day).missing];
     });
-    eq(JSON.stringify(got),'[122.34,2,true,null]','только полный снимок');
+    eq(JSON.stringify(got),'[1017.55,0,true,999,1]','перевод в Б после его снимка, А уже обновлён');
   });
 
 });
