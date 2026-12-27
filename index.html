@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.112.0">
+<link rel="stylesheet" href="css/app.css?v=1.112.1">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -65,6 +65,7 @@ if (navigator.serviceWorker) {
      .ico через currentColor, поэтому у самих фигур атрибутов нет. Спрайт
      обязан стоять до первой ссылки <use>. -->
 <svg id="ico-sprite" width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+<symbol id="st-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></symbol>
 <symbol id="st-moon" viewBox="0 0 24 24"><path d="M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z"/></symbol>
 <symbol id="st-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
 <symbol id="st-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
@@ -228,7 +229,7 @@ if (navigator.serviceWorker) {
   </div>
   <div id="first-steps" hidden></div>
   <details id="day-tools">
-    <summary><span>Инструменты<small>Цена покупки и расчёт до зарплаты</small></span></summary>
+    <summary><span>Инструменты<small>Цена покупки, до зарплаты и «Что если?»</small></span></summary>
     <button type="button" id="open-purchase-price-day" class="purchase-action" onclick="openPurchasePrice()">Оценить покупку<span aria-hidden="true">›</span></button>
     <button type="button" id="open-payday" class="purchase-action" onclick="openPayday()">Свободные деньги до зарплаты<span aria-hidden="true">›</span></button>
     <button type="button" id="day-whatif" class="purchase-action" onclick="showPage('whatif')">Что если?<span aria-hidden="true">›</span></button>
@@ -287,7 +288,7 @@ if (navigator.serviceWorker) {
       <button type="button" onclick="setStatsTab('overview')">Обзор</button>
       <button type="button" onclick="setStatsTab('expenses')">Расходы</button>
       <button type="button" onclick="setStatsTab('income')">Доходы</button>
-      <button type="button" onclick="setStatsTab('reports')">Отчёты</button>
+      <button type="button" onclick="showPage('report')">Отчёты</button>
     </div>
     <div id="stats-period" class="seg" role="group" aria-label="Период">
             <button type="button" id="sp-6" onclick="setStatsPeriod(6)" class="p36">6 мес</button>
@@ -303,15 +304,6 @@ if (navigator.serviceWorker) {
   <div class="chart-wrap" id="cw-income"><div class="chart-card" id="income-trend"></div></div>
   <div class="chart-wrap" id="cw-sources"><div class="chart-card" id="income-sources"></div></div>
   <div class="chart-wrap" id="cw-categories"><div class="chart-card" id="stats-categories"></div></div>
-  <div class="chart-wrap" id="cw-report"><div class="chart-card">
-    <h2>Годовой отчёт</h2><p>Доходы, расходы и накопления за год</p>
-    <button type="button" class="btn" onclick="showPage('report')">Открыть отчёт</button>
-  </div></div>
-  <div class="chart-wrap" id="cw-scenarios"><div class="chart-card">
-    <h2>Что если?</h2><p>Посмотрите, как покупка повлияет на баланс.</p>
-    <button type="button" class="btn" id="scenario-link" onclick="showPage('whatif')">Рассчитать сценарий</button>
-    <div id="stats-scenarios"></div>
-  </div></div>
   <div class="chart-wrap" id="cw-daycompare">
     <div class="chart-card">
       <details class="stat-fold" id="daily-fold"><summary id="daily-bars"></summary>
@@ -1867,7 +1859,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.112.0</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.112.1</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -6729,6 +6721,11 @@ function applyTheme(){
   document.documentElement.classList.remove(...THEMES, 'hellokitty', 'nord');
   if(theme !== 'auto') document.documentElement.classList.add(theme);
   else if(tg) document.documentElement.classList.add(tg.colorScheme === 'dark' ? 'dark' : 'light');
+  const dark=isDarkTheme();
+  for(const btn of document.querySelectorAll('.quick-theme,.st-theme')){
+    btn.setAttribute('aria-label',dark?'Включить светлую тему':'Включить тёмную тему');
+    btn.querySelector('use').setAttribute('href',dark?'#st-sun':'#st-moon');
+  }
   // Sync iOS status-bar / browser chrome to the actual background colour
   requestAnimationFrame(()=>{
     try{
@@ -7975,8 +7972,7 @@ function renderAccuracy(){
 const statsSections={
   overview:[['summary','daily'],['accuracy','cushion','insights']],
   expenses:[['search','pie','categories'],['groups','weekday']],
-  income:[['trend'],['sources','tags']],
-  reports:[['report'],['scenarios']]
+  income:[['trend'],['sources','tags']]
 };
 let statsTab=uiGet('statsTab','overview');
 if(!Object.hasOwn(statsSections,statsTab)) statsTab='overview';
@@ -7988,7 +7984,6 @@ function setStatsTab(tab){
 }
 function layoutStats(){
   _segActive([...document.querySelectorAll('#stats-tabs button')].map((btn,i)=>[btn,Object.keys(statsSections)[i]===statsTab]));
-  document.getElementById('stats-period').hidden=statsTab==='reports';
   const panels=document.getElementById('stats-panels'), columns=statsSections[statsTab];
   const rows=screenSaved.stats, ids=columns.flat();
   const signature=statsTab+JSON.stringify(rows);
@@ -8048,17 +8043,11 @@ function renderStats(){
   const prompts={
     overview:['Пока нечего сравнивать','Запишите расход или доход, чтобы увидеть итоги месяца.','Записать расход','startExpense()', '<button type="button" class="guide-link" onclick="openAddIncome()">Добавить доход</button>'],
     expenses:['Расходов пока нет','После первой записи здесь появятся суммы по категориям.','Записать расход','startExpense()'],
-    income:['Доходов пока нет','Добавьте поступление, чтобы увидеть доходы по источникам.','Добавить доход','openAddIncome()'],
-    reports:['В '+new Date().getFullYear()+' году пока нет операций','В годовом отчёте будут видны расходы и доходы по месяцам.','Записать расход','startExpense()']
+    income:['Доходов пока нет','Добавьте поступление, чтобы увидеть доходы по источникам.','Добавить доход','openAddIncome()']
   };
-  pagePrompt('stats',empty && (statsTab==='reports'?visible.has('report'):visible.size)?emptyCard(...prompts[statsTab]):'');
-  document.getElementById('stats-panels').hidden=empty && statsTab!=='reports';
-  if(empty && statsTab!=='reports') return;
-  if(statsTab==='reports'){
-    document.getElementById('stats-scenarios').innerHTML=wiLibrary().map(s=>
-      `<button type="button" class="purchase-action prv" onclick="showPage('whatif');wiOpen(${jsArg(s.id)})">${esc(s.name)} ›</button>`).join('');
-    return;
-  }
+  pagePrompt('stats',empty && visible.size?emptyCard(...prompts[statsTab]):'');
+  document.getElementById('stats-panels').hidden=empty;
+  if(empty) return;
   const now = new Date();
   statsPeriod = _periodMonths(statsPeriodMode);
   const es = _expStartMk();
@@ -11553,9 +11542,7 @@ const screenCatalog={
     weekday:['Дни недели','Больше всего трат по субботам','#cw-weekday'],
     trend:['Динамика доходов','Итого и в среднем','#cw-income','bars'],
     sources:['Источники','Доходы за период','#cw-sources'],
-    tags:['Доходы по тегам','Зарплата · 85 000 ₽','#income-tags-chart-wrap',89],
-    report:['Годовой отчёт','Итоги года','#cw-report'],
-    scenarios:['Что если?','Сравнить сценарии','#cw-scenarios']
+    tags:['Доходы по тегам','Зарплата · 85 000 ₽','#income-tags-chart-wrap',89]
   }},
   assets:{name:'Накопления',key:'Всего активов · 246 000 ₽',action:'Внести снимок',anchor:'#total-fx',blocks:{
     charts:['Динамика накоплений','За полгода +42 000 ₽','#assets-charts','line'],
@@ -11796,11 +11783,13 @@ function saveScreens(){
   toast('Настройки экранов сохранены');
 }
 
-function settingsTheme(){
+function isDarkTheme(){
   const root=document.documentElement;
-  const dark=root.matches('.dark,.forest,.ocean,.gruvbox,.dracula,.solarized,.neon') ||
+  return root.matches('.dark,.forest,.ocean,.gruvbox,.dracula,.solarized,.neon') ||
     (!root.matches('.light,.sepia,.sakura') && matchMedia('(prefers-color-scheme:dark)').matches);
-  setTheme(dark?'light':'dark');
+}
+function settingsTheme(){
+  setTheme(isDarkTheme()?'light':'dark');
 }
 function settingsKey(e){
   if(e.isComposing) return;
@@ -15239,6 +15228,9 @@ function init(){
   setInterval(()=>refreshForecastDate(false),60000);
   _queueCalBadge();
   applyTheme();
+  matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{
+    if(!DB.theme || DB.theme==='auto') applyTheme();
+  });
   document.body.classList.toggle('privacy-mode', !!DB.privacyMode);
   const now=new Date();
   currentMonth={y:now.getFullYear(),m:now.getMonth()};

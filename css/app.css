@@ -520,6 +520,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--text)}
 #page-budget .page-end{height:max(156px,calc(140px + var(--safe-bottom)))}
 
 #page-budget .hdr-row{gap:8px;flex-wrap:wrap}
+#page-budget .sync-widget{margin-left:auto}
 .hdr-row > .sync-widget{position:static}
 .calendar-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
 .calendar-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:0 16px;min-width:0}
@@ -1089,7 +1090,7 @@ body.privacy-mode .prv *{color:transparent!important}
 .money-meter i{display:block;height:100%;border-radius:inherit;background:var(--green)}
 .money-meter.over i{background:var(--red)}
 #day-meter{flex-basis:100%;margin:2px 12px 12px}
-#quick-entry{position:sticky;top:var(--tg-content-top,0px);z-index:45;background:var(--bg);padding-top:4px;box-shadow:0 3px 6px var(--border);margin:0 16px}
+#quick-entry{position:sticky;top:var(--tg-content-top,0px);z-index:45;background:var(--bg);padding-top:4px;margin:0 16px}
 #quick-entry>div{padding-inline:0!important}
 #quick-entry :is(input,select,button){height:46px;border-radius:var(--r)!important}
 #quick-entry button,#stats-tabs button[aria-pressed=true]{background:var(--text)!important;color:var(--card)!important}
@@ -1105,7 +1106,7 @@ body.privacy-mode .prv *{color:transparent!important}
 #day-tools summary{padding:16px 14px;font-size:14px;cursor:pointer;list-style:none}
 #day-tools summary:after,.stat-fold>summary:after{content:'›';float:right;color:var(--muted)}
 #day-tools[open] summary:after,.stat-fold[open]>summary:after{transform:rotate(90deg)}
-#day-tools button,#stats-scenarios button{width:100%;overflow-wrap:anywhere}
+#day-tools button{width:100%;overflow-wrap:anywhere}
 #page-day.screen-custom #day-tools{display:none}
 #day-expanded{appearance:auto;-webkit-appearance:checkbox;width:22px;height:22px;accent-color:var(--green)}
 #stats-controls,#stats-panels{grid-column:1/-1;min-width:0}
@@ -1218,7 +1219,6 @@ body.privacy-mode .prv *{color:transparent!important}
 #page-calendar.no-plans :is(#cal-overview,.calendar-summary),
 #page-assets.no-assets>.total-bar,#page-assets.no-charts #assets-charts,
 #page-assets:has(.page-prompt:not([hidden])) :is(#accounts-head,#assets-list),
-#page-stats:has(.page-prompt:not([hidden])) #cw-report{display:none!important}
 @media(min-width:1000px){
   .day-columns :is(#day-welcome,#first-steps,#template-hint,#storage-hint){margin-inline:0}
   #day-welcome{padding:24px;gap:20px;margin-top:0}

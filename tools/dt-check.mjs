@@ -39,7 +39,7 @@ for(const width of [390,1440]) suite(width,'Первый запуск v1.112.0',
         await p.evaluate(k=>closeModal('modal-'+k),modal);
       }
       await p.evaluate(()=>showPage('stats'));
-      for(const tab of ['overview','income','reports','expenses']){
+      for(const tab of ['overview','income','expenses']){
         await p.evaluate(k=>setStatsTab(k),tab);
         eq(await isVisible(p,'#page-stats .guide-empty'),true,tab);
       }
@@ -180,8 +180,8 @@ for(const width of [320,390,1440]) suite(width,'День и аналитика v
       screenSaved.stats.reverse().find(r=>r.id==='tags').on=false;
       renderStats();
       out.push(document.querySelector('#income-tags-chart-wrap').hidden && document.querySelector('#stats-panels>:not([hidden])').id==='cw-sources');
-      setStatsTab('reports');
-      out.push(!document.querySelector('#stats-period').offsetWidth && !!document.querySelector('#scenario-link').offsetWidth);
+      document.querySelector('#stats-tabs button:last-child').click();
+      out.push(currentPage==='report' && uiGet('statsTab')==='income');
       return out;
     });
     eq(checks.join(','),'true,true,true,true,true,true,true','переключения');
@@ -1088,13 +1088,26 @@ suite(1600, 'годовой отчёт: вход и раскладка', () => {
   });
 });
 
+suite(390,'Быстрые действия дня',()=>{
+  check('Тень, тема и переход к сценариям',async p=>{
+    await p.evaluate(()=>showPage('day'));
+    eq(await cssOf(p,'#quick-entry','boxShadow'),'none','без ореола');
+    await p.evaluate(()=>setTheme('forest'));
+    const icons=()=>p.evaluate(()=>[...document.querySelectorAll('.quick-theme use,.st-theme use')].map(el=>el.getAttribute('href')).join());
+    eq(await icons(),'#st-sun,#st-sun,#st-sun','тёмная палитра');
+    await p.click('#page-day .quick-theme');
+    eq(await icons(),'#st-moon,#st-moon,#st-moon','светлая тема');
+    await p.click('#day-tools summary');
+    await p.click('#day-whatif');
+    eq(await p.evaluate(()=>currentPage),'whatif','сценарии');
+  });
+});
+
 suite(390, 'годовой отчёт на мобиле не изменился', () => {
-  check('вход из карточки, сайдбарной кнопки нет, один столбец', async p => {
+  check('прямой вход из аналитики, сайдбарной кнопки нет, один столбец', async p => {
     await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
     eq(await isVisible(p, '#nav-report'), false, 'кнопка «Отчёт» в навбаре');
     await p.click('#stats-tabs button:last-child');
-    eq(await isVisible(p, '#cw-report button'), true, 'кнопка «Отчёт» в карточке Аналитики');
-    await p.evaluate(() => document.querySelector('#cw-report button').click());
     eq(await isVisible(p, '#page-report .dt-hide'), true, 'кнопка «назад» в шапке отчёта');
     eq(await p.evaluate(() => document.getElementById('nav-stats').classList.contains('active')), true,
        'подсветка «Аналитики» при открытом отчёте');
@@ -1887,7 +1900,7 @@ suite(390, 'значки интерфейса — иконки, а не симв
   check('спрайт содержит общие значки и значки настроек', async p => {
     const ids = await p.evaluate(() =>
       [...document.querySelectorAll('#ico-sprite symbol')].map(s => s.id).sort().join(','));
-    eq(ids, 'i-calendar,i-check,i-close,i-edit,i-gear,i-purchase,i-refresh,i-warn,st-back,st-bell,st-bin,st-book,st-box,st-chart,st-check,st-cloud,st-copy,st-eye,st-file,st-find,st-grid,st-info,st-layout,st-moon,st-next,st-rules,st-send,st-sync,st-tag', 'символы спрайта');
+    eq(ids, 'i-calendar,i-check,i-close,i-edit,i-gear,i-purchase,i-refresh,i-warn,st-back,st-bell,st-bin,st-book,st-box,st-chart,st-check,st-cloud,st-copy,st-eye,st-file,st-find,st-grid,st-info,st-layout,st-moon,st-next,st-rules,st-send,st-sun,st-sync,st-tag', 'символы спрайта');
     // Спрайт обязан стоять раньше первой ссылки, иначе Safari рисует пустоту
     const ok = await p.evaluate(() => {
       const sp = document.getElementById('ico-sprite');
@@ -7547,7 +7560,7 @@ suite(390, 'календарь — мобильный экран', () => {
         const button = document.querySelector('#page-budget .app-gear');
         const rect = button.getBoundingClientRect();
         const widget = document.getElementById('sync-widget').getBoundingClientRect();
-        return widget.width > 0 && widget.right <= rect.left &&
+        return widget.width > 0 && widget.right <= rect.left && rect.left-widget.right <= 9 &&
           button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
       });
       eq(hit, true, 'шестерёнка доступна справа от статуса');
