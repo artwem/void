@@ -1141,8 +1141,11 @@ body.privacy-mode .prv *{color:transparent!important}
 .stat-pair>div+div{padding-left:12px;border-left:1px solid var(--border);color:var(--green)}
 .stat-fold summary{list-style:none;cursor:pointer;font-size:14px}
 .stat-fold summary::-webkit-details-marker{display:none}
+.stat-more>summary{display:flex;align-items:center;min-height:44px;color:var(--blue);font-weight:500}
+.stat-more:not([open])>summary span:last-child,.stat-more[open]>summary span:first-child{display:none}
 .stat-fold[open]>summary{margin-bottom:16px}
 .stat-fold>summary:after{position:absolute;top:0;right:0}
+.stat-more>summary:after{position:static;margin-left:8px;font-size:20px}
 .stat-fold>summary{position:relative;padding-right:15px}
 .stat-fold small,.stat-pair small,.stat-line small{font-size:12px;color:var(--muted)}
 .stat-fold summary>strong,.stat-pair strong{display:block;font-size:20px;margin-top:4px}

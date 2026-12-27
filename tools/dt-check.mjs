@@ -147,6 +147,32 @@ for(const width of [390,1440]) suite(width,'Настройки v1.109.0',()=>{
   });
 });
 
+for(const width of [320,390,1440]) suite(width,'Списки аналитики',()=>{
+  for(const [tab,selector] of [['income','#income-sources'],['expenses','#stats-categories']]){
+    check(tab+' · пять крупнейших, раскрытие и сворачивание',async p=>{
+      await p.evaluate(tab=>{
+        const date=today();
+        DB.incomes=DB.categories.map((source,i)=>({id:'i'+i,source,date,amount:i+1}));
+        DB.expenses=DB.categories.map((_,cat)=>({id:'e'+cat,cat,catId:DB.catIds[cat],date,amount:cat+1}));
+        showPage('stats');setStatsTab(tab);
+      },tab);
+      const values=()=>p.$$eval(selector+' .stat-line',rows=>rows.filter(r=>r.checkVisibility()).map(r=>r.querySelector('b').textContent).join());
+      const toggle=selector+' summary';
+      eq(await values(),'7₽,6₽,5₽,4₽,3₽','первые пять');
+      eq(await p.$eval(selector+' .money-meter i',el=>el.style.width),'25%','доля от всех семи');
+      eq(await p.$eval(toggle,el=>el.innerText.trim()),'Показать ещё 2','счётчик');
+      await p.$eval(toggle,el=>el.scrollIntoView({block:'center'}));
+      await p.click(toggle);
+      eq(await values(),'7₽,6₽,5₽,4₽,3₽,2₽,1₽','весь список');
+      eq(await p.$eval(toggle,el=>el.innerText.trim()),'Свернуть','подпись');
+      await p.click(toggle);
+      eq(await values(),'7₽,6₽,5₽,4₽,3₽','повторное сворачивание');
+      await p.evaluate(()=>{DB.incomes.length=5;DB.expenses.length=5;renderStats()});
+      eq(await p.$(toggle),null,'при пяти строках раскрытие не требуется');
+    });
+  }
+});
+
 for(const width of [320,390,1440]) suite(width,'Динамика доходов',()=>{
   check('месяц по касанию, нулевой доход, копейки, клавиатура и приватность',async p=>{
     const expected=await p.evaluate(()=>{
