@@ -29,7 +29,7 @@ for(const width of [390,1440]) suite(width,'Настройки v1.109.0',()=>{
       const labels=[...items.querySelectorAll('button')].map(b=>b.firstElementChild.nextElementSibling.firstChild.textContent);
       return {groups,before,labels};
     });
-    eq(counts.groups.join(','),'4,2,3,5,1,1','группы меню');
+    eq(counts.groups.join(','),'4,3,3,5,1,1','группы меню');
     eq(counts.before,3,'копии Drive скрыты без URL');
     eq(counts.labels.join('|'),'Резервные копии|Скачать резервную копию|Восстановить из файла|Копии на Drive','без дублей');
     await p.click('#st-items button:nth-child(3)');
@@ -63,7 +63,7 @@ for(const width of [390,1440]) suite(width,'Настройки v1.109.0',()=>{
     await p.type('#st-query','<img>');
     eq(await p.$eval('#st-items',e=>e.textContent.includes('Ничего не найдено')),true,'пустая выдача');
     await p.keyboard.press('Escape');
-    eq(await p.$$eval('#st-items button',bs=>bs.length),16,'восстановлено меню');
+    eq(await p.$$eval('#st-items button',bs=>bs.length),17,'восстановлено меню');
   });
   check('Поиск по изменённому названию категории и экранирование',async p=>{
     const got=await p.evaluate(()=>{
@@ -81,6 +81,76 @@ for(const width of [390,1440]) suite(width,'Настройки v1.109.0',()=>{
     eq(got.safe,true,'имя вставлено текстом');
   });
 });
+
+for(const width of [390,1440]) suite(width,'Настройка экранов',()=>{
+  check('Поиск, черновик, перенос мышью и кнопками, просмотр и сохранение',async p=>{
+    await p.evaluate(()=>{
+      showPage('settings');
+      stQuery.value='деньги до зарплаты';
+      settingsMenu();
+      document.querySelector('#st-items button').click();
+    });
+    eq(await p.$eval('#screen-editor select',e=>e.value),'day','поиск по карточке');
+    const handles='.sc-handle';
+    await p.click(handles);
+    await p.click('.sc-steps button:last-child');
+    eq(await p.evaluate(()=>screenRows()[0].id),'payday','перенос кнопкой');
+    const [a,b]=await p.$$eval(handles,els=>els.slice(0,2).map(el=>{
+      const r=el.getBoundingClientRect();
+      return [r.left+20,r.top+20];
+    }));
+    await p.mouse.move(...b);
+    await p.mouse.down();
+    await p.mouse.move(...a,{steps:10});
+    await p.mouse.up();
+    eq(await p.evaluate(()=>screenRows()[0].id),'purchase','перетаскивание');
+    await p.click('.sc-unit [role=switch]');
+    await p.click('.sc-controls button');
+    eq(await p.$$eval('.sc-sample .sc-tile',els=>els.length),4,'пример без скрытой карточки');
+    eq(await p.evaluate(()=>localStorage.getItem(screenStorage())),null,'просмотр не сохраняет');
+    await p.click('.sc-return');
+    await p.click('.sc-done');
+    eq(await isVisible(p,'#open-purchase-price-day'),false,'скрыто на Дне');
+    eq(await isVisible(p,'#open-payday'),true,'остальные действия доступны');
+    eq(await p.evaluate(()=>readScreens().day[0].on),false,'настройка сохранена');
+    await p.setViewport({width:width===390?1440:390,height:900});
+    await p.waitForSelector('#open-purchase-price-day',{visible:true,timeout:2000});
+    await p.setViewport({width,height:900});
+    await p.waitForSelector('#open-purchase-price-day',{hidden:true,timeout:2000});
+  });
+  check('Пять экранов, повторная отрисовка, закреплённые действия и сброс',async p=>{
+    const checks=await p.evaluate(()=>{
+      const primary={day:'#day-total',budget:'#sum-spent',calendar:'.calendar-add-btn',assets:'#accounts-head',stats:'#sp-6'};
+      const results=[];
+      const open=()=>{showPage('settings');settingsGo(stSections.indexOf(screenSection),-1)};
+      const before=JSON.stringify(buildPayload());
+      open();
+      for(const page of Object.keys(primary)){
+        screenPage=page;
+        screenRows().reverse().forEach(r=>r.on=false);
+      }
+      saveScreens();
+      for(const [page,selector] of Object.entries(primary)){
+        showPage(page); showPage(page);
+        const root=document.getElementById('page-'+page);
+        results.push([page,!!root.querySelector(selector)?.offsetWidth && !root.querySelector('[data-block]:not([hidden])')]);
+      }
+      results.push(['без синхронизации',before===JSON.stringify(buildPayload())]);
+      open();
+      for(const page of Object.keys(primary)){
+        screenPage=page;
+        restoreScreen();
+      }
+      saveScreens();
+      for(const [page,selector] of Object.entries(primary)){
+        showPage(page);
+        results.push(['сброс '+page,!document.querySelector('.page.active .screen-grid') && !!document.querySelector(selector)?.offsetWidth]);
+      }
+      return results;
+    });
+    for(const [name,ok] of checks) eq(ok,true,name);
+  });
+},{demo:true});
 
 for(const width of [390,1440]) suite(width,'Точность прогнозов',()=>{
   check('Снимки, рубеж года, пропуски, факт, выборка и приватность',async p=>{
@@ -1703,7 +1773,7 @@ suite(390, 'значки интерфейса — иконки, а не симв
   check('спрайт содержит общие значки и значки настроек', async p => {
     const ids = await p.evaluate(() =>
       [...document.querySelectorAll('#ico-sprite symbol')].map(s => s.id).sort().join(','));
-    eq(ids, 'i-calendar,i-check,i-close,i-edit,i-gear,i-purchase,i-refresh,i-warn,st-back,st-bell,st-bin,st-book,st-box,st-chart,st-check,st-cloud,st-copy,st-eye,st-file,st-find,st-grid,st-info,st-moon,st-next,st-rules,st-send,st-sync,st-tag', 'символы спрайта');
+    eq(ids, 'i-calendar,i-check,i-close,i-edit,i-gear,i-purchase,i-refresh,i-warn,st-back,st-bell,st-bin,st-book,st-box,st-chart,st-check,st-cloud,st-copy,st-eye,st-file,st-find,st-grid,st-info,st-layout,st-moon,st-next,st-rules,st-send,st-sync,st-tag', 'символы спрайта');
     // Спрайт обязан стоять раньше первой ссылки, иначе Safari рисует пустоту
     const ok = await p.evaluate(() => {
       const sp = document.getElementById('ico-sprite');
