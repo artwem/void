@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.111.0">
+<link rel="stylesheet" href="css/app.css?v=1.112.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -194,6 +194,7 @@ if (navigator.serviceWorker) {
   <!-- Шапка дня (v1.86.0): одна карточка-герой, как в «Бюджете» — слева расходы
        дня, справа конверт «Остаток на сегодня». Раньше сумма дня печаталась дважды:
        крупно по центру и ещё раз в плашке конверта («потрачено 14 420₽»). -->
+  <div id="day-welcome" hidden></div>
   <div class="bh" id="day-hero">
     <div class="bh-cell">
       <div class="bh-lbl" id="day-total-lbl">Расходы за день</div>
@@ -220,15 +221,20 @@ if (navigator.serviceWorker) {
   </div>
   </div>
   <div>
+  <div id="day-records">
   <h2 class="day-caption">Расходы за день</h2>
   <div class="entry-list" id="entry-list"></div>
+  <div id="template-hint" hidden></div>
+  </div>
+  <div id="first-steps" hidden></div>
   <details id="day-tools">
-    <summary>Инструменты</summary>
+    <summary><span>Инструменты<small>Цена покупки и расчёт до зарплаты</small></span></summary>
     <button type="button" id="open-purchase-price-day" class="purchase-action" onclick="openPurchasePrice()">Оценить покупку<span aria-hidden="true">›</span></button>
     <button type="button" id="open-payday" class="purchase-action" onclick="openPayday()">Свободные деньги до зарплаты<span aria-hidden="true">›</span></button>
     <button type="button" id="day-whatif" class="purchase-action" onclick="showPage('whatif')">Что если?<span aria-hidden="true">›</span></button>
   </details>
   <div id="ins-day" class="ins-card" hidden></div>
+  <div id="storage-hint" hidden></div>
   </div>
   </div>
   <div class="page-end"></div>
@@ -920,6 +926,15 @@ if (navigator.serviceWorker) {
             <span class="setting-label">Проверить данные</span>
             <span class="setting-chevron">›</span>
           </button>
+        </div>
+      </section>
+      <section data-group="4" data-icon="check" data-keys="обучение старт" hidden>
+        <h2>Помощь</h2>
+        <p class="st-note">Первые шаги, подсказки и перенос данных</p>
+        <div class="settings-list">
+          <button type="button" class="setting-row" id="steps-toggle" onclick="toggleSteps()"><span class="setting-label">Первые шаги</span><span class="setting-value"></span></button>
+          <button type="button" class="setting-row" id="hints-toggle" onclick="toggleHints()"><span class="setting-label">Подсказки</span><span class="setting-value"></span></button>
+          <button type="button" class="setting-row" onclick="openModal('modal-transfer')"><span class="setting-label">Перенос данных</span><span class="setting-chevron">›</span></button>
         </div>
       </section>
       <section data-group="4" data-icon="info" data-keys="память хранилище" hidden>
@@ -1749,6 +1764,17 @@ if (navigator.serviceWorker) {
 <!-- MODAL: SYNC CONFLICT -->
 
 <!-- MODAL: SYNC SETTINGS -->
+<div class="overlay" data-dt="dialog" id="modal-transfer">
+  <div class="sheet">
+    <button type="button" class="close-btn" aria-label="Закрыть" onclick="closeModal('modal-transfer')"><svg class="ico"><use href="#i-close"/></svg></button>
+    <h2>Ваши данные</h2>
+    <p class="st-note">V.O.I.D. хранит записи на этом устройстве. Браузер, установленное приложение и Telegram могут хранить их отдельно. Для переноса сохраните копию на старом устройстве и откройте её на новом или подключите синхронизацию.</p>
+    <button type="button" class="purchase-action" onclick="closeModal('modal-transfer');document.getElementById('restore-input').click()">Восстановить из файла JSON ›</button>
+    <button type="button" class="purchase-action" onclick="closeModal('modal-transfer');showPage('settings');settingsGo(stSections.findIndex(s=>s.dataset.icon==='sync'),-1)">Синхронизация с Google Drive ›</button>
+    <button type="button" class="purchase-action" onclick="closeModal('modal-transfer');backupDB()">Скачать резервную копию ›</button>
+  </div>
+</div>
+
 <div class="overlay" data-dt="dialog" id="modal-sync">
   <div class="sheet">
     <button class="close-btn" onclick="closeModal('modal-sync')"><svg class="ico"><use href="#i-close"/></svg></button>
@@ -1841,7 +1867,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.111.0</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.112.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -2017,6 +2043,10 @@ let charts = {};
 function loadDB(){
   const saved = localStorage.getItem('budgetDB_v2');
   _diskDB = saved;
+  // Не создаём месяц в DB.limits до явного сохранения: он затёр бы данные Drive.
+  if(!saved && !['expenses','assets','banks','limits','syncUrl'].some(k=>uiGet(k,'')) && !readSyncUrlFromCookie()){
+    uiSet('voidFreshStart',1);
+  }
   let parsed = false;
   if(saved){
     try{const d=JSON.parse(saved);Object.assign(DB,d);parsed=true;}
@@ -2089,7 +2119,7 @@ function loadDB(){
   if(!DB.incomeTagColors) DB.incomeTagColors = {};
   if(!DB.incomeTagOrder) DB.incomeTagOrder = [];
   // First run — no data at all: populate with defaults so app isn't empty.
-  // Лимиты НЕ пишем: getLimits() сам отдаёт DEFAULT_LIMITS, пока месяца нет.
+  // Лимиты НЕ пишем. Старые установки сохраняют прежние DEFAULT_LIMITS.
   // Записанный месяц при пустом baseline считался «локально изменённым», 3-way
   // merge отвергал лимиты с Drive, и дефолты под свежими случайными catId уходили
   // на Drive — все устройства видели в текущем месяце нули (v1.80.1).
@@ -2427,7 +2457,7 @@ function getLimits(y,m){
   if(Array.isArray(map)) return [...map];   // ещё не мигрированный месяц (до _ensureCatIds)
   // Лимиты уже есть, но все позже этого месяца: тогда он был до начала учёта,
   // и честный ответ — нули, а не DEFAULT_LIMITS под чужими категориями.
-  if(Object.keys(DB.limits).length) return DB.categories.map(() => 0);
+  if(Object.keys(DB.limits).length || uiGet('voidFreshStart','0')==='1') return DB.categories.map(() => 0);
   return DB.categories.map((_,i) => DEFAULT_LIMITS[i] || 3000);
 }
 
@@ -2733,6 +2763,7 @@ function openModal(id){
 function closeModal(id){
   const el = document.getElementById(id);
   el.classList.remove('open');
+  if(id==='modal-banks' && currentPage==='assets') renderAssets();
   if(id==='modal-cats' && currentPage==='settings') renderSettings();
   if(id === 'modal-expense' || id === 'modal-income') _calendarFactContext = null;
   // Закрытие подложкой или Esc — тоже ответ «нет»
@@ -3250,13 +3281,16 @@ function renderBudget(){
   document.getElementById('month-label').textContent = MONTHS_RU[m]+' '+y;
   syncBudgetMonthInput();
   const limits = getLimits(y,m);
+  const monthExpenses=getMonthExpenses(y,m), hasLimits=limits.some(v=>v>0);
+  document.getElementById('page-budget').classList.toggle('no-budget',!hasLimits && !monthExpenses.length);
+  pagePrompt('budget',hasLimits?'':emptyCard('Лимиты не заданы','Выберите категорию и укажите сумму на месяц. Остаток появится на экране «День».','Задать лимит','openLimitEditor()'));
   const list = document.getElementById('cat-list');
   list.innerHTML = '';
   let totalSpent=0, totalLimit=0;
 
   // Pre-calculate spent per category — single pass over month's expenses
   const spentArr = DB.categories.map(()=>0);
-  getMonthExpenses(y,m).forEach(e => { if(e.cat>=0 && e.cat<spentArr.length) spentArr[e.cat]+=e.amount; });
+  monthExpenses.forEach(e => { if(e.cat>=0 && e.cat<spentArr.length) spentArr[e.cat]+=e.amount; });
   DB.categories.forEach((_,i) => { totalSpent += spentArr[i]; totalLimit += limits[i]||0; });
 
   // Group by color — same color = same group
@@ -3594,7 +3628,7 @@ function openAddFromCatModal() {
 }
 
 // ─── LIMIT EDITOR ───────────────────────────────────────────────────
-function openLimitEditor(){
+function openLimitEditor(selected=currentMonth){
   const sel = document.getElementById('limit-month-sel');
   const opts = [];
   const now = new Date();
@@ -3605,8 +3639,12 @@ function openLimitEditor(){
     while(month>11){month-=12;year++;}
     opts.push({y:year,m:month,label:MONTHS_RU[month]+' '+year+(i<0?' →':''),key:monthKey(year,month)});
   }
+  if(!opts.some(o=>o.key===monthKey(selected.y,selected.m))){
+    const {y,m}=selected;
+    opts.push({y,m,label:MONTHS_RU[m]+' '+y,key:monthKey(y,m)});
+  }
   sel.innerHTML = opts.map(o=>`<option value="${o.key}">${o.label}</option>`).join('');
-  sel.value = monthKey(currentMonth.y,currentMonth.m);
+  sel.value = monthKey(selected.y,selected.m);
   loadLimitEditor();
   openModal('modal-limits');
 }
@@ -3726,12 +3764,12 @@ function saveLimits(){
   DB.limits[key] = newLimits;
   saveDB();
   closeModal('modal-limits');
-  renderBudget();
+  renderCurrentPage();
   if(had && _canonJSON(prev) === _canonJSON(newLimits)){ toast('Лимиты сохранены'); return; }
   toastUndo('Лимиты сохранены', () => {
     if(prev) DB.limits[key] = prev; else delete DB.limits[key];
     saveDB();
-    renderBudget();
+    renderCurrentPage();
     toast('Возвращены прежние лимиты');
   });
 }
@@ -4230,6 +4268,8 @@ function renderCalendar(){
   _renderCalOverview(fc,month);
   const events = month<fc.day.slice(0,7) || month>fc.end.slice(0,7) ? _calendarMonthEvents(y,m) :
     fc.events.filter(e=>e.date.startsWith(month));
+  document.getElementById('page-calendar').classList.toggle('no-plans',!events.length && !DB.assets.some(a=>!a._deleted) && !DB.plannedEvents.some(e=>!e._deleted));
+  pagePrompt('calendar',events.length?'':emptyCard('На этот месяц планов нет','Запланируйте платёж, чтобы видеть его в календаре заранее.','Добавить план','openCalendarPlanModal()'));
   const totals = _calendarMonthTotals(events.map(e=>{
     if(e.kind==='deposit') return {...e,type:'income'};
     if(e.confirmed) return _calendarFact(e)?.date===e.date ? {...e,amount:_calendarFact(e).amount} : null;
@@ -5231,6 +5271,7 @@ function renderWhatIf(){
         <button type="button" aria-pressed="${s===wiSaved}" onclick="wiOpen(this.parentElement.dataset.id)">${esc(s.name)}</button></div>`).join('')}
       <div id="wi-jump" ${wiSelected.length?'':'hidden'}><button type="button" class="btn wi-link" onclick="document.getElementById('wi-comparison').scrollIntoView({block:'center'})">К сравнению ↓</button></div>
       <button type="button" class="btn wi-link" onclick="wiOpen()">+ Новый сценарий</button>`:''}
+    ${!list.length && !wiRules.length?'<p class="pp-sub">Сценариев пока нет. Добавьте покупку или изменение дохода, чтобы оценить влияние на бюджет.</p>':''}
     <p class="pp-sub">${wiSaved?'Изменения вступят в силу после сохранения.':'Черновик до перезагрузки.'} Операции, планы и бюджет останутся прежними.</p>
     <label>Название сценария<input id="wi-name" class="finp" maxlength="80" placeholder="Например, переезд" value="${esc(wiName)}" oninput="wiName=this.value"></label>
     <p class="wi-heading"><strong>Изменения</strong></p>
@@ -5521,7 +5562,11 @@ function _renderDayEnvelope(){
     meter.classList.toggle('over',env.left<0);
     meter.title='Повседневные расходы из дневного лимита';
   }
-  if(!env){ box.style.display = 'none'; return; }
+  if(!env){
+    box.style.display=currentDay===today()?'block':'none';
+    box.innerHTML='<div class="bh-lbl">Остаток по лимитам</div><button type="button" class="guide-link" onclick="startLimit()">Задать лимит ›</button>';
+    return;
+  }
   const over = env.left < 0;
   const n = new Date();
   const daysLeft = new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate() - n.getDate() + 1;
@@ -5803,6 +5848,92 @@ function insightSettings(type,sensitivity){
     '<button class="ins-link" type="button" onclick="openInsights()">К наблюдениям</button>');
 }
 
+const guideArt='<svg aria-hidden="true" viewBox="0 0 110 94" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="54" cy="48" r="44" fill="currentColor" opacity=".07"/><g transform="rotate(-9 50 50)"><path d="M25 14h48v65l-8-5-8 5-8-5-8 5-8-5-8 5Z" fill="var(--card)"/><path d="M36 28h25M36 37h15m7 0h3M36 46h13m9 0h3M36 59h18"/><path d="M18 82h68"/></g><circle cx="77" cy="63" r="19" fill="var(--blue)"/><path d="M74 73V53h6a6 6 0 0 1 0 12h-9m0 4h10" stroke="var(--card)"/><path d="M89 12v12m-6-6h12M12 47v8m-4-4h8M94 33l4-3"/></svg>';
+function stepsVisible(){ return uiGet('voidSteps',uiGet('voidFreshStart','0'))==='1'; }
+function hintsEnabled(){ return uiGet('voidHints',uiGet('voidFreshStart','0'))==='1'; }
+function toggleSteps(){
+  uiSet('voidSteps',stepsVisible()?0:1);
+  if(currentPage==='day') renderDay();
+  else showPage('day',document.getElementById('nav-day'));
+}
+function toggleHints(){
+  uiSet('voidHints',hintsEnabled()?0:1);
+  renderHelpSettings();
+}
+function renderHelpSettings(){
+  const steps=stepsVisible(), hints=hintsEnabled();
+  for(const [id,on,label] of [['steps',steps,steps?'Скрыть':'Показать на «Дне»'],['hints',hints,hints?'Включены':'Выключены']]){
+    const btn=document.getElementById(id+'-toggle');
+    btn.setAttribute('aria-pressed',String(on));
+    btn.querySelector('.setting-value').textContent=label;
+  }
+}
+function guideRow(icon,title,detail,action,done=false){
+  return `<button type="button" class="guide-row${done?' done':''}" onclick="${action}"><i aria-hidden="true">${done?'✓':icon}</i><span><b>${title}</b><small>${detail}</small></span><em aria-hidden="true">›</em></button>`;
+}
+function emptyCard(title,description,label,action,extra=''){
+  return `<div class="guide-box guide-empty">${guideArt}<b>${title}</b><small>${description}</small><button type="button" class="guide-link" onclick="${action}">${label}</button>${extra}</div>`;
+}
+function pagePrompt(page,html){
+  const root=document.getElementById('page-'+page);
+  let prompt=root.querySelector('.page-prompt');
+  if(!prompt && html){
+    prompt=document.createElement('div');
+    prompt.className='page-prompt';
+    root.querySelector(page==='stats'?'#stats-controls':'.hdr').after(prompt);
+  }
+  if(prompt){
+    prompt.innerHTML=html;
+    prompt.hidden=!html;
+  }
+}
+function startExpense(){
+  if(currentPage!=='day') showPage('day',document.getElementById('nav-day'));
+  document.getElementById('qa-amount').focus();
+}
+function startLimit(){
+  const now=new Date();
+  openLimitEditor({y:now.getFullYear(),m:now.getMonth()});
+}
+function templateFromExpense(){
+  const e=getDayExpenses(currentDay).at(-1);
+  if(!e || !DB.catIds[e.cat] || (e.catId && DB.catIds[e.cat]!==e.catId)) return toast('Категория расхода недоступна');
+  openTemplateModal(null,true);
+  document.getElementById('tmpl-name').value=e.comment||DB.categories[e.cat];
+  document.getElementById('tmpl-cat').value=e.cat;
+  setMoneyInput('tmpl-amount',e.amount);
+  document.getElementById('tmpl-comment').value=e.comment||'';
+  setTmplSpecial(_isOneoff(e)?'1':'');
+}
+function renderDayGuide(entries){
+  const show=stepsVisible(), hints=hintsEnabled(), byId=id=>document.getElementById(id);
+  const steps=byId('first-steps'), records=byId('day-records'), welcome=byId('day-welcome');
+  const expense=show && DB.expenses.find(e=>!e._deleted);
+  steps.hidden=!show;
+  welcome.hidden=!show || !!expense;
+  byId('day-hero').hidden=!welcome.hidden;
+  if(show){
+    if(!welcome.hidden) welcome.innerHTML=guideArt+`<div><b>Начните с расхода</b><small>Выберите категорию, введите сумму и нажмите «+».</small><button type="button" class="guide-link" onclick="openModal('modal-transfer')">У меня уже есть данные ›</button></div>`;
+    const income=DB.incomes.find(i=>!i._deleted);
+    const now=new Date(), limits=getLimits(now.getFullYear(),now.getMonth());
+    const cat=Object.keys(DB.limits).length?limits.findIndex(v=>v>0):-1;
+    const count=Number(!!expense)+Number(!!income)+Number(cat>=0);
+    const detail=(name,amount)=>'<span class="prv">'+esc(name)+' · '+fmt(amount)+'</span>';
+    steps.innerHTML=`<div class="guide-title"><h2 aria-live="polite">Первые шаги · ${count} из 3</h2><button class="guide-link" type="button" onclick="toggleSteps()">Скрыть</button></div><div class="guide-box">`+
+      guideRow(1,expense?'Расход записан':'Записать расход',expense?detail(DB.categories[expense.cat]||'Расход',expense.amount):'Выберите категорию и сумму','startExpense()',!!expense)+
+      guideRow(2,income?'Доход добавлен':'Добавить доход',income?detail(income.source,income.amount):'Например, зарплату или подработку','openAddIncome()',!!income)+
+      guideRow(3,cat>=0?'Лимит задан':'Задать лимит',cat>=0?detail(DB.categories[cat],limits[cat]):'На месяц по категории','startLimit()',cat>=0)+'</div>';
+    document.querySelector('.day-columns>div').append(records);
+  }else steps.before(records);
+  const template=byId('template-hint'), storage=byId('storage-hint');
+  const noTemplates=!(DB.templates||[]).some(t=>!t._deleted);
+  template.hidden=!hints || !entries.length || !noTemplates || !screenSaved.day.find(r=>r.id==='templates')?.on;
+  if(!template.hidden) template.innerHTML=guideRow('↻','Повторяете эту покупку?','Сохранить последний расход как шаблон','templateFromExpense()');
+  byId('day-templates').hidden=noTemplates && (show || !template.hidden);
+  storage.hidden=!hints || !!DB.syncUrl;
+  if(!storage.hidden) storage.innerHTML=guideRow('?','Где хранятся данные?','Как сохранить копию и перенести записи',"openModal('modal-transfer')");
+}
+
 function renderDay(){
   arrangeScreen('day');
   document.getElementById('day-tools').open=screenSaved.expanded;
@@ -5813,6 +5944,7 @@ function renderDay(){
   if(calInp) calInp.value = currentDay;
   document.getElementById('day-label').textContent = currentDay===today()?'Сегодня, '+fmtDate(currentDay):fmtDate(currentDay, {weekday:true, year:true});
   const allEntries = getDayExpenses(currentDay);
+  renderDayGuide(allEntries);
   const entries = allEntries.filter(e=>!_isSpec(e));
   const total = entries.reduce((s,e)=>s+e.amount,0);
   const fact = allEntries.reduce((s,e)=>s+e.amount,0);
@@ -5839,7 +5971,7 @@ function renderDay(){
   list.innerHTML='';
   list.classList.toggle('empty', !allEntries.length);
   if(!allEntries.length){
-    list.innerHTML='<div class="empty-day"><div style="font-size:32px">📭</div><p>Нет расходов за этот день</p><p>Сумма — в строке выше, или тапните шаблон</p></div>';
+    list.innerHTML='<div class="empty-day">За этот день расходов пока нет.</div>';
     return;
   }
   // Group by category
@@ -6024,7 +6156,9 @@ function addFromTemplate(id,btn){
   checkBudgetNotifications();
 }
 
-function openTemplateModal(id){
+let _templateFromDay=false;
+function openTemplateModal(id,fromDay=false){
+  _templateFromDay=fromDay;
   closeModal('modal-templates');
   _editingTemplateId = id;
   populateCatSelect('tmpl-cat');
@@ -6070,6 +6204,10 @@ function saveTemplate(){
   }
   saveDB();
   closeModal('modal-template');
+  if(currentPage==='day'){
+    renderDay();
+    if(_templateFromDay){ toast('Шаблон сохранён'); return; }
+  }
   renderTemplateSettings();
   renderSettings();
   openModal('modal-templates');
@@ -6082,6 +6220,7 @@ function deleteTemplate(){
   if(t){ t._deleted=true; t.updatedAt=Date.now(); }
   saveDB();
   closeModal('modal-template');
+  if(currentPage==='day') renderDay();
   renderTemplateSettings();
   renderSettings();
   openModal('modal-templates');
@@ -6147,6 +6286,7 @@ function renderQuickAdd(){
   const prev = sel.value;
   sel.innerHTML = DB.categories.map((c,i) => `<option value="${i}">${esc(c)}</option>`).join('');
   if(prev !== '' && !isNaN(parseInt(prev)) && parseInt(prev) < DB.categories.length) sel.value = prev;
+  else if(stepsVisible() && DB.categories.includes('Продукты')) sel.value=DB.categories.indexOf('Продукты');
 }
 
 function quickAddSave(btn){
@@ -6251,6 +6391,10 @@ function renderIncomeTagChips(){
   });
 }
 
+function startIncome(){
+  const {y,m}=currentIncomeMonth;
+  openAddIncome({date:today().startsWith(monthKey(y,m))?today():monthKey(y,m)+'-01'});
+}
 function renderIncome(){
   renderIncomeTagChips();
   if(!currentIncomeMonth){
@@ -6267,6 +6411,9 @@ function renderIncome(){
   const totalExpenses = getMonthExpenses(y, m).reduce((s,e) => s+e.amount, 0);
   const balance = totalIncome - totalExpenses;
 
+  document.getElementById('page-income').classList.toggle('no-income',!DB.incomes.some(i=>!i._deleted));
+  document.getElementById('income-expenses').toggleAttribute('data-zero',!totalExpenses);
+  pagePrompt('income',incomes.length?'':emptyCard('Доходов за месяц пока нет','Запишите поступление, чтобы увидеть баланс за месяц.','Добавить доход','startIncome()'));
   document.getElementById('income-total').innerHTML = fmtH(totalIncome);
   document.getElementById('income-expenses').innerHTML = fmtH(totalExpenses);
   const balEl = document.getElementById('income-balance');
@@ -6462,8 +6609,7 @@ function saveIncome(){
   _rememberOperation('incomes', rec, before);
   saveDB();
   closeModal('modal-income');
-  if(currentPage === 'calendar') renderCalendar();
-  else renderIncome();
+  renderCurrentPage();
   _operationToast(wasEditing ? 'Обновлено' : 'Доход добавлен');
 }
 
@@ -7897,6 +8043,17 @@ function statShares(title,items,label){
 }
 function renderStats(){
   const visible=layoutStats();
+  const expense=DB.expenses.some(e=>!e._deleted), income=DB.incomes.some(i=>!i._deleted);
+  const empty=statsTab==='income'?!income:statsTab==='expenses'?!expense:!expense && !income;
+  const prompts={
+    overview:['Пока нечего сравнивать','Запишите расход или доход, чтобы увидеть итоги месяца.','Записать расход','startExpense()', '<button type="button" class="guide-link" onclick="openAddIncome()">Добавить доход</button>'],
+    expenses:['Расходов пока нет','После первой записи здесь появятся суммы по категориям.','Записать расход','startExpense()'],
+    income:['Доходов пока нет','Добавьте поступление, чтобы увидеть доходы по источникам.','Добавить доход','openAddIncome()'],
+    reports:['В '+new Date().getFullYear()+' году пока нет операций','В годовом отчёте будут видны расходы и доходы по месяцам.','Записать расход','startExpense()']
+  };
+  pagePrompt('stats',empty && (statsTab==='reports'?visible.has('report'):visible.size)?emptyCard(...prompts[statsTab]):'');
+  document.getElementById('stats-panels').hidden=empty && statsTab!=='reports';
+  if(empty && statsTab!=='reports') return;
   if(statsTab==='reports'){
     document.getElementById('stats-scenarios').innerHTML=wiLibrary().map(s=>
       `<button type="button" class="purchase-action prv" onclick="showPage('whatif');wiOpen(${jsArg(s.id)})">${esc(s.name)} ›</button>`).join('');
@@ -7927,7 +8084,14 @@ function renderStats(){
   _segCustom('sp-c', statsPeriodMode, [6,12,24], ' мес');
 
   if(visible.has('search')) renderExpenseSearch();
-  if(visible.has('summary')) _renderStatsSummary(lastN);
+  if(visible.has('summary')){
+    _renderStatsSummary(lastN);
+    if(hintsEnabled() && (!income || !expense)){
+      document.getElementById('stats-summary').insertAdjacentHTML('beforeend',income?
+        '<button type="button" class="guide-link" onclick="startExpense()">Записать расход ›</button>':
+        '<button type="button" class="guide-link" onclick="openAddIncome()">Добавить доход ›</button>');
+    }
+  }
   if(visible.has('insights')) renderInsights();
   if(visible.has('categories')) document.getElementById('stats-categories').innerHTML=
     statShares('По категориям',expN.flatMap(x=>x.exps),e=>DB.categories[e.cat]||'Без категории');
@@ -9046,6 +9210,11 @@ function _renderFxTotal(totalRub){
 function renderAssets(){
   resetScreen('assets');
   const allBanks = getAllBanks();
+  const noAssets=!['assets','deposits','investments','credits'].some(key=>DB[key]?.some(x=>!x._deleted));
+  const assetsPage=document.getElementById('page-assets');
+  assetsPage.classList.toggle('no-assets',noAssets);
+  assetsPage.classList.toggle('no-charts',noAssets && !DB.incomes.some(i=>!i._deleted) && !DB.expenses.some(e=>!e._deleted));
+  pagePrompt('assets',allBanks.length || !noAssets?'':emptyCard('Счетов пока нет','Добавьте счёт и укажите остаток на сегодня. Следующие записи покажут, как он меняется.','Добавить счёт','openBankManager()'));
   const allEntries = DB.assets.filter(a=>!a._deleted);
   // Последняя запись КАЖДОГО банка независимо от даты — банк, не обновлённый
   // сегодня, не должен выпадать из итога
@@ -10918,6 +11087,11 @@ function addBank(){
   const vis = document.getElementById('credit-checkbox-visual');
   if(vis){ vis.style.background='var(--card)'; vis.style.borderColor='var(--border2)'; vis.innerHTML=''; }
   renderBankManager();
+  if(!allNames.length && currentPage==='assets' && document.querySelector('#page-assets .page-prompt:not([hidden])')){
+    closeModal('modal-banks');
+    openAssetSnapshot();
+    return;
+  }
   toast(isCreditBank?'Кредитный счёт добавлен':'Банк добавлен');
 }
 
@@ -11753,6 +11927,7 @@ function settingsLists(){
 }
 
 function renderSettings(){
+  renderHelpSettings();
   for(const section of stSections) section.hidden=section!==stActive;
   document.getElementById('undo-restore').style.display = sessionStorage.getItem('beforeRestore') ? 'flex' : 'none';
   const hasSyncUrl = !!DB.syncUrl;
@@ -14250,7 +14425,7 @@ function renderReport(){
   ])].filter(y=>y.length===4).sort().reverse();
   if(!years.length){
     sel.innerHTML='';
-    body.innerHTML='<p style="color:var(--muted);font-size:13px;padding:16px 0">Нет данных — добавьте расходы или доходы</p>';
+    body.innerHTML=emptyCard('В '+new Date().getFullYear()+' году пока нет операций','В годовом отчёте будут видны расходы и доходы по месяцам.','Записать расход','startExpense()');
     return;
   }
   const prevChoice = sel.value || uiGet('reportYear', '');

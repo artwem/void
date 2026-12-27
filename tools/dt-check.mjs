@@ -15,6 +15,71 @@ export function check(name, fn) { current.checks.push({ name, fn }); }
 
 const SUITES = [];
 
+for(const width of [390,1440]) suite(width,'Первый запуск v1.112.0',()=>{
+  check('Чистое устройство, реальные формы, прогресс и локальные настройки',async fixture=>{
+    eq(await isVisible(fixture,'#first-steps'),false,'обновление не включает шаги');
+    const context=await fixture.browser().createBrowserContext();
+    try{
+      const p=await context.newPage();
+      await p.setViewport({width,height:844});
+      await p.evaluateOnNewDocument(()=>Object.defineProperty(navigator,'serviceWorker',{get:()=>undefined}));
+      await p.goto(fixture.url());
+      const progress=()=>p.$eval('#first-steps h2',e=>e.textContent);
+      const click=selector=>p.$eval(selector,e=>e.click());
+      eq(await progress(),'Первые шаги · 0 из 3','начало');
+      eq(await isVisible(p,'#day-welcome'),true,'приглашение');
+      eq(await p.evaluate(()=>Object.keys(buildPayload().limits).length),0,'нет записи лимитов');
+      await click('#day-welcome button');
+      eq(await isVisible(p,'#modal-transfer'),true,'перенос');
+      await click('#modal-transfer .close-btn');
+      for(const [page,modal] of [['assets','banks'],['income','income'],['calendar','calendar-plan'],['budget','limits']]){
+        await p.evaluate(k=>showPage(k),page);
+        await click('.page.active .page-prompt button');
+        eq(await isVisible(p,'#modal-'+modal),true,page);
+        await p.evaluate(k=>closeModal('modal-'+k),modal);
+      }
+      await p.evaluate(()=>showPage('stats'));
+      for(const tab of ['overview','income','reports','expenses']){
+        await p.evaluate(k=>setStatsTab(k),tab);
+        eq(await isVisible(p,'#page-stats .guide-empty'),true,tab);
+      }
+      await click('#page-stats .guide-empty button');
+      eq(await p.evaluate(()=>document.activeElement.id),'qa-amount','переход к расходу');
+      await p.type('#qa-amount','150,25');
+      await p.type('#qa-comment','Кофе');
+      await click('#quick-entry button');
+      eq(await progress(),'Первые шаги · 1 из 3','расход');
+      await click('#template-hint button');
+      eq(await p.evaluate(()=>DB.templates.length),0,'до подтверждения');
+      await click('#modal-template .primary');
+      eq(await p.evaluate(()=>{const t=DB.templates[0];return t.amount===150.25 && t.comment==='Кофе' && t.catId===DB.expenses[0].catId}),true,'шаблон');
+      eq(await isVisible(p,'#template-hint'),false,'шаблон уже есть');
+      await click('#first-steps .guide-row:nth-child(2)');
+      await p.type('#inc-source','<img>');
+      await p.type('#inc-amount','456');
+      await click('#modal-income .primary');
+      eq(await progress(),'Первые шаги · 2 из 3','доход');
+      eq(await p.$('#first-steps img'),null,'экранирование');
+      await click('#first-steps .guide-row:nth-child(3)');
+      await p.$eval('#lim_0',e=>e.value='5000');
+      await click('#modal-limits .primary');
+      eq(await progress(),'Первые шаги · 3 из 3','лимит');
+      await click('#first-steps .guide-link');
+      await p.evaluate(()=>{showPage('settings');settingsGo(stSections.findIndex(s=>s.contains(document.getElementById('steps-toggle'))),-1)});
+      await click('#hints-toggle');
+      await p.reload();
+      eq(await isVisible(p,'#first-steps'),false,'скрытие переживает перезапуск');
+      eq(await isVisible(p,'#storage-hint'),false,'подсказки отключены');
+      await p.evaluate(()=>{showPage('settings');document.querySelector('#steps-toggle').click()});
+      eq(await progress(),'Первые шаги · 3 из 3','возврат');
+      eq(await p.evaluate(()=>Object.keys(buildPayload()).some(k=>['voidHints','voidSteps','voidFreshStart'].includes(k))),false,'локально');
+      await p.evaluate(()=>{DB.incomes[0]._deleted=true;renderDay()});
+      eq(await progress(),'Первые шаги · 2 из 3','удалённый доход не учитывается');
+    }finally{await context.close()}
+  });
+});
+
+
 for(const width of [390,1440]) suite(width,'Настройки v1.109.0',()=>{
   check('Группы, поиск по синониму, переход к строке и возврат',async p=>{
     const counts=await p.evaluate(()=>{
@@ -29,7 +94,7 @@ for(const width of [390,1440]) suite(width,'Настройки v1.109.0',()=>{
       const labels=[...items.querySelectorAll('button')].map(b=>b.firstElementChild.nextElementSibling.firstChild.textContent);
       return {groups,before,labels};
     });
-    eq(counts.groups.join(','),'4,3,3,5,1,1','группы меню');
+    eq(counts.groups.join(','),'4,3,3,5,2,1','группы меню');
     eq(counts.before,3,'копии Drive скрыты без URL');
     eq(counts.labels.join('|'),'Резервные копии|Скачать резервную копию|Восстановить из файла|Копии на Drive','без дублей');
     await p.click('#st-items button:nth-child(3)');
@@ -63,7 +128,7 @@ for(const width of [390,1440]) suite(width,'Настройки v1.109.0',()=>{
     await p.type('#st-query','<img>');
     eq(await p.$eval('#st-items',e=>e.textContent.includes('Ничего не найдено')),true,'пустая выдача');
     await p.keyboard.press('Escape');
-    eq(await p.$$eval('#st-items button',bs=>bs.length),17,'восстановлено меню');
+    eq(await p.$$eval('#st-items button',bs=>bs.length),18,'восстановлено меню');
   });
   check('Поиск по изменённому названию категории и экранирование',async p=>{
     const got=await p.evaluate(()=>{
