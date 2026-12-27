@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.110.0">
+<link rel="stylesheet" href="css/app.css?v=1.111.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -172,7 +172,7 @@ if (navigator.serviceWorker) {
 <div id="page-day" class="page active">
   <div class="day-hdr">
     <div class="hdr-row">
-      <h1>День</h1><button type="button" class="cal-icon app-gear" onclick="showPage('settings',document.getElementById('nav-settings'))" aria-label="Настройки"><svg class="ico"><use href="#i-gear"/></svg></button>
+      <h1>День</h1><button type="button" class="cal-icon quick-theme" aria-label="Сменить тему" onclick="settingsTheme();renderCurrentPage()"><svg class="st-icon" aria-hidden="true"><use href="#st-moon"/></svg></button><button type="button" class="cal-icon app-gear" onclick="showPage('settings',document.getElementById('nav-settings'))" aria-label="Настройки"><svg class="ico"><use href="#i-gear"/></svg></button>
       <div class="sync-widget" id="sync-widget" onclick="syncWidgetTap()" style="display:none">
         <div class="sync-dot none" id="sync-dot"></div>
         <span class="sync-text" id="sync-text">Синхр.</span>
@@ -189,6 +189,8 @@ if (navigator.serviceWorker) {
       <button class="mn-btn" onclick="changeDay(1)">›</button>
     </div>
   </div>
+  <div class="day-columns">
+  <div>
   <!-- Шапка дня (v1.86.0): одна карточка-герой, как в «Бюджете» — слева расходы
        дня, справа конверт «Остаток на сегодня». Раньше сумма дня печаталась дважды:
        крупно по центру и ещё раз в плашке конверта («потрачено 14 420₽»). -->
@@ -199,21 +201,36 @@ if (navigator.serviceWorker) {
       <div class="bh-sub" id="day-total-sub" style="display:none"></div>
     </div>
     <div class="bh-cell" id="day-envelope" style="display:none"></div>
-    <button type="button" id="open-purchase-price-day" class="purchase-action" onclick="openPurchasePrice()">Оценить покупку<span aria-hidden="true">›</span></button>
-    <button type="button" id="open-payday" class="purchase-action" onclick="openPayday()">Свободные деньги до зарплаты<span aria-hidden="true">›</span></button>
+    <div id="day-meter" class="money-meter" hidden><i></i></div>
   </div>
-  <div id="ins-day" class="ins-card" hidden></div>
-  <div id="template-chips" style="display:flex;flex-wrap:wrap;gap:6px;padding:8px 16px 10px"></div>
-  <!-- Быстрый ввод: категория+сумма+✓ одной строкой; комментарий подъезжает при фокусе -->
+  <div id="quick-entry">
+  <!-- Быстрый ввод: категория, сумма и кнопка добавления одной строкой; комментарий подъезжает при фокусе -->
   <div style="display:flex;gap:8px;padding:0 16px 6px;align-items:center">
-    <select id="qa-cat" style="flex:1;min-width:0;padding:9px 10px;border-radius:var(--r-sm);border:0.5px solid var(--border2);background:var(--card);color:var(--text);font-size:16px;font-family:inherit"></select>
-    <input id="qa-amount" type="text" inputmode="decimal" placeholder="Сумма" style="width:110px;flex-shrink:0;padding:9px 10px;border-radius:var(--r-sm);border:0.5px solid var(--border2);background:var(--card);color:var(--text);font-size:16px;font-weight:600;text-align:right;font-family:inherit" oninput="formatMoneyInput(this)" onfocus="document.getElementById('qa-comment-row').style.display='block'"/>
-    <button onclick="quickAddSave(this)" aria-label="Добавить расход" style="width:44px;height:44px;flex-shrink:0;border:none;border-radius:var(--r-sm);background:var(--accent);color:#fff;font-size:20px;cursor:pointer;font-family:inherit"><svg class="ico"><use href="#i-check"/></svg></button>
+    <select id="qa-cat" aria-label="Категория расхода" style="flex:1;min-width:0;padding:9px 10px;border-radius:var(--r-sm);border:0.5px solid var(--border2);background:var(--card);color:var(--text);font-size:16px;font-family:inherit"></select>
+    <input id="qa-amount" aria-label="Сумма расхода" type="text" inputmode="decimal" placeholder="Сумма" style="width:110px;flex-shrink:0;padding:9px 10px;border-radius:var(--r-sm);border:0.5px solid var(--border2);background:var(--card);color:var(--text);font-size:16px;font-weight:600;text-align:right;font-family:inherit" oninput="formatMoneyInput(this)" onfocus="document.getElementById('qa-comment-row').style.display='block'"/>
+    <button type="button" onclick="quickAddSave(this)" aria-label="Добавить расход">+</button>
   </div>
   <div id="qa-comment-row" style="display:none;padding:0 16px 8px">
-    <input id="qa-comment" type="text" placeholder="Комментарий (необязательно)" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:var(--r-sm);border:0.5px solid var(--border2);background:var(--card);color:var(--text);font-size:16px;font-family:inherit"/>
+    <input id="qa-comment" aria-label="Комментарий к расходу" type="text" placeholder="Комментарий (необязательно)" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:var(--r-sm);border:0.5px solid var(--border2);background:var(--card);color:var(--text);font-size:16px;font-family:inherit"/>
   </div>
+  </div>
+  <div id="day-templates">
+    <h2 class="day-caption">Быстрые шаблоны</h2>
+    <div id="template-chips"></div>
+  </div>
+  </div>
+  <div>
+  <h2 class="day-caption">Расходы за день</h2>
   <div class="entry-list" id="entry-list"></div>
+  <details id="day-tools">
+    <summary>Инструменты</summary>
+    <button type="button" id="open-purchase-price-day" class="purchase-action" onclick="openPurchasePrice()">Оценить покупку<span aria-hidden="true">›</span></button>
+    <button type="button" id="open-payday" class="purchase-action" onclick="openPayday()">Свободные деньги до зарплаты<span aria-hidden="true">›</span></button>
+    <button type="button" id="day-whatif" class="purchase-action" onclick="showPage('whatif')">Что если?<span aria-hidden="true">›</span></button>
+  </details>
+  <div id="ins-day" class="ins-card" hidden></div>
+  </div>
+  </div>
   <div class="page-end"></div>
 </div>
 
@@ -258,33 +275,40 @@ if (navigator.serviceWorker) {
   </div>
 </div>
 <div id="page-stats" class="page">
-  <div class="hdr"><h1>Аналитика</h1></div>
-  <div class="spacer"></div>
-  <div class="chart-wrap" id="cw-summary">
-    <div class="chart-card">
-      <!-- flex-wrap: с чипом «…» и подписью вроде «240 мес» строка на 390 px не влезала — «Отчёт» переносится, а не уезжает за край -->
-      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px;gap:8px">
-        <span style="font-size:13px;font-weight:600">Период</span>
-        <div style="display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px">
-          <div class="seg" style="flex-shrink:0;white-space:nowrap">
+  <div class="hdr hdr-row"><h1>Аналитика</h1><button type="button" class="cal-icon quick-theme" aria-label="Сменить тему" onclick="settingsTheme();renderCurrentPage()"><svg class="st-icon" aria-hidden="true"><use href="#st-moon"/></svg></button><button type="button" class="cal-icon app-gear" onclick="showPage('settings',document.getElementById('nav-settings'))" aria-label="Настройки"><svg class="ico"><use href="#i-gear"/></svg></button></div>
+  <div id="stats-controls">
+    <div id="stats-tabs" class="seg" role="group" aria-label="Раздел аналитики">
+      <button type="button" onclick="setStatsTab('overview')">Обзор</button>
+      <button type="button" onclick="setStatsTab('expenses')">Расходы</button>
+      <button type="button" onclick="setStatsTab('income')">Доходы</button>
+      <button type="button" onclick="setStatsTab('reports')">Отчёты</button>
+    </div>
+    <div id="stats-period" class="seg" role="group" aria-label="Период">
             <button type="button" id="sp-6" onclick="setStatsPeriod(6)" class="p36">6 мес</button>
             <button type="button" id="sp-12" onclick="setStatsPeriod(12)" class="p36">12 мес</button>
             <button type="button" id="sp-24" onclick="setStatsPeriod(24)" class="p36">24 мес</button>
             <button type="button" id="sp-all" onclick="setStatsPeriod('all')" title="Весь доступный период" class="p36">всё</button>
             <button type="button" id="sp-c" onclick="_editChip(this, 240, setStatsPeriod)" title="Свой период, месяцев" class="p36">…</button>
-          </div>
-          <button onclick="showPage('report')" class="dt-hide" aria-label="Годовой отчёт" title="Годовой отчёт" style="display:flex;align-items:center;gap:5px;background:none;border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;padding:3px 9px;cursor:pointer;font-family:inherit">
-            <svg width="14" height="14" viewBox="0 0 22 22" fill="none"><rect x="3" y="3" width="16" height="16" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M7 14v-3M11 14V8M15 14v-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Отчёт
-          </button>
-        </div>
-      </div>
-      <div id="stats-summary"></div>
-      <button type="button" id="scenario-link" class="btn wi-link" onclick="showPage('whatif')">Что если? · Сравнить сценарии ›</button>
     </div>
   </div>
+  <div id="stats-panels"></div>
+  <div id="stats-empty" class="chart-wrap" hidden>Все блоки раздела скрыты. Их можно вернуть в настройке экранов.</div>
+  <div class="chart-wrap" id="cw-summary"><div class="chart-card" id="stats-summary"></div></div>
+  <div class="chart-wrap" id="cw-income"><div class="chart-card" id="income-trend"></div></div>
+  <div class="chart-wrap" id="cw-sources"><div class="chart-card" id="income-sources"></div></div>
+  <div class="chart-wrap" id="cw-categories"><div class="chart-card" id="stats-categories"></div></div>
+  <div class="chart-wrap" id="cw-report"><div class="chart-card">
+    <h2>Годовой отчёт</h2><p>Доходы, расходы и накопления за год</p>
+    <button type="button" class="btn" onclick="showPage('report')">Открыть отчёт</button>
+  </div></div>
+  <div class="chart-wrap" id="cw-scenarios"><div class="chart-card">
+    <h2>Что если?</h2><p>Посмотрите, как покупка повлияет на баланс.</p>
+    <button type="button" class="btn" id="scenario-link" onclick="showPage('whatif')">Рассчитать сценарий</button>
+    <div id="stats-scenarios"></div>
+  </div></div>
   <div class="chart-wrap" id="cw-daycompare">
     <div class="chart-card">
-      <div class="chart-title">День за днём</div>
+      <details class="stat-fold" id="daily-fold"><summary id="daily-bars"></summary>
       <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:0 0 8px">
         <div id="day-compare-mode" data-mode="today" class="seg">
           <button type="button" id="dcm-full" onclick="setDayCompareMode('full')" class="p6">Месяц</button>
@@ -304,10 +328,10 @@ if (navigator.serviceWorker) {
         <select id="day-compare-month-sel" style="font-size:12px;border:none;background:transparent;color:var(--muted);cursor:pointer;outline:none"></select>
       </div>
       <div class="chart-box h190"><canvas id="chartDayCompare"></canvas></div>
-      <div id="day-compare-summary" style="margin-top:10px"></div>
+      <div id="day-compare-summary" style="margin-top:10px"></div></details>
     </div>
   </div>
-  <div class="chart-wrap" id="cw-accuracy"><div class="chart-card" id="fc-card"></div></div>
+  <div class="chart-wrap" id="cw-accuracy"><details class="chart-card stat-fold" id="forecast-fold"><summary id="stats-forecast"></summary><div id="fc-card"></div></details></div>
   <div id="ins-stats" class="ins-card"></div>
   <div class="chart-wrap" id="cw-weekday">
     <div class="chart-card">
@@ -318,9 +342,9 @@ if (navigator.serviceWorker) {
   </div>
   <div class="chart-wrap" id="cw-cushion">
     <div class="chart-card">
-      <div class="chart-title" style="margin-bottom:4px">Финансовая подушка</div>
+      <details class="stat-fold"><summary id="stats-cushion"></summary>
       <div id="cushion-now" style="font-size:12px;color:var(--muted);margin:0 0 8px;min-height:15px"></div>
-      <div class="chart-box h190"><canvas id="chartCushion"></canvas></div>
+      <div class="chart-box h190"><canvas id="chartCushion"></canvas></div></details>
     </div>
   </div>
   <div class="chart-wrap" id="cw-search">
@@ -359,6 +383,7 @@ if (navigator.serviceWorker) {
     </div>
   </div>
   <div class="chart-wrap" id="cw-grouped">
+    <div class="chart-card" id="stats-kinds"></div>
     <div class="chart-card">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:4px;gap:8px">
         <div class="chart-title" id="grouped-title" style="margin:0">Расходы по группам</div>
@@ -1816,7 +1841,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.110.0</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.111.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -2806,8 +2831,8 @@ function showPage(name,btn){
     _calendarSelectedDate = today();
   }
   const widget = document.getElementById('sync-widget');
-  if(name === 'day' || name === 'budget') pageEl.querySelector('.hdr-row').append(widget);
-  else if(currentPage === 'day' || currentPage === 'budget') document.getElementById('fab').before(widget);
+  if(['day','budget','stats'].includes(name)) pageEl.querySelector('.hdr-row').append(widget);
+  else if(['day','budget','stats'].includes(currentPage)) document.getElementById('fab').before(widget);
   if(name==='settings' && currentPage!=='telegram-notifs'){
     stQuery.value='';
     stScroll=0;
@@ -2816,7 +2841,7 @@ function showPage(name,btn){
   currentPage = name;
   // FAB — только на «Бюджете» (v1.86.0). На «Дне» три способа добавить трату
   // на одном экране (чипы, строка ввода, FAB) — лишнее, а кнопка ещё и ложилась
-  // на колонку сумм. Главный ввод «Дня» — строка «категория + сумма + ✓».
+  // на колонку сумм. Главный ввод «Дня» — строка «категория, сумма и кнопка добавления».
   document.getElementById('fab').style.display = (name==='budget') ? 'flex' : 'none';
   document.getElementById('fab').textContent = '+';
   if(name==='budget') renderBudget();
@@ -5489,6 +5514,13 @@ function _renderDayEnvelope(){
   const box = document.getElementById('day-envelope');
   if(!box) return;
   const env = (currentDay === today()) ? _dayEnvelope() : null;
+  const meter=document.getElementById('day-meter');
+  meter.hidden=!env;
+  if(env){
+    meter.firstChild.style.width=(env.cap>0?Math.min(100,100*env.spentToday/env.cap):100)+'%';
+    meter.classList.toggle('over',env.left<0);
+    meter.title='Повседневные расходы из дневного лимита';
+  }
   if(!env){ box.style.display = 'none'; return; }
   const over = env.left < 0;
   const n = new Date();
@@ -5773,12 +5805,13 @@ function insightSettings(type,sensitivity){
 
 function renderDay(){
   arrangeScreen('day');
+  document.getElementById('day-tools').open=screenSaved.expanded;
   renderInsights();
   renderQuickAdd();
   // Шапку обновляем всегда — иначе при активном фильтре висит итог чужого дня
   const calInp = document.getElementById('day-cal-input');
   if(calInp) calInp.value = currentDay;
-  document.getElementById('day-label').textContent = fmtDate(currentDay, {weekday:true, year:true});
+  document.getElementById('day-label').textContent = currentDay===today()?'Сегодня, '+fmtDate(currentDay):fmtDate(currentDay, {weekday:true, year:true});
   const allEntries = getDayExpenses(currentDay);
   const entries = allEntries.filter(e=>!_isSpec(e));
   const total = entries.reduce((s,e)=>s+e.amount,0);
@@ -5795,7 +5828,7 @@ function renderDay(){
     subEl.innerHTML = 'повседневные ' + fmtH(total);
     subEl.style.display = '';
   } else {
-    lblEl.textContent = 'Расходы за день';
+    lblEl.textContent = 'Потрачено';
     totEl.innerHTML = fmtH(total);
     subEl.innerHTML = '';
     subEl.style.display = 'none';
@@ -5945,6 +5978,8 @@ let _selectedTemplateColor = TEMPLATE_COLORS[0];
 function _renderTemplateColorPicker(){ renderColorPicker('tmpl-color-picker', TEMPLATE_COLORS, _selectedTemplateColor, 'selectTemplateColor'); }
 function selectTemplateColor(c){ _selectedTemplateColor=c; _renderTemplateColorPicker(); }
 
+function templateNote(t){ return t.comment?t.name+': '+t.comment:t.name; }
+let templatesOpen=false;
 function renderTemplateChips(){
   const wrap = document.getElementById('template-chips');
   if(!wrap) return;
@@ -5956,14 +5991,21 @@ function renderTemplateChips(){
     wrap.innerHTML = `<button onclick="openTemplatesManager()" style="display:flex;align-items:center;gap:5px;padding:5px 11px;border-radius:20px;border:1px dashed var(--border2);background:none;color:var(--muted);font-size:12px;cursor:pointer;font-family:inherit">+ шаблоны быстрых трат</button>`;
     return;
   }
-  wrap.style.display='flex';
-  wrap.innerHTML = tmpls.map(t => {
-    const color = t.color || getCatColor(t.cat);
-    return `<button onclick="addFromTemplate(${jsArg(t.id)},this)" style="display:flex;align-items:center;gap:5px;padding:5px 11px;border-radius:20px;border:1px solid ${color}33;background:${color}15;color:var(--text);font-size:13px;cursor:pointer;font-family:inherit;flex:0 0 calc(33.333% - 4px);box-sizing:border-box;min-width:0;overflow:hidden">
-      <span style="width:7px;height:7px;border-radius:50%;background:${color};flex-shrink:0"></span>
-      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">${esc(t.name)}${_isOneoff(t)?' '+SPEC_BADGE:''}</span><span style="color:var(--muted);font-size:11px;flex-shrink:0"> ${fmtH(t.amount)}</span>
-    </button>`;
-  }).join('');
+  wrap.style.display='';
+  // Старые расходы не содержат id шаблона. Сопоставляем с фактической записью.
+  const key=(id,amount,note)=>JSON.stringify([id,amount,note]);
+  const counts=new Map(), date=today();
+  for(const e of DB.expenses){
+    if(e._deleted || e.date>date) continue;
+    const k=key(e.catId,e.amount,e.comment);
+    counts.set(k,(counts.get(k)||0)+1);
+  }
+  const uses=t=>counts.get(key(t.catId,t.amount,templateNote(t)))||0;
+  tmpls.sort((a,b)=>uses(b)-uses(a));
+  const more=tmpls.length>3 && !screenSaved.expanded;
+  wrap.innerHTML=(more && !templatesOpen?tmpls.slice(0,3):tmpls).map(t=>
+    `<button type="button" onclick="addFromTemplate(${jsArg(t.id)},this)"><span>${esc(t.name)}${_isOneoff(t)?' '+SPEC_BADGE:''}</span><small>${fmtH(t.amount)}</small></button>`
+  ).join('')+(more?`<button type="button" aria-expanded="${templatesOpen}" onclick="templatesOpen=!templatesOpen;renderTemplateChips()">${templatesOpen?'Свернуть':'Ещё ›'}</button>`:'');
 }
 
 function addFromTemplate(id,btn){
@@ -5972,7 +6014,7 @@ function addFromTemplate(id,btn){
   const t = (DB.templates||[]).find(x=>x.id===id);
   if(!t) return;
   const date = currentPage==='day' ? currentDay : today();
-  const tmplNote = t.comment ? t.name + ': ' + t.comment : t.name;
+  const tmplNote = templateNote(t);
   const rec = {id:uid(), cat:t.cat, catId:t.catId||(DB.catIds||[])[t.cat], amount:t.amount, date, comment:tmplNote, oneoff:_isOneoff(t)?true:null, updatedAt:Date.now()};
   DB.expenses.push(rec);
   _rememberOperation('expenses', rec);
@@ -6097,7 +6139,7 @@ function deleteExpenseById(id){
 }
 
 // ─── БЫСТРЫЙ ВВОД НА ДНЕ ────────────────────────────────────────────
-// Одна строка «категория+сумма+✓» — наследник деном-виджета (v1.41.2):
+// Одна строка «категория, сумма и кнопка добавления» — наследник деном-виджета (v1.41.2):
 // без кнопок номиналов, комментарий подъезжает при фокусе на сумме
 function renderQuickAdd(){
   const sel = document.getElementById('qa-cat');
@@ -6637,7 +6679,7 @@ function _renderStatsSummary(lastN){
   const el = document.getElementById('stats-summary');
   if(!el) return;
 
-  // Top 3-column card
+  // Проценты за выбранный период
   let html = `<div style="display:flex;gap:0;margin-bottom:${totalInc>0?'10px':'16px'};border:0.5px solid var(--border);border-radius:var(--r-sm);overflow:hidden">`
     +[
       // Доход — синим, как ряд «Доходы» на графике «Доходы vs Расходы» ниже; расход —
@@ -6655,9 +6697,9 @@ function _renderStatsSummary(lastN){
       +`</div>`
     ).join('')
     +`</div>`;
-  if(expNote) html += `<div class="ss-note" style="font-size:11px;color:var(--muted);text-align:center;margin:-4px 0 10px">${expNote}</div>`;
+  if(expNote) html += `<div class="ss-note" style="font-size:11px;color:var(--muted);text-align:center;margin:8px 0">${expNote}</div>`;
 
-  if(customScreen('stats')) html='<div id="stats-key">'+html+'</div><div id="stats-details">';
+
   // Полоса деления дохода: расход | накоплено. Цвета те же, что у цифр карточки
   // над ней (v1.86.2): расход серый, как ряд расходов на графике, накоплено —
   // зелёное состояние; красной полоса становится только когда потрачено больше
@@ -6672,7 +6714,7 @@ function _renderStatsSummary(lastN){
       +`</div>`;
   }
 
-  // Три списка ниже — колонки .ss-col: на десктопе стоят рядом (css/app.css), на мобильном друг под другом
+  // Подробная разбивка раскрывается из строки «Накоплено».
   const cols = [];
   // Savings breakdown — общий рендер с годовым отчётом (см. _savingsBreakdownHtml)
   if(balance > 0 && totalInc > 0){
@@ -6731,7 +6773,11 @@ function _renderStatsSummary(lastN){
   }
   if(cols.length) html += `<div class="ss-cols">`+cols.map(c=>`<div class="ss-col${_ssOpen(c.key)?' open':''}">${c.html}</div>`).join('')+`</div>`;
 
-  el.innerHTML = html+(customScreen('stats')?'</div>':'');
+  const open=el.querySelector('details')?.open;
+  el.innerHTML=`<div class="stat-line"><b>Финансовая сводка</b><small>${lastN.length} мес.</small></div>
+    ${statPair('Расходы',totalExp,'Доходы',totalIncAll)}${statMeter(expPct===null?null:expPct/100)}
+    <details class="stat-fold" ${open?'open':''}><summary class="stat-line">Накоплено<b>${fmtH(balance)}</b></summary>${html}</details>`;
+  if(expNote) el.querySelector('details').before(el.querySelector('.ss-note'));
 }
 
 // ─── RENDER: STATS ──────────────────────────────────────────────────
@@ -7586,6 +7632,9 @@ function _renderCushionChart(lastN){
   });
   const nowC = _cushionAt(series, expBy, t);
   const nowEl = document.getElementById('cushion-now');
+  document.getElementById('stats-cushion').innerHTML=statMetric('Финансовая подушка',
+    nowC?'<span class="prv">'+(Math.round(nowC.months*10)/10).toLocaleString('ru-RU')+' мес.</span>':'—',
+    nowC?Math.min(1,nowC.months/6):null,nowC?'При средних расходах '+fmtH(nowC.avgExp)+' в месяц без разовых':'Нужны снимок активов и два месяца расходов');
   if(nowEl){
     if(nowC){
       nowEl.innerHTML = `Сейчас: <b style="font-size:15px;color:var(--text)">${Math.round(nowC.months*10)/10} мес</b> <span style="color:var(--hint)">— активы ${fmtH(Math.round(nowC.assets))} ÷ ⌀ расход ${fmtH(Math.round(nowC.avgExp))} за 6 мес, без разовых</span>`;
@@ -7672,7 +7721,7 @@ function refreshForecastDate(force){
   if(changed && fcMonth===fcRecordedDate.slice(0,7) && !fcDay) fcMonth='';
   fcRecordedDate=date;
   recordForecast();
-  if(changed && document.getElementById('page-stats').classList.contains('active')) renderAccuracy();
+  if(changed && currentPage==='stats' && statsTab==='overview' && !document.getElementById('cw-accuracy').hidden) renderAccuracy();
 }
 function fcResults(history,months,date=today()){
   const [y,m]=date.split('-').map(Number), rows=[];
@@ -7696,9 +7745,18 @@ function fcReliability(){
 }
 function openAccuracy(){
   fcMonth=''; fcDay=0;
+  statsTab='overview';
+  uiSet('statsTab',statsTab);
+  document.getElementById('forecast-fold').open=true;
   showPage('stats',document.getElementById('nav-stats'));
-  const block=document.getElementById('cw-accuracy').closest('[data-block]');
-  if(block) block.hidden=false;
+  const block=document.getElementById('cw-accuracy');
+  if(block.hidden){
+    block.hidden=false;
+    block.parentElement.hidden=false;
+    document.getElementById('stats-empty').hidden=true;
+    document.getElementById('stats-panels').dataset.layout='';
+    renderAccuracy();
+  }
   requestAnimationFrame(()=>document.getElementById('cw-accuracy').scrollIntoView({block:'start'}));
 }
 function fcSigned(cents){ return '<span class="prv">'+(cents>0?'+':'')+fmtH(cents/100)+'</span>'; }
@@ -7767,10 +7825,83 @@ function renderAccuracy(){
       plugins:{legend:{labels:{color:c.muted,boxWidth:12}},tooltip:{callbacks:{label:ctx=>ctx.dataset.label+' '+fmt(ctx.raw)}}}}});
 }
 
+// Порядок в стандартном виде: левая и правая колонки, на телефоне одна за другой.
+const statsSections={
+  overview:[['summary','daily'],['accuracy','cushion','insights']],
+  expenses:[['search','pie','categories'],['groups','weekday']],
+  income:[['trend'],['sources','tags']],
+  reports:[['report'],['scenarios']]
+};
+let statsTab=uiGet('statsTab','overview');
+if(!Object.hasOwn(statsSections,statsTab)) statsTab='overview';
+function setStatsTab(tab){
+  statsTab=tab;
+  uiSet('statsTab',tab);
+  renderStats();
+  window.scrollTo(0,0);
+}
+function layoutStats(){
+  _segActive([...document.querySelectorAll('#stats-tabs button')].map((btn,i)=>[btn,Object.keys(statsSections)[i]===statsTab]));
+  document.getElementById('stats-period').hidden=statsTab==='reports';
+  const panels=document.getElementById('stats-panels'), columns=statsSections[statsTab];
+  const rows=screenSaved.stats, ids=columns.flat();
+  const signature=statsTab+JSON.stringify(rows);
+  const order=rows.map(r=>r.id).filter(id=>ids.includes(id));
+  const visible=new Set(rows.filter(r=>r.on && ids.includes(r.id)).map(r=>r.id));
+  if(panels.dataset.layout===signature) return visible;
+  panels.dataset.layout=signature;
+  const custom=order.join()!==ids.join();
+  const containers=columns.map(()=>document.createElement('div'));
+  panels.classList.toggle('ordered',custom);
+  const nodes=new Map(rows.map(({id})=>[id,document.querySelector(screenCatalog.stats.blocks[id][2])]));
+  panels.replaceChildren(...(custom?[]:containers));
+  for(const id of order){
+    const node=nodes.get(id);
+    node.hidden=!visible.has(id);
+    (custom?panels:containers[columns[0].includes(id)?0:1]).append(node);
+  }
+  for(const [id,node] of nodes) if(!order.includes(id)){
+    node.hidden=true;
+    panels.append(node);
+  }
+  for(const col of containers) col.hidden=!col.querySelector(':scope > :not([hidden])');
+  document.getElementById('stats-empty').hidden=visible.size>0;
+  return visible;
+}
+function statMeter(ratio){
+  return ratio==null?'':`<div class="money-meter ${ratio>1?'over':''}"><i style="width:${Math.min(100,Math.max(0,100*ratio))}%"></i></div>`;
+}
+function statMetric(title,value,ratio,note){
+  return `<small>${title}</small><strong>${value}</strong>${statMeter(ratio)}<small>${note}</small>`;
+}
+function statPair(a,x,b,y){
+  return `<div class="stat-pair"><div><small>${a}</small><strong>${fmtH(x)}</strong></div><div><small>${b}</small><strong>${fmtH(y)}</strong></div></div>`;
+}
+function statBars(title,rows){
+  const max=Math.max(1,...rows.map(r=>r.value));
+  return `<div class="stat-line"><b>${title}</b><small>${fmtH(rows.at(-1).value)}</small></div>
+    <div class="stat-bars" style="gap:${Math.min(1,30/rows.length)}%">${rows.map(r=>`<i title="${r.label} · ${fmt(r.value)}" style="height:${100*r.value/max}%"></i>`).join('')}</div>
+    <div class="stat-line"><small>${rows[0].label}</small><small>${rows.at(-1).label}</small></div>`;
+}
+function statShares(title,items,label){
+  const sums=new Map();
+  let total=0;
+  for(const item of items){
+    const key=label(item);
+    sums.set(key,(sums.get(key)||0)+item.amount);
+    total+=item.amount;
+  }
+  return '<b>'+title+'</b>'+([...sums].sort((a,b)=>b[1]-a[1]).map(([name,value])=>
+    `<div class="stat-line"><span>${esc(name)}</span><b>${fmtH(value)}</b></div>${statMeter(total?value/total:0)}`
+  ).join('')||'<p>Нет операций за период</p>');
+}
 function renderStats(){
-  resetScreen('stats');
-  renderAccuracy();
-  renderInsights();
+  const visible=layoutStats();
+  if(statsTab==='reports'){
+    document.getElementById('stats-scenarios').innerHTML=wiLibrary().map(s=>
+      `<button type="button" class="purchase-action prv" onclick="showPage('whatif');wiOpen(${jsArg(s.id)})">${esc(s.name)} ›</button>`).join('');
+    return;
+  }
   const now = new Date();
   statsPeriod = _periodMonths(statsPeriodMode);
   const es = _expStartMk();
@@ -7779,7 +7910,7 @@ function renderStats(){
   const lastN = [];
   for(let i=statsPeriod-1;i>=0;i--){
     let m=now.getMonth()-i, y=now.getFullYear();
-    if(m<0){m+=12;y--;}
+    while(m<0){m+=12;y--;}
     const exps = _statsExps(getMonthExpenses(y,m));
     const totalExp = exps.reduce((s,e)=>s+e.amount,0);
     const totalInc = (DB.incomes||[])
@@ -7795,15 +7926,37 @@ function renderStats(){
   _segActive(_PERIOD_MODES.map(k=>['sp-'+k, k===statsPeriodMode]));
   _segCustom('sp-c', statsPeriodMode, [6,12,24], ' мес');
 
-  // Поиск по тратам — перерисовываем, чтобы выдача не протухала после правок
-  renderExpenseSearch();
-
-  // ── Сводка за период ──────────────────────────────────────────────
-  _renderStatsSummary(lastN);
-  arrangeScreen('stats');
-
-  // ── 2. День за днём vs прошлый месяц ──────────────────────────────
-  {
+  if(visible.has('search')) renderExpenseSearch();
+  if(visible.has('summary')) _renderStatsSummary(lastN);
+  if(visible.has('insights')) renderInsights();
+  if(visible.has('categories')) document.getElementById('stats-categories').innerHTML=
+    statShares('По категориям',expN.flatMap(x=>x.exps),e=>DB.categories[e.cat]||'Без категории');
+  if(visible.has('trend')){
+    const sum=lastN.reduce((n,x)=>n+x.totalInc,0);
+    document.getElementById('income-trend').innerHTML=statPair('Всего',sum,'В среднем',sum/lastN.length)+
+      statBars('Динамика доходов',lastN.map(x=>({value:x.totalInc,label:x.label})));
+  }
+  if(visible.has('sources')){
+    const months=new Set(lastN.map(x=>monthKey(x.y,x.m)));
+    document.getElementById('income-sources').innerHTML=statShares('Источники',
+      DB.incomes.filter(i=>!i._deleted && months.has(i.date?.slice(0,7))),i=>i.source||'Без источника');
+  }
+  if(visible.has('accuracy')){
+    const y=now.getFullYear(), m=now.getMonth(), fc=_monthForecast(y,m);
+    const limit=getLimits(y,m).reduce((a,b)=>a+b,0);
+    document.getElementById('stats-forecast').innerHTML=statMetric('Прогноз расходов на '+MONTHS_RU[m].toLowerCase(),
+      fc?fmtH(fc.total):'—',fc && limit?fc.total/limit:null,
+      !fc?'Недостаточно данных':limit?(fc.total>limit?'Выше лимита ':'В пределах лимита ')+fmtH(limit):'Лимит не задан');
+    renderAccuracy();
+  }
+  if(visible.has('daily')){
+    const days=Array.from({length:14},(_,i)=>{
+      const date=new Date(now);
+      date.setDate(now.getDate()-13+i);
+      const key=_calDateStr(date);
+      return {label:fmtDate(key),value:getDayExpenses(key).reduce((s,e)=>s+e.amount,0)};
+    });
+    document.getElementById('daily-bars').innerHTML=statBars('День за днём',days);
     const dn = new Date();
     const cY = dn.getFullYear(), cM = dn.getMonth(), cD = dn.getDate();
 
@@ -8047,7 +8200,7 @@ function renderStats(){
   }
 
   // ── 3. Структура — месяц выбирается отдельным селектом ────────────
-  {
+  if(visible.has('pie')){
   const pieSel = document.getElementById('pie-month-sel');
   const dn2 = new Date();
   const pieCurKey = dn2.getFullYear()+'-'+dn2.getMonth();
@@ -8057,7 +8210,7 @@ function renderStats(){
     pieSel.dataset.builtFor = pieCurKey;
     for(let i=0;i<statsPeriod;i++){
       let mm=dn2.getMonth()-i, yy=dn2.getFullYear();
-      if(mm<0){mm+=12;yy--;}
+      while(mm<0){mm+=12;yy--;}
       const opt=document.createElement('option');
       opt.value=yy+'-'+mm;
       opt.textContent=SHORT_MONTHS[mm]+(yy!==dn2.getFullYear()?' '+yy:'');
@@ -8145,6 +8298,9 @@ function renderStats(){
   }  // end pie block
 
   // ── 5. Расходы по группам (stacked) ───────────────────────────────
+  if(visible.has('groups')){
+  document.getElementById('stats-kinds').innerHTML=statShares('По группам',expN.flatMap(x=>x.exps),
+    e=>_isOneoff(e)?'Разовые':_isOblig(e)?'Обязательные':'Повседневные');
   // Build color groups — same color = same group
   const colorGroups = {};
   DB.categories.forEach((_,i)=>{
@@ -8273,9 +8429,10 @@ function renderStats(){
   _renderStackLegend(charts.grouped || null, 'grouped-legend', 'grouped-avg', 'var(--red)');
   _renderStackAvg(charts.grouped || null, 'grouped-avg', 'var(--text)');
 
+  }
   // ── 7. Доходы по тегам ────────────────────────────────────────────
-  if(charts.incomeTags){ charts.incomeTags.destroy(); charts.incomeTags = null; }
-  {
+  if(visible.has('tags')){
+    if(charts.incomeTags){ charts.incomeTags.destroy(); charts.incomeTags = null; }
     const tags = DB.incomeTags || [];
     const tagDatasets = tags.map((tag, ti) => {
       const color = getIncomeTagColor(tag);
@@ -8344,8 +8501,8 @@ function renderStats(){
   }
 
   // ── Дни недели + финансовая подушка ───────────────────────────────
-  _renderWeekdayChart(lastN);
-  _renderCushionChart(expN);
+  if(visible.has('weekday')) _renderWeekdayChart(lastN);
+  if(visible.has('cushion')) _renderCushionChart(expN);
 }
 
 
@@ -11195,11 +11352,12 @@ let stActive=stPage.querySelector('#sync-guide').closest('section'), stScroll=0,
 
 // Настройка экранов. Ключи блоков стабильны, позиции и подписи могут меняться.
 const screenCatalog={
-  day:{name:'День',key:'Расходы за день · 1 460 ₽',action:'Добавить расход',anchor:'#day-hero',blocks:{
+  day:{name:'День',key:'Расходы за день · 1 460 ₽',action:'Добавить расход',anchor:'#quick-entry',blocks:{
     purchase:['Цена покупки','Сколько часов работы стоит покупка?','#open-purchase-price-day'],
     payday:['Деньги до зарплаты','На 4 дня осталось 8 200 ₽','#open-payday'],
     insights:['Финансовые наблюдения','За неделю на транспорт ушло на 12% меньше','#ins-day'],
-    templates:['Шаблоны','Кофе 180 ₽ · Метро 65 ₽','#template-chips']
+    templates:['Шаблоны','Кофе 180 ₽ · Метро 65 ₽','#day-templates'],
+    whatif:['Что если?','Сравнить сценарии','#day-whatif']
   }},
   budget:{name:'Бюджет',key:'Остаток на месяц · 21 460 ₽',action:'Изменить лимиты',anchor:'#budget-progress-bar',blocks:{
     envelope:['Дневной конверт','На сегодня доступно 2 380 ₽','#budget-envelope'],
@@ -11208,18 +11366,22 @@ const screenCatalog={
     purchase:['Цена покупки','Оценить влияние на бюджет','#open-purchase-price-budget'],
     limits:['Лимиты','Продукты · 18 540 из 25 000 ₽','#limits-head,#cat-list',74]
   }},
-  stats:{name:'Аналитика',key:'Расходы · 58 540 ₽',action:'Годовой отчёт',anchor:'#cw-summary',blocks:{
-    summary:['Сводка','Доходы по источникам и расходы по категориям','#stats-details'],
-    scenarios:['Что если?','Сравнить сценарии','#scenario-link'],
+  stats:{name:'Аналитика',key:'Расходы · 58 540 ₽',action:'Годовой отчёт',anchor:'#stats-controls',blocks:{
+    summary:['Сводка','Доходы по источникам и расходы по категориям','#cw-summary'],
     daily:['День за днём','Расходы за последние 14 дней','#cw-daycompare','bars'],
     accuracy:['Точность прогноза','Прогноз и фактические расходы','#cw-accuracy'],
-    insights:['Финансовые наблюдения','Расходы за неделю снизились на 12%','#ins-stats'],
-    weekday:['Дни недели','Больше всего трат по субботам','#cw-weekday'],
     cushion:['Финансовая подушка','Хватит на 4,2 месяца','#cw-cushion',70],
+    insights:['Финансовые наблюдения','Расходы за неделю снизились на 12%','#ins-stats'],
     search:['Поиск по тратам','Категория, сумма или комментарий','#cw-search'],
     pie:['Структура расходов','Продукты · 32 % расходов','#cw-pie',32],
+    categories:['Категории','Расходы за период','#cw-categories'],
     groups:['Расходы по группам','Обязательные · 26 900 ₽','#cw-grouped',46],
-    tags:['Доходы по тегам','Зарплата · 85 000 ₽','#income-tags-chart-wrap',89]
+    weekday:['Дни недели','Больше всего трат по субботам','#cw-weekday'],
+    trend:['Динамика доходов','Итого и в среднем','#cw-income','bars'],
+    sources:['Источники','Доходы за период','#cw-sources'],
+    tags:['Доходы по тегам','Зарплата · 85 000 ₽','#income-tags-chart-wrap',89],
+    report:['Годовой отчёт','Итоги года','#cw-report'],
+    scenarios:['Что если?','Сравнить сценарии','#cw-scenarios']
   }},
   assets:{name:'Накопления',key:'Всего активов · 246 000 ₽',action:'Внести снимок',anchor:'#total-fx',blocks:{
     charts:['Динамика накоплений','За полгода +42 000 ₽','#assets-charts','line'],
@@ -11244,7 +11406,7 @@ function screenDefaults(page){
 function readScreens(){
   let saved;
   try{ saved=JSON.parse(uiGet(screenStorage(),'{}')); }catch(_){}
-  const result={};
+  const result={expanded:saved?.expanded===true};
   for(const page of Object.keys(screenCatalog)){
     const remaining=new Set(Object.keys(screenCatalog[page].blocks)), rows=[];
     if(Array.isArray(saved?.[page])) for(const row of saved[page]){
@@ -11357,13 +11519,16 @@ function renderScreenEditor(){
   screenEditor.innerHTML=head+`<div class="sc-controls">
     <select aria-label="Экран" onchange="screenPage=this.value;renderScreenEditor()">${Object.entries(screenCatalog).map(([id,s])=>'<option value="'+id+'" '+(id===screenPage?'selected':'')+'>'+s.name+'</option>').join('')}</select>
     <button type="button" onclick="screenView(true)">${icon('eye')} Посмотреть</button></div>
+    ${screenPage==='day'?`<label class="sc-label">Развёрнутый вид · все шаблоны и инструменты<input type="checkbox" id="day-expanded" ${screenDraft[screenStorage()].expanded?'checked':''} onchange="screenDraft[screenStorage()].expanded=this.checked"></label>`:''}
     <div class="sc-label">${stWide.matches?'Компьютер':'Телефон'}<span aria-live="polite">Видно ${visible.length} из ${rows.length}</span></div>
     <div class="sc-cards">${rows.map(({id,on},i)=>{
       const block=blocks[id];
+      const section=screenPage==='stats'?Object.keys(statsSections).find(k=>statsSections[k].flat().includes(id)):null;
+      const label=section?document.querySelectorAll('#stats-tabs button')[Object.keys(statsSections).indexOf(section)].textContent+' · '+block[0]:block[0];
       return `<div class="sc-unit">
         <button type="button" class="sc-handle" aria-label="Переместить ${block[0]}" aria-expanded="false" title="Перетащите или нажмите для перемещения" onpointerdown="screenGrab(event,${i})" onclick="screenSteps(this,${i})" onkeydown="screenStep(event,${i})">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">${[4,10,16].map(y=>'<circle cx="7" cy="'+y+'" r="1.55"/><circle cx="13" cy="'+y+'" r="1.55"/>').join('')}</svg></button>
-        ${on?screenTile(block):'<span>'+block[0]+'</span>'}
+        ${on?screenTile([label,...block.slice(1)]):'<span>'+label+'</span>'}
         <button type="button" role="switch" aria-label="${block[0]}" aria-checked="${on}" onclick="screenToggle(${i})"><i></i></button></div>`;
     }).join('')}</div>
     <p class="st-note">Перетащите блок за точки или нажмите на них. Основные суммы и действия всегда видны. Карточки показывают примеры. Настройки сохраняются только в этом браузере, отдельно для телефона и компьютера.</p>
@@ -11439,6 +11604,7 @@ function screenGrab(e,i){
   };
 }
 function restoreScreen(){
+  if(screenPage==='day') screenDraft[screenStorage()].expanded=false;
   screenDraft[screenStorage()][screenPage]=screenDefaults(screenPage);
   screenView(false);
   toast('Стандартный вид восстановлен · Нажмите «Готово»');
