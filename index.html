@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.113.2">
+<link rel="stylesheet" href="css/app.css?v=1.114.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -271,7 +271,11 @@ if (navigator.serviceWorker) {
 <div id="page-whatif" class="page">
   <div class="hdr"><h1>Что если?</h1></div>
   <div class="wi-layout">
-    <div class="chart-card" id="wi-controls"></div>
+    <div id="wi-side">
+      <div class="chart-card" id="wi-balance"></div>
+      <div class="chart-card" id="wi-library"></div>
+      <div class="chart-card" id="wi-controls" hidden></div>
+    </div>
     <div id="wi-results"></div>
   </div>
   <div class="page-end"></div>
@@ -1840,7 +1844,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.113.2</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.114.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -2839,6 +2843,13 @@ function showPage(name,btn){
     stQuery.value='';
     stScroll=0;
     settingsHome();
+  }
+  if(currentPage==='whatif' && name!=='whatif'){
+    wiEditing=false;
+    if(!wiChanged()) wiLoad(null);
+    wiSelected=[];
+    wiMonth='';
+    wiQuery.open=false;
   }
   currentPage = name;
   // FAB — только на «Бюджете» (v1.86.0). На «Дне» три способа добавить трату
@@ -4182,7 +4193,8 @@ function saveCalSettings(reset=false){
     uiSet('calCushion',parseMoney(document.getElementById('cal-cushion').value));
   }
   closeModal('modal-cal-settings');
-  renderCalendar();
+  if(currentPage==='whatif'){ _queueCalBadge(); wiRefresh(); }
+  else renderCalendar();
 }
 
 function _calDetail(row,fc){
@@ -4846,7 +4858,7 @@ function purchasePriceAddExpense(){
 const WI_TYPES = {salary:'Изменение дохода',loss:'Временная потеря дохода',buy:'Крупная покупка',cost:'Изменение расходов',cut:'Сокращение расходов',loan:'Новый кредит',extra:'Дополнительный доход',custom:'Свой сценарий'};
 const WI_FREQ = {once:'Разово',monthly:'Каждый месяц',weekly:'Каждую неделю',daily:'Каждый день'};
 let wiRules=[], wiMonths=3, wiMonth='', wiChart=null;
-let wiSaved=null, wiName='', wiSelected=[];
+let wiSaved=null, wiName='', wiSelected=[], wiEditing=false;
 function wiValid(s){
   if(!s || typeof s.id!=='string' || !s.id || !Number.isFinite(s.updatedAt)) return false;
   if(s._deleted===true) return true;
@@ -4868,9 +4880,17 @@ function wiLoad(s){
 function wiChanged(){
   return wiName!==(wiSaved?.name||'') || JSON.stringify(wiRules)!==JSON.stringify(wiSaved?.rules||[]);
 }
+function wiResume(){
+  wiEditing=true;
+  renderWhatIf();
+  document.getElementById('wi-controls').scrollIntoView({block:'nearest'});
+}
 async function wiOpen(id){
+  if(id && wiSaved?.id===id) return wiResume();
   if(wiChanged() && !await confirmDialog('Отменить несохранённые изменения сценария?',{ok:'Продолжить'})) return;
   wiLoad(wiLibrary().find(s=>s.id===id));
+  if(id!==null) return wiResume();
+  wiEditing=false;
   renderWhatIf();
 }
 function wiSave(copy=false){
@@ -4885,26 +4905,63 @@ function wiSave(copy=false){
   if(prev) DB.scenarios[DB.scenarios.indexOf(prev)]=s;
   else (DB.scenarios??=[]).push(s);
   wiLoad(s);
+  wiEditing=true;
   if(saveDB({scenarioOnly:true})) toast('Сценарий сохранён');
   renderWhatIf();
 }
-async function wiDelete(){
-  const s=wiSaved;
-  if(!s || !await confirmDialog('Удалить сценарий «'+s.name+'»?',{danger:true,ok:'Удалить'})) return;
-  if(!DB.scenarios.includes(s)) return;
-  DB.scenarios[DB.scenarios.indexOf(s)]={id:s.id,_deleted:true,updatedAt:Math.max(Date.now(),s.updatedAt+1)};
-  wiLoad(null);
-  saveDB({scenarioOnly:true});
+async function wiDelete(id=wiSaved?.id,all=false){
+  const targets=wiLibrary().filter(s=>all || s.id===id);
+  if(!targets.length) return;
+  const active=all || targets.includes(wiSaved);
+  const title=all?'Удалить все сценарии?':'Удалить сценарий?';
+  const what=all?'Будут удалены все сохранённые сценарии ('+targets.length+').':'Будет удалён сценарий «'+targets[0].name+'».';
+  const draft=active && wiChanged()?' Несохранённые правки останутся в черновике.':'';
+  if(!await confirmDialog(what+draft+' Операции, планы и начальный остаток сохранятся.',{title,danger:true,ok:all?'Удалить все':'Удалить'})) return;
+  const removed=new Set(targets);
+  if(targets.some(s=>!DB.scenarios?.includes(s))){
+    renderWhatIf();
+    return toast('Список изменился. Проверьте сценарии.');
+  }
+  const now=Date.now();
+  DB.scenarios=DB.scenarios.map(s=>removed.has(s)?{id:s.id,_deleted:true,updatedAt:Math.max(now,s.updatedAt+1)}:s);
+  if(active){
+    wiEditing=false;
+    wiMonth='';
+    if(wiChanged()) wiSaved=null;
+    else wiLoad(null);
+  }
+  if(saveDB({scenarioOnly:true})) toast(all?'Все сценарии удалены':'Сценарий удалён');
   renderWhatIf();
 }
-function wiSelect(input,id){
+async function wiResetManual(rate=false){
+  const msg=rate?'Расходы на день снова будут рассчитываться автоматически.':
+    _calBalance(today(),true).b?'Остаток снова будет рассчитываться по снимкам и операциям.':'Снимков счетов нет. До ввода остатка или создания снимка будут видны только доходы и расходы.';
+  if(!await confirmDialog(msg+' Изменение действует и в «Планах».',{title:rate?'Сбросить расход в день?':'Сбросить ручной остаток?',ok:'Сбросить'})) return;
+  uiSet(rate?'calRate':'calFix',rate?'':'null');
+  _queueCalBadge();
+  wiRefresh();
+}
+function wiBalance(fc){
+  const a=fc.balance, manual=fc.daily && uiGet('calRate','')!=='';
+  const source=a.fix?'С учётом ручного ввода':a.b?'Автоматически по счетам и операциям':'Нет снимков дебетовых счетов';
+  document.getElementById('wi-balance').innerHTML=`
+    <div class="wi-head"><strong>Начальный остаток</strong>
+      <button type="button" class="wi-text" onclick="openCalSettings(true)">${a.cash==null?'Указать':'Изменить'}</button>
+    </div>
+    ${a.cash==null?'':'<div class="wi-total">'+fmtH(a.cash)+'</div>'}
+    <p class="pp-sub">${source}${a.b?' · '+_calSnapshotLabel(a.b):''}</p>
+    ${a.fix && a.b?_calLine('После сброса',parseMoney(a.raw-a.afterFix)):''}
+    ${a.fix?'<button type="button" id="wi-reset" class="btn wi-link" onclick="wiResetManual()">Сбросить ручной остаток</button>':_calBalanceNote(a)}
+    ${manual?_calLine('Вручную на день',fc.rate(fc.day))+'<button type="button" class="btn wi-link" onclick="wiResetManual(true)">Сбросить расход в день</button>':''}`;
+}
+function wiSelect(input,model){
+  const id=input.dataset.id;
   if(input.checked && wiSelected.length>=3){
     input.checked=false;
     return toast('Для сравнения можно выбрать до трёх сценариев');
   }
   wiSelected=input.checked?[...wiSelected,id]:wiSelected.filter(k=>k!==id);
-  document.getElementById('wi-jump').hidden=!wiSelected.length;
-  wiRefresh();
+  document.getElementById('wi-comparison-body').innerHTML=wiComparison(model);
 }
 function wiComparison({fc,base,end,months}){
   const list=wiLibrary().filter(s=>wiSelected.includes(s.id));
@@ -4918,7 +4975,7 @@ function wiComparison({fc,base,end,months}){
         field('Остаток',fmtH(close))+field('Минимум',fmtH(min))+field('Дефицит',min<0?fmtH(-min):'Нет')}
       ${loans.length?field('Долг на конец',total('debt'))+field('Переплата за весь срок',total('interest')):''}</section>`;
   };
-  return `<div class="chart-card" id="wi-comparison"><strong>Сравнение до ${fmtDate(end,{year:true})}</strong>
+  return `<div id="wi-comparison"><strong>Сравнение до ${fmtDate(end,{year:true})}</strong>
     <p class="pp-sub">По сохранённым условиям. Дефицит показывает, сколько не хватает в худший день.</p>
     <div class="wi-grid">${column('Без изменений',base)}${list.map(s=>{
       const {rows,loans}=wiModel(s.rules,months,fc);
@@ -5188,6 +5245,7 @@ function wiReverseForm({rows,fc,end}){
 function wiPurchase(){
   const amount=parseMoney(document.getElementById('pp-amount').value);
   if(!(amount>0 && Number.isFinite(amount))) return toast('Введите сумму покупки');
+  wiEditing=true;
   wiRules.push({type:'buy',start:today(),term:1,freq:'once',amount,on:true,target:_purchasePriceCatId,
     name:document.getElementById('pp-name').value.trim()});
   closeModal('modal-purchase-price');
@@ -5245,27 +5303,42 @@ function wiEditor(index=-1,type=wiRules[index]?.type||'buy'){
 }
 
 function wiStatus(){
+  const current=document.getElementById('wi-current');
+  current.textContent=wiEditing?(wiName.trim()||'Новый сценарий'):'Прогноз без сценария';
+  if(!wiEditing) return;
   const status=document.getElementById('wi-status');
   const label=wiSaved?'Открыт «'+wiSaved.name+'»':'Новый сценарий';
   const state=_saveFailed?'Ошибка записи на устройство':wiChanged()?'Не сохранено':wiSaved?'Сохранено':'Черновик';
   status.textContent=label+' · '+state;
   status.classList.toggle('pending',wiChanged() || _saveFailed);
-  document.getElementById('wi-current').textContent=wiName.trim()||'Новый сценарий';
 }
 function renderWhatIf(){
   const list=wiLibrary();
   wiSelected=wiSelected.filter(id=>list.some(s=>s.id===id));
   if(wiSaved && !list.includes(wiSaved)){
-    if(!wiChanged()) wiLoad(list.find(s=>s.id===wiSaved.id));
+    if(!wiChanged()){
+      wiLoad(list.find(s=>s.id===wiSaved.id));
+      if(!wiSaved) wiEditing=false;
+    }
     else { wiSaved=null; toast('Сценарий изменён на другом устройстве. Ваши правки остались в черновике.'); }
   }
-  document.getElementById('wi-controls').innerHTML=`<strong>Мои сценарии</strong>
-    ${list.length?`<p class="pp-sub">Нажмите на название, чтобы открыть сценарий. Галочками выберите до трёх сохранённых сценариев для сравнения.</p>
-      ${list.map(s=>`<div class="wi-rule wi-saved" data-id="${esc(s.id)}">
-        <input type="checkbox" aria-label="Сравнить ${esc(s.name)}" ${wiSelected.includes(s.id)?'checked':''} onchange="wiSelect(this,this.parentElement.dataset.id)">
-        <button type="button" aria-pressed="${s===wiSaved}" onclick="wiOpen(this.parentElement.dataset.id)">${esc(s.name)}</button>${s===wiSaved?'<strong>Открыт</strong>':''}</div>`).join('')}
-      <div id="wi-jump" ${wiSelected.length?'':'hidden'}><button type="button" class="btn wi-link" onclick="document.getElementById('wi-comparison').scrollIntoView({block:'center'})">К сравнению ↓</button></div>
-      <button type="button" class="btn wi-link" onclick="wiOpen()">+ Новый сценарий</button>`:''}
+  document.getElementById('wi-library').innerHTML=`
+    <div class="wi-head"><strong>Мои сценарии</strong>
+      ${list.length?'<button type="button" class="wi-text wi-danger" id="wi-delete-all" onclick="wiDelete(null,true)">Удалить все</button>':''}
+    </div>
+    ${!wiEditing && wiChanged()?'<button type="button" class="btn wi-link" onclick="wiResume()">Продолжить черновик</button>':''}
+    ${list.map(s=>`<div class="wi-saved" data-id="${esc(s.id)}">
+      <button type="button" class="wi-text" aria-pressed="${wiEditing && s===wiSaved}" onclick="wiOpen(this.parentElement.dataset.id)">${esc(s.name)}
+        ${wiEditing && s===wiSaved?'<strong>Открыт</strong>':'<small>Открыть и изменить</small>'}</button>
+      <button type="button" class="wi-text wi-danger" aria-label="Удалить сценарий ${esc(s.name)}" onclick="wiDelete(this.parentElement.dataset.id)">Удалить</button>
+    </div>`).join('') || '<p class="pp-sub">Нет сохранённых сценариев. Проверьте, как покупка или изменение дохода повлияет на остаток.</p>'}
+    <button type="button" id="wi-new" class="btn wi-link" onclick="wiOpen()">+ Новый сценарий</button>`;
+  const editor=document.getElementById('wi-controls');
+  editor.hidden=!wiEditing;
+  editor.innerHTML=!wiEditing?'':`
+    <div class="wi-head"><strong>${wiSaved?'Редактирование':'Новый сценарий'}</strong>
+      <button type="button" class="wi-text" id="wi-close" onclick="wiOpen(null)">Без сценария</button>
+    </div>
     <div id="wi-status" role="status"></div>
     <p class="pp-sub">${wiSaved?'«Сохранить изменения» обновит этот сценарий. «Дублировать» сохранит отдельную копию.':'Введите название, добавьте изменение и нажмите «Сохранить сценарий». Черновик исчезнет при перезагрузке.'}</p>
     <label>Название сценария<input id="wi-name" class="finp" maxlength="80" placeholder="Например, переезд" value="${esc(wiName)}" oninput="wiName=this.value;wiStatus()"></label>
@@ -5284,7 +5357,7 @@ function renderWhatIf(){
     <form id="wi-form" hidden></form>
     <div class="wi-actions">
       <button type="button" class="btn primary" onclick="wiSave()">${wiSaved?'Сохранить изменения':'Сохранить сценарий'}</button>
-      ${wiSaved?'<button type="button" class="btn" onclick="wiSave(true)">Дублировать</button><button type="button" class="btn" onclick="wiDelete()">Удалить</button>':''}
+      ${wiSaved?'<button type="button" class="btn" onclick="wiSave(true)">Дублировать</button>':''}
     </div>`;
   wiRefresh();
 }
@@ -5300,27 +5373,35 @@ function wiCompare(base,rows){
 function wiRefresh(){
   wiChart?.destroy();
   wiChart=null;
-  const model=wiModel(wiRules,wiMonths);
+  const model=wiModel(wiEditing?wiRules:[],wiMonths);
+  const comparing=wiEditing && wiRules.length>0;
   const {fc,end,base,rows,warnings,loans}=model;
   const a=fc.balance, last=rows.at(-1), diff=parseMoney(last.close-base.at(-1).close);
   const months=[...new Set(rows.map(r=>r.date.slice(0,7)))];
   const sum=fn=>parseMoney(base.reduce((s,d)=>s+fn(d),0));
+  wiBalance(fc);
   const box=document.getElementById('wi-results');
+  const list=wiLibrary();
+  const compareOpen=!!wiSelected.length && document.getElementById('wi-compare')?.open;
   box.innerHTML=`<div class="chart-card">
     <strong id="wi-current"></strong>
-    <p class="pp-sub">«Без изменений» — прогноз из «Планов». «Со сценарием» учитывает включённые условия. Реальные операции и планы останутся прежними.</p>
+    ${comparing?'<p class="pp-sub">Сравнение с прогнозом из «Планов». Операции и планы не меняются.</p>':''}
     <div class="seg seg-12">${[1,3,6,12].map(m=>`<button type="button" aria-pressed="${m===wiMonths}" onclick="wiMonths=${m};wiRefresh()">${m} мес</button>`).join('')}</div>
-    ${a.cash==null?'':_calLine('Сейчас',a.cash)+_calBalanceNote(a)}
-    ${a.cash==null?'<p class="cal-warning">Для расчёта остатка нужен снимок хотя бы одного дебетового счёта или остаток в «Планах». Пока доступны обороты.</p>':
+    ${a.cash==null?'<p class="cal-warning">Для расчёта остатка укажите начальный остаток вверху или добавьте снимок счёта в «Активах».</p>':
       `<p class="pp-sub">Остаток на ${fmtDate(end,{year:true})}</p><strong class="wi-total">${fmtH(last.close)}</strong>
-      <div class="pp-sub">${diff>0?'+':''}${fmtH(diff)} по сравнению с прогнозом без изменений</div>
+      ${comparing?'<div class="pp-sub">'+(diff>0?'+':'')+fmtH(diff)+' по сравнению с прогнозом без изменений</div>':''}
       ${DB.privacyMode?'':'<div class="wi-plot"><canvas id="wi-chart" aria-label="Остаток по дням"></canvas></div>'}`}
     <label class="wi-pick">Детализация<select class="finp" id="wi-pick"><option value="">Весь период</option>
       ${months.map(m=>`<option value="${m}">${MONTHS_RU[+m.slice(5)-1]} ${m.slice(0,4)}</option>`).join('')}</select></label>
     <div id="wi-detail"></div>
     ${warnings.map(w=>'<p class="cal-warning">'+esc(w)+'</p>').join('')}
     </div>
-    ${wiComparison(model)}
+    ${list.length?`<details class="chart-card" id="wi-compare" ${compareOpen?'open':''}>
+      <summary>Сравнить сценарии</summary>
+      <p class="pp-sub">Выберите до трёх сохранённых сценариев.</p>
+      ${list.map(s=>`<label><input type="checkbox" data-id="${esc(s.id)}" ${wiSelected.includes(s.id)?'checked':''}>${esc(s.name)}</label>`).join('')}
+      <div id="wi-comparison-body">${wiComparison(model)}</div>
+    </details>`:''}
     ${wiInsights(model)}
     ${a.cash==null?'':'<details class="chart-card" id="wi-reverse"><summary>Обратный расчёт</summary></details>'}
     ${loans.map(l=>`<div class="chart-card"><strong>${esc(l.label)}</strong>
@@ -5343,13 +5424,17 @@ function wiRefresh(){
       <p>Источник сопоставляем с названием плана дохода. Условия применяем по порядку. Свободно — доходы минус расходы, включая платежи по кредиту. Выдача кредита влияет только на остаток. Минимум считаем на конец каждого дня.</p>
     </details>`;
   wiStatus();
+  box.querySelectorAll('#wi-compare input').forEach(el=>el.onchange=()=>wiSelect(el,model));
   const pick=document.getElementById('wi-pick');
   function detail(m){
     pick.value=wiMonth=months.includes(m)?m:'';
     const inMonth=d=>d.date.startsWith(wiMonth);
     const part=rows.filter(inMonth);
-    document.getElementById('wi-detail').innerHTML=wiCompare(base.filter(inMonth),part)+(wiMonth?
-      '<details open><summary>По дням · сценарий</summary><div class="wi-scroll">'+part.map(d=>
+    const totals=wiSummary(part);
+    const summary=comparing?wiCompare(base.filter(inMonth),part):
+      _calLine('Доходы',totals.income)+_calLine('Расходы',totals.payments)+_calLine('Свободно за период',totals.free);
+    document.getElementById('wi-detail').innerHTML=summary+(wiMonth?
+      '<details open><summary>По дням</summary><div class="wi-scroll">'+part.map(d=>
         '<p>'+fmtDate(d.date)+'</p>'+_calLine('Доходы',d.income)+_calLine('Расходы',d.payments)+(d.borrow?_calLine('Кредит',d.borrow):'')+
         (d.close==null?'':_calLine('Остаток',d.close))).join('')+'</div></details>':'');
   }
@@ -5359,12 +5444,12 @@ function wiRefresh(){
   if(!document.getElementById('wi-chart')) return;
   const c=_chartColors();
   wiChart=new Chart(document.getElementById('wi-chart'),{type:'line',data:{
-    labels:rows.map(r=>fmtDate(r.date)),datasets:[base,rows].map((list,i)=>({
-      label:i?'Со сценарием':'Без изменений',data:list.map(d=>d.close),borderColor:i?c.blue:c.muted,
-      borderDash:i?[]:[4,4],pointRadius:0,borderWidth:2,backgroundColor:i?c.blue:c.muted
+    labels:rows.map(r=>fmtDate(r.date)),datasets:(comparing?[base,rows]:[base]).map((list,i)=>({
+      label:i?'Со сценарием':'Без изменений',data:list.map(d=>d.close),borderColor:i||!comparing?c.blue:c.muted,
+      borderDash:i||!comparing?[]:[4,4],pointRadius:0,borderWidth:2,backgroundColor:i||!comparing?c.blue:c.muted
     }))},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
       onClick:(_,items)=>{if(items.length) detail(rows[items[0].index].date.slice(0,7));},
-      plugins:{legend:{labels:{color:c.muted,boxWidth:12}},tooltip:{callbacks:{label:p=>p.dataset.label+' '+fmt(p.raw)}}},
+      plugins:{legend:{display:comparing,labels:{color:c.muted,boxWidth:12}},tooltip:{callbacks:{label:p=>p.dataset.label+' '+fmt(p.raw)}}},
       scales:{x:{ticks:{color:c.muted,maxTicksLimit:4,maxRotation:0,callback:i=>rows[i].date.slice(5).split('-').reverse().join('.')},grid:{display:false}},
         y:{ticks:{color:c.muted,maxTicksLimit:5},grid:{color:c.gridLine}}}}});
 }

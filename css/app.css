@@ -971,13 +971,28 @@ body.privacy-mode .prv *{color:transparent!important}
 .wi-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .wi-actions .btn{flex:1 0 auto;font-size:13px;padding:10px 8px;white-space:nowrap}
 #wi-form:not([hidden])+.wi-actions{display:none}
-#wi-controls .wi-saved input+button{opacity:1;color:var(--text);overflow-wrap:anywhere}
-#wi-controls .wi-saved button[aria-pressed=true]{color:var(--blue);font-weight:600}
-#wi-controls .wi-saved button{flex:1;text-align:left}
-.wi-saved strong{font-size:12px;color:var(--blue)}
+#wi-side{display:grid;min-width:0;gap:12px}
+.wi-head,.wi-saved{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.wi-head{min-height:40px;margin-top:-6px}
+.wi-head>strong,#wi-current{font-size:16px}
+.wi-text{font:500 14px var(--font-text);color:var(--blue);border:none;background:none;cursor:pointer;min-height:44px}
+.wi-danger{color:var(--red);font-size:13px;flex-shrink:0}
+.wi-saved{border-top:1px solid var(--border)}
+.wi-saved button:first-child{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere;padding:10px 0;color:var(--text)}
+.wi-saved button[aria-pressed=true]{color:var(--blue);font-weight:600}
+.wi-saved small,.wi-saved strong{display:block;font-size:12px;margin-top:3px}
+.wi-saved small{color:var(--muted);font-weight:400}
+#wi-balance .pp-sub:last-child{margin-bottom:0}
+#wi-balance .wi-total{font-weight:600}
+#wi-library .btn{min-height:44px}
+#wi-library #wi-new{background:var(--blue);color:var(--card);border:0}
+#wi-current{display:block;margin-bottom:12px}
+#wi-compare label{display:flex;align-items:center;gap:10px;min-height:42px}
+#wi-compare input{appearance:auto;width:18px;height:18px;flex:none;accent-color:var(--blue)}
 #wi-status{margin-top:14px;padding:10px 12px;border-radius:var(--r-sm);background:var(--blue-bg);color:var(--blue);font-weight:600}
 #wi-status.pending{background:var(--amber-bg);color:var(--amber)}
-#wi-comparison{scroll-margin-top:16px}
+#wi-comparison{margin-top:12px}
+#wi-controls{scroll-margin-block:60px max(90px,calc(74px + var(--safe-bottom)))}
 #wi-controls>p.wi-heading{margin:16px 0 8px}
 .wi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;font-size:13px}
 .wi-grid section{border-top:1px solid var(--border);padding-top:10px}

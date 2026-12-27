@@ -464,7 +464,7 @@ suite(390, 'Общий остаток для календаря', () => {
         {date,createdAt:at+1,amount:10.01},{date,createdAt:at+1,amount:500,_deleted:true}];
       DB.incomes=[{date,createdAt:at+2,amount:25.04},{date,createdAt:at-5,amount:70}];
       showPage('whatif');
-      const out=[wiModel([],1).fc.balance.cash,document.querySelector('#wi-results').textContent.includes('Остаток примерный')];
+      const out=[wiModel([],1).fc.balance.cash,document.querySelector('#wi-balance').textContent.includes('Остаток примерный')];
       showPage('calendar');openCalSettings(true);
       document.getElementById('cal-cash').value='90';saveCalSettings();
       DB.expenses.push({date,createdAt:at+5,amount:5.12});
@@ -1167,6 +1167,57 @@ for(const width of [320,390,1440]) suite(width,'Светлая и тёмная �
   });
 });
 
+for(const width of [320,390,1440]) suite(width,'Управление сценариями',()=>{
+  check('Источник остатка, отмена и сброс ручного ввода, переход к прогнозу',async p=>{
+    const checks=await p.evaluate(async()=>{
+      DB.banks=['А'];DB.creditBanks=[];DB.assets=[{bankName:'А',date:today(),amount:200,snapshotAt:Date.now()}];
+      DB.expenses=[];DB.incomes=[];DB.deposits=[];DB.investments=[];DB.credits=[];DB.plannedEvents=[];
+      DB.scenarios=['Первый','Второй','Третий'].map((name,i)=>({id:'s'+i,name,updatedAt:10,rules:[{type:'buy',start:today(),amount:30,on:true,freq:'once',term:1}]}));
+      showPage('whatif');
+      const q=s=>document.querySelector(s), cash=()=>wiChart.data.datasets[0].data[0];
+      const out=[cash()===200,!q('#wi-reset'),wiChart.data.datasets.length===1,q('#wi-controls').hidden];
+      q('#wi-balance button').click();q('#cal-cash').value='123,45';saveCalSettings();
+      out.push(cash()===123.45,!!q('#wi-reset'));
+      q('#wi-reset').click();_confirmAnswer(false);await Promise.resolve();
+      out.push(cash()===123.45);
+      q('#wi-reset').click();_confirmAnswer(true);await Promise.resolve();
+      out.push(cash()===200,!q('#wi-reset'),uiGet('calFix')==='null');
+      q('.wi-saved button').click();
+      out.push(wiSaved.name==='Первый',wiChart.data.datasets[1].data[0]===170);
+      showPage('day');showPage('whatif');
+      out.push(!wiSaved,wiChart.data.datasets.length===1,cash()===200);
+      uiSet('calDaily','1');uiSet('calRate','25');wiRefresh();
+      q('#wi-balance .wi-link').click();_confirmAnswer(true);await Promise.resolve();
+      out.push(uiGet('calRate')==='');
+      uiSet('calDaily','0');wiRefresh();
+      return out;
+    });
+    eq(checks.every(Boolean),true,'проверки '+checks.join());
+  });
+  check('Удаление из списка и всех сразу с подтверждением и защитой от старой копии',async p=>{
+    const out=await p.evaluate(async()=>{
+      const q=s=>document.querySelector(s), old=structuredClone(DB.scenarios);
+      const before=JSON.stringify([DB.incomes,DB.expenses,DB.assets,DB.plannedEvents,localStorage.getItem(FC_HISTORY)]);
+      await wiOpen('s0');
+      q('.wi-saved[data-id="s1"] .wi-danger').click();_confirmAnswer(true);await Promise.resolve();
+      const ok=[wiSaved.id==='s0',wiLibrary().length===2,DB.scenarios[1]._deleted];
+      q('#wi-delete-all').click();_confirmAnswer(false);await Promise.resolve();
+      ok.push(wiLibrary().length===2,!!q('#wi-delete-all'));
+      q('#wi-delete-all').click();_confirmAnswer(true);await Promise.resolve();
+      const saved=JSON.parse(localStorage.budgetDB_v2);
+      ok.push(saved.scenarios.length===3,saved.scenarios.every(s=>s._deleted && s.updatedAt>10 && !s.rules),
+        !q('#wi-delete-all'),!q('.wi-saved'),!wiSaved,!wiRules.length,!wiSelected.length,wiChart.data.datasets.length===1,
+        before===JSON.stringify([DB.incomes,DB.expenses,DB.assets,DB.plannedEvents,localStorage.getItem(FC_HISTORY)]));
+      mergePullData({scenarios:old});ok.push(!wiLibrary().length);
+      DB.assets=[];uiSet('calFix',JSON.stringify({date:'',delta:123}));wiRefresh();
+      q('#wi-reset').click();_confirmAnswer(true);await Promise.resolve();
+      ok.push(!q('#wi-reset'),!q('#wi-chart'),!!q('#wi-results .cal-warning'));
+      return ok;
+    });
+    eq(out.every(Boolean),true,'удаление '+out.join());
+  });
+});
+
 suite(390,'Быстрые действия дня',()=>{
   check('Тень, тема и переход к сценариям',async p=>{
     await p.evaluate(()=>showPage('day'));
@@ -1180,6 +1231,7 @@ suite(390,'Быстрые действия дня',()=>{
     await p.click('#nav-calendar');
     await p.click('.cal-tools button:first-child');
     eq(await p.evaluate(()=>currentPage),'whatif','сценарии');
+    await p.click('#wi-new');
     await p.type('#wi-name','Поездка');
     await p.click('#wi-controls .wi-link');
     await p.type('#wi-form [name=amount]','123');
@@ -7473,7 +7525,8 @@ for(const width of [390,1440]) suite(width,'Сохранённые сценар�
       const ok=[first.rules[0].amount===100.01,first.id!==wiSaved.id,DB.scenarios.length===2,!q('#wi-controls img')];
       wiRules=[{type:'loan',start:today(),amount:1200,rate:12,term:12,on:true,freq:'once'}];
       wiSave(true); wiSave(true);
-      document.querySelectorAll('.wi-saved input').forEach(el=>el.click());
+      q('#wi-compare').open=true;
+      document.querySelectorAll('#wi-compare input').forEach(el=>el.click());
       ok.push(cells().length===4,wiSelected.length===3,!q('#wi-comparison img'),
         cells()[1].textContent.includes(fmt(.01)),cells()[3].textContent.includes(fmt(wiLoan(wiRules[0],wiShift(today(),3)).debt)),
         cells()[3].textContent.includes(fmt(wiLoan(wiRules[0],today()).interest)),
