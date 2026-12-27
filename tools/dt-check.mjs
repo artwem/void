@@ -242,6 +242,28 @@ for(const width of [320,390,1440]) suite(width,'День и аналитика v
   });
 },{demo:true});
 
+for(const width of [390,1440]) suite(width,'Отступы наблюдений в Дне',()=>{
+  check('После расходов, быстрого ввода и шаблонов',async p=>{
+    for(const prev of ['#entry-list','#qa-amount','#template-chips']){
+      const gap=await p.evaluate(prev=>{
+        if(prev==='#entry-list') showPage('day');
+        else{
+          showPage('settings');
+          settingsGo(stSections.indexOf(screenSection),-1);
+          screenRows()[1].on=prev==='#template-chips';
+          if(screenRows()[1].on) screenRows().reverse();
+          saveScreens();
+        }
+        const card=document.querySelector('#ins-day');
+        card.hidden=false; // Наличие наблюдений зависит от даты.
+        const above=document.querySelector(prev).getBoundingClientRect();
+        return above.height && card.getBoundingClientRect().top-above.bottom;
+      },prev);
+      eq(gap>=12,true,`после ${prev} зазор ${gap}px`);
+    }
+  });
+},{demo:true});
+
 for(const width of [390,1440]) suite(width,'Настройка экранов',()=>{
   check('Поиск, черновик, перенос мышью и кнопками, просмотр и сохранение',async p=>{
     await p.evaluate(()=>{

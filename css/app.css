@@ -861,6 +861,7 @@ body.privacy-mode .prv *{color:transparent!important}
 
 /* Наблюдения */
 .ins-card{margin:0 16px 12px;background:var(--card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+#ins-day{margin-top:12px}
 .ins-card button,.ins-setting,#ins-body button:not(.sw-track){font:inherit;color:inherit;cursor:pointer;background:none;text-align:left;border:none}
 .ins-setting,.ins-card button{width:100%}
 .ins-card .ins-head,.ins-row,.ins-pair{display:flex;align-items:center;justify-content:space-between;gap:12px;overflow-wrap:anywhere}
