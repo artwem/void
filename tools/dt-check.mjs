@@ -15,6 +15,73 @@ export function check(name, fn) { current.checks.push({ name, fn }); }
 
 const SUITES = [];
 
+for(const width of [390,1440]) suite(width,'Настройки v1.109.0',()=>{
+  check('Группы, поиск по синониму, переход к строке и возврат',async p=>{
+    const counts=await p.evaluate(()=>{
+      showPage('settings');
+      DB.syncUrl=''; renderSettings();
+      const items=document.querySelector('#st-items');
+      const groups=[...items.querySelectorAll('.settings-list')].map(g=>g.children.length);
+      const query=document.querySelector('#st-query');
+      query.value='БЭКАП'; query.dispatchEvent(new Event('input'));
+      const before=items.querySelectorAll('button').length;
+      DB.syncUrl='test'; renderSettings();
+      const labels=[...items.querySelectorAll('button')].map(b=>b.firstElementChild.nextElementSibling.firstChild.textContent);
+      return {groups,before,labels};
+    });
+    eq(counts.groups.join(','),'4,2,3,5,1,1','группы меню');
+    eq(counts.before,3,'копии Drive скрыты без URL');
+    eq(counts.labels.join('|'),'Резервные копии|Скачать резервную копию|Восстановить из файла|Копии на Drive','без дублей');
+    await p.click('#st-items button:nth-child(3)');
+    eq(await p.$eval('.st-hit .setting-label',el=>el.textContent),'Восстановить из файла','подсветка');
+    eq(await isVisible(p,'#st-menu'),width>=1000,'две колонки на компьютере');
+    if(width<1000){
+      await p.click('.st-back');
+      await p.waitForSelector('#st-query',{visible:true,timeout:2000});
+    }
+    eq(await p.$eval('#st-query',el=>el.value),'БЭКАП','сохранён запрос');
+    await p.click('#st-clear');
+    await p.type('#st-query','обмен данными');
+    await p.keyboard.press('Enter');
+    eq(await isVisible(p,'#sync-pull-row'),true,'переход по описанию');
+    eq(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'без переполнения');
+  });
+  check('Поиск инструкции, реальный статус и очистка поиска',async p=>{
+    if(width<1000) await p.goBack();
+    await p.waitForSelector('#st-query',{visible:true,timeout:2000});
+    await p.click('#st-clear');
+    await p.type('#st-query','инструкция');
+    await p.keyboard.press('Enter');
+    eq(await isVisible(p,'#sync-help'),true,'раскрыта инструкция');
+    eq(await p.evaluate(()=>{
+      setSyncStatus('error');
+      return document.querySelector('#sync-last-time').textContent.includes('Ошибка');
+    }),true,'ошибка синхронизации');
+    if(width<1000) await p.goBack();
+    await p.waitForSelector('#st-query',{visible:true,timeout:2000});
+    await p.click('#st-clear');
+    await p.type('#st-query','<img>');
+    eq(await p.$eval('#st-items',e=>e.textContent.includes('Ничего не найдено')),true,'пустая выдача');
+    await p.keyboard.press('Escape');
+    eq(await p.$$eval('#st-items button',bs=>bs.length),16,'восстановлено меню');
+  });
+  check('Поиск по изменённому названию категории и экранирование',async p=>{
+    const got=await p.evaluate(()=>{
+      document.querySelector('#st-items button').click();
+      document.querySelector('#st-cats button').click();
+      document.querySelector('#cat-edit-0').value='Пёс <img>';
+      saveCatName(0);
+      closeModal('modal-cats');
+      const query=document.querySelector('#st-query');
+      query.value='пес'; query.dispatchEvent(new Event('input'));
+      const items=document.querySelector('#st-items');
+      return {text:items.querySelector('mark')?.textContent,safe:!items.querySelector('img')};
+    });
+    eq(got.text,'Пёс','новое имя и ё');
+    eq(got.safe,true,'имя вставлено текстом');
+  });
+});
+
 for(const width of [390,1440]) suite(width,'Точность прогнозов',()=>{
   check('Снимки, рубеж года, пропуски, факт, выборка и приватность',async p=>{
     const checks=await p.evaluate(()=>{
@@ -233,6 +300,7 @@ suite(390, 'Отмена операций', () => {
       editIncome(inc().id); deleteIncome();
       const stamp=inc().updatedAt;
       showPage('settings');
+      document.querySelector('#st-items [data-group="3"] button:nth-child(4)').click();
       const btn=document.getElementById('undo-operation');
       const visible=btn.offsetWidth>0 && btn.scrollWidth<=btn.clientWidth && !/Тест|78/.test(btn.textContent);
       btn.click();
@@ -1632,10 +1700,10 @@ suite(390, 'лимиты: подтверждение и отмена', () => {
 suite(390, 'значки интерфейса — иконки, а не символы шрифта', () => {
   const GLYPHS = '✕✓✎⚠↻';
 
-  check('спрайт объявлен и содержит все восемь знаков', async p => {
+  check('спрайт содержит общие значки и значки настроек', async p => {
     const ids = await p.evaluate(() =>
       [...document.querySelectorAll('#ico-sprite symbol')].map(s => s.id).sort().join(','));
-    eq(ids, 'i-calendar,i-check,i-close,i-edit,i-gear,i-purchase,i-refresh,i-warn', 'символы спрайта');
+    eq(ids, 'i-calendar,i-check,i-close,i-edit,i-gear,i-purchase,i-refresh,i-warn,st-back,st-bell,st-bin,st-book,st-box,st-chart,st-check,st-cloud,st-copy,st-eye,st-file,st-find,st-grid,st-info,st-moon,st-next,st-rules,st-send,st-sync,st-tag', 'символы спрайта');
     // Спрайт обязан стоять раньше первой ссылки, иначе Safari рисует пустоту
     const ok = await p.evaluate(() => {
       const sp = document.getElementById('ico-sprite');
@@ -5260,24 +5328,25 @@ suite(390, 'дизайн v1.85.0', () => {
   check('инструкция по Apps Script свёрнута после настройки URL', async p => {
     const got = await p.evaluate(() => {
       showPage('settings', document.getElementById('nav-settings'));
+      document.querySelector('#st-items [data-group="3"] button').click();
       const help = document.getElementById('sync-help'), tg = document.getElementById('sync-help-toggle');
       const vis = el => !!(el.offsetWidth || el.offsetHeight);
       const saved = DB.syncUrl;
-      DB.syncUrl = ''; renderSettings(); help.classList.remove('open');
+      DB.syncUrl = ''; renderSettings(); help.parentElement.open=false;
       const before = { help: vis(help), tg: vis(tg) };
       DB.syncUrl = 'https://script.google.com/macros/s/test/exec'; renderSettings();
       const after = { help: vis(help), tg: vis(tg), ready: document.body.classList.contains('sync-ready') };
       tg.click();
       const opened = vis(help);
-      DB.syncUrl = ''; renderSettings(); help.classList.remove('open');
+      DB.syncUrl = ''; renderSettings(); help.parentElement.open=false;
       const reset = { help: vis(help), tg: vis(tg) };
       DB.syncUrl = saved; renderSettings();
       return { before, after, opened, reset };
     });
-    eq(got.before.help && !got.before.tg, true, 'без URL: инструкция видна, переключателя нет');
+    eq(!got.before.help && got.before.tg, true, 'без URL: доступна раскрываемая инструкция');
     eq(got.after.ready && !got.after.help && got.after.tg, true, 'с URL: инструкция спрятана, строка-переключатель видна');
     eq(got.opened, true, 'тап по строке раскрывает инструкцию');
-    eq(got.reset.help && !got.reset.tg, true, 'после сброса URL всё как было');
+    eq(!got.reset.help && got.reset.tg, true, 'после сброса URL всё как было');
   });
 });
 
@@ -5662,7 +5731,7 @@ suite(390, 'средние без разовых v1.87.0', () => {
 });
 
 suite(1600, 'дизайн v1.85.0 — десктоп', () => {
-  check('рабочие вкладки — до 1040 px, настройки — 760 px, аналитика во всю ширину', async p => {
+  check('рабочие вкладки — до 1040 px, настройки — 1152 px, аналитика во всю ширину', async p => {
     const got = await p.evaluate(() => {
       const w = id => { showPage(id, document.getElementById('nav-' + id)); return Math.round(document.getElementById('page-' + id).getBoundingClientRect().width); };
       const r = { day: w('day'), budget: w('budget'), income: w('income'), settings: w('settings'), stats: w('stats'), assets: w('assets') };
@@ -5673,7 +5742,7 @@ suite(1600, 'дизайн v1.85.0 — десктоп', () => {
       return r;
     });
     for (const k of ['day', 'budget', 'income']) eq(got[k], 1040, `#page-${k}`);
-    eq(got.settings, 760, 'ширина настроек');
+    eq(got.settings, 1152, 'ширина настроек');
     eq(got.stats > 1000 && got.assets > 1000, true, `аналитика ${got.stats}, активы ${got.assets}`);
     eq(got.fabRight, got.pageRight - 16, `FAB у края колонки: ${got.fabRight} при крае ${got.pageRight}`);
   });
@@ -7780,17 +7849,17 @@ suite(390, 'цена покупки — экран', () => {
 });
 
 suite(1280, 'цена покупки — десктоп', () => {
-  check('оценка открывается inspector-панелью и спрайт содержит восемь значков', async p => {
+  check('оценка открывается inspector-панелью и значок покупки доступен', async p => {
     const got = await p.evaluate(() => {
       showPage('budget'); openPurchasePrice();
       const overlay = document.getElementById('modal-purchase-price');
       const sheet = overlay.querySelector('.sheet').getBoundingClientRect();
-      return {open:overlay.dataset.dt === 'insp',display:getComputedStyle(overlay).display,right:sheet.right,width:sheet.width,icons:document.querySelectorAll('#ico-sprite symbol').length,overflow:document.documentElement.scrollWidth > innerWidth};
+      return {open:overlay.dataset.dt === 'insp',display:getComputedStyle(overlay).display,right:sheet.right,width:sheet.width,icon:!!document.querySelector('#ico-sprite #i-purchase'),overflow:document.documentElement.scrollWidth > innerWidth};
     });
     eq(got.open, true, 'режим data-dt=insp');
     eq(got.display, 'flex', 'оверлей виден');
     eq(Math.abs(got.right-1280) < 2 && got.width <= 400, true, 'панель у правого края');
-    eq(got.icons, 8, 'восемь SVG-значков');
+    eq(got.icon, true, 'значок покупки в спрайте');
     eq(got.overflow, false, 'нет переполнения');
   });
 });

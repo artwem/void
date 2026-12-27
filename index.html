@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.108.0">
+<link rel="stylesheet" href="css/app.css?v=1.109.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -65,6 +65,26 @@ if (navigator.serviceWorker) {
      .ico через currentColor, поэтому у самих фигур атрибутов нет. Спрайт
      обязан стоять до первой ссылки <use>. -->
 <svg id="ico-sprite" width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+<symbol id="st-moon" viewBox="0 0 24 24"><path d="M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z"/></symbol>
+<symbol id="st-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="st-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+<symbol id="st-find" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/></symbol>
+<symbol id="st-grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
+<symbol id="st-copy" viewBox="0 0 24 24"><path d="M8 8h12v13H8zM15 5V3H4v13h1"/></symbol>
+<symbol id="st-tag" viewBox="0 0 24 24"><path d="M3 3h9l9 9-9 9-9-9ZM9 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0"/></symbol>
+<symbol id="st-rules" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0"/></symbol>
+<symbol id="st-eye" viewBox="0 0 24 24"><path d="M2 12Q12-4 22 12 12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></symbol>
+<symbol id="st-bell" viewBox="0 0 24 24"><path d="M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 2 4 0M12 2v1"/></symbol>
+<symbol id="st-send" viewBox="0 0 24 24"><path d="M2 10 22 3l-5 18-6-6-4 3v-6ZM7 12l9-5-5 8"/></symbol>
+<symbol id="st-chart" viewBox="0 0 24 24"><path d="M4 20v-6m8 6V4m8 16V9"/></symbol>
+<symbol id="st-sync" viewBox="0 0 24 24"><path d="M20 10a8 8 0 0 0-14-3L4 10m0-6v6h6M4 14a8 8 0 0 0 14 3l2-3m0 6v-6h-6"/></symbol>
+<symbol id="st-cloud" viewBox="0 0 24 24"><path d="M6 19a5 5 0 0 1-1-10 7 7 0 0 1 14 1 4.5 4.5 0 0 1-1 9ZM9 13l2 2 4-5"/></symbol>
+<symbol id="st-file" viewBox="0 0 24 24"><path d="M5 2h10l4 4v16H5zM14 2v5h5M8 11h8m-8 4h8m-4-4v8"/></symbol>
+<symbol id="st-bin" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+<symbol id="st-check" viewBox="0 0 24 24"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5ZM8 12l3 3 5-6"/></symbol>
+<symbol id="st-info" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.5"/></symbol>
+<symbol id="st-book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></symbol>
+<symbol id="st-box" viewBox="0 0 24 24"><path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4"/></symbol>
 <symbol id="i-close" viewBox="0 0 22 22"><path d="M6.5 6.5l9 9M15.5 6.5l-9 9"/></symbol>
 <symbol id="i-check" viewBox="0 0 22 22"><path d="M4.5 11.6l4.6 4.6L17.5 5.8"/></symbol>
 <symbol id="i-edit" viewBox="0 0 22 22"><path d="M4 18l.9-3.4L14.3 5.2a1.75 1.75 0 012.5 2.5L7.4 17.1 4 18z"/><path d="M12.8 6.7l2.5 2.5"/></symbol>
@@ -618,176 +638,279 @@ if (navigator.serviceWorker) {
 
 <!-- PAGE: SETTINGS -->
 <div id="page-settings" class="page">
-  <div class="hdr"><h1>Настройки</h1></div>
-  <div class="spacer"></div>
-  <div class="sec-hdr"><span class="sec-title">Категории и шаблоны</span></div>
-  <div class="settings-list">
-    <div class="setting-row" onclick="openCatManager()">
-      <span class="setting-label" style="flex:1">Категории расходов</span>
-      <span class="setting-value" id="cat-count-display"></span>
-      <span class="setting-chevron">›</span>
-    </div>
-    <div class="setting-row" onclick="openKindsManager()">
-      <span class="setting-label" style="flex:1">Обязательные и разовые</span>
-      <span class="setting-value" id="kinds-count-display"></span>
-      <span class="setting-chevron">›</span>
-    </div>
-    <div class="setting-row" onclick="openTemplatesManager()">
-      <span class="setting-label" style="flex:1">Шаблоны трат</span>
-      <span class="setting-value" id="tmpl-count-display"></span>
-      <span class="setting-chevron">›</span>
-    </div>
-    <div class="setting-row" onclick="openIncomeTagsManager()">
-      <span class="setting-label" style="flex:1">Теги доходов</span>
-      <span class="setting-value" id="income-tags-count-display"></span>
-      <span class="setting-chevron">›</span>
-    </div>
+  <div class="hdr hdr-row"><h1>Настройки</h1>
+    <button type="button" class="st-theme" aria-label="Сменить тему" onclick="settingsTheme()"><svg class="st-icon" aria-hidden="true"><use href="#st-moon"/></svg></button>
   </div>
-  <div class="spacer"></div>
-  <div class="sec-hdr"><span class="sec-title">Синхронизация через Google Drive</span></div>
-  <!-- После настройки URL инструкция свёрнута в строку (body.sync-ready, v1.85.0) -->
-  <div id="sync-help-toggle" onclick="document.getElementById('sync-help').classList.toggle('open')">Настроено ✓ · показать инструкцию</div>
-  <div class="info-box" id="sync-help">
-    Данные хранятся в файле <b>nto_data.json</b> на вашем Google Drive.<br>
-    1. Откройте Google Apps Script (script.google.com) → создайте проект<br>
-    2. Вставьте скрипт (кнопка ниже) → Развернуть → Новое развертывание<br>
-    3. Тип: Веб-приложение | Выполнять как: Я | Доступ: <b>Все</b><br>
-    4. Скопируйте URL и вставьте в поле ниже<br>
-    5. Задайте <b>SECRET</b> в скрипте и тот же секрет в поле ниже: без него любой, кто узнает URL, читает и пишет ваши данные
-  </div>
-  <div class="settings-list">
-    <div class="setting-row" onclick="copyAppsScript()">
-      <span class="setting-label">Скопировать Apps Script</span>
-      <span class="setting-chevron">›</span>
-    </div>
-    <div class="setting-row" onclick="openSyncSettings()">
-      <span class="setting-label">URL веб-приложения</span>
-      <span class="setting-value" id="sync-url-display">Не задан</span>
-      <span class="setting-chevron">›</span>
-    </div>
-    <div class="setting-row" id="sync-test-row" onclick="testSync()" style="display:none">
-      <span class="setting-label">Проверить подключение</span>
-      <span class="setting-value" id="sync-test-result"></span>
-    </div>
-    <div class="setting-row" id="sync-last-row" style="display:none;cursor:default">
-      <span class="setting-label" style="color:var(--muted)">Последняя синхронизация</span>
-      <span class="setting-value" id="sync-last-time">—</span>
-    </div>
-    <div class="setting-row" id="sync-script-row" style="display:none;cursor:default" title="Версия Apps Script на Drive. Если она ниже версии в приложении — скопируйте скрипт заново и разверните новую версию">
-      <span class="setting-label" style="color:var(--muted)">Скрипт на Drive</span>
-      <span class="setting-value" id="sync-script-version">—</span>
-    </div>
-    <div class="setting-row" id="sync-merge-row" onclick="openMergeLog()" style="display:none" title="Что пришло с других устройств при последних синхронизациях">
-      <span class="setting-label" style="color:var(--muted)">С других устройств</span>
-      <span class="setting-value" id="sync-merge-last">—</span>
-      <span class="setting-chevron">›</span>
-    </div>
-    <div class="setting-row" id="sync-backups-row" onclick="openDriveBackups()" style="display:none">
-      <span class="setting-label">Копии на Drive</span>
-      <span class="setting-chevron">›</span>
-    </div>
-    <div class="setting-row" id="sync-interval-row" style="display:none;cursor:default">
-      <span class="setting-label" style="color:var(--muted)">Авто-синхронизация</span>
-      <div style="display:flex;align-items:center;gap:6px">
-        <input type="number" id="sync-interval-input" min="5" max="3600" value="15"
-          style="width:64px;text-align:center;padding:4px 6px;font-size:16px;border:0.5px solid var(--border2);border-radius:var(--r-sm);background:var(--card);color:var(--text)"
-          onchange="saveSyncInterval(this.value)"/>
-        <span style="font-size:13px;color:var(--muted)">сек</span>
+  <div class="st-layout">
+    <div id="st-menu">
+      <div class="st-search"><svg class="st-icon" aria-hidden="true"><use href="#st-find"/></svg>
+        <input id="st-query" placeholder="Поиск по настройкам" aria-label="Поиск по настройкам" autocomplete="off" oninput="settingsMenu()" onkeydown="settingsKey(event)">
+        <button type="button" id="st-clear" aria-label="Очистить поиск" onclick="settingsClear()" hidden><svg class="ico"><use href="#i-close"/></svg></button>
       </div>
+      <div id="st-items"></div>
     </div>
-    <div class="setting-row" id="sync-pull-row" onclick="pullFromSheets()" style="display:none">
-      <span class="setting-label">Синхронизировать сейчас</span>
-      <span class="setting-chevron">›</span>
-    </div>
-    <div class="setting-row" id="sync-push-row" onclick="pushToSheets()" style="display:none">
-      <span class="setting-label">Выгрузить принудительно</span>
-      <span class="setting-chevron">›</span>
-    </div>
-  </div>
-  <div class="spacer"></div>
-  <div class="sec-hdr"><span class="sec-title">Внешний вид</span></div>
-  <div class="settings-list">
-    <div class="setting-row" style="cursor:default">
-      <span class="setting-label">Тема</span>
-      <select id="theme-picker" onchange="setTheme(this.value)" style="border:none;background:transparent;color:var(--muted);font-size:14px;font-weight:500;-webkit-appearance:none;appearance:none;cursor:pointer;font-family:inherit;max-width:140px"></select>
-    </div>
-    <div class="setting-row" onclick="setPrivacyMode(!DB.privacyMode)" style="cursor:pointer">
-      <span class="setting-label">Приватный режим</span>
-      <div class="sw-track" id="privacy-toggle"><div class="sw-thumb"></div></div>
-    </div>
-  </div>
-  <div class="spacer"></div>
-  <div class="sec-hdr"><span class="sec-title">Данные</span></div>
-  <div class="settings-list">
-    <button type="button" id="undo-operation" class="setting-row" style="width:100%;font:inherit;color:inherit;display:none" onclick="undoOperation()">
-      <span class="setting-label"></span>
-      <span class="setting-chevron"></span>
-    </button>
-    <button type="button" class="setting-row" style="width:100%;font:inherit;color:inherit" onclick="openTrash()">
-      <span class="setting-label">Корзина</span>
-      <span class="setting-chevron">›</span>
-    </button>
-    <div class="setting-row" onclick="backupDB()">
-      <span class="setting-label">Скачать резервную копию</span>
-      <span class="setting-chevron">›</span>
-    </div>
-    <div class="setting-row" onclick="document.getElementById('restore-input').click()">
-      <span class="setting-label">Восстановить из файла</span>
-      <span class="setting-chevron">›</span>
-    </div>
-    <input type="file" id="restore-input" accept=".json" style="display:none" onchange="restoreDB(this)">
-    <button type="button" class="setting-row" id="undo-restore" style="display:none;width:100%;font:inherit;color:inherit" onclick="undoRestore()">
-      <span class="setting-label">Вернуть данные до восстановления</span>
-      <span class="setting-chevron">›</span>
-    </button>
-    <div class="setting-row" onclick="exportExcel()">
-      <span class="setting-label">Экспорт Excel</span>
-      <span class="setting-chevron">›</span>
-    </div>
-    <div class="setting-row" onclick="openDataAudit()">
-      <span class="setting-label">Проверка данных</span>
-      <span class="setting-chevron">›</span>
-    </div>
-  </div>
-  <div class="spacer"></div>
-  <div class="sec-hdr"><span class="sec-title">Уведомления</span></div>
-  <div class="settings-list">
-    <div class="setting-row" style="cursor:default">
-      <span class="setting-label">Превышение лимита</span>
-      <div id="notif-toggle-wrap">
-        <button id="notif-toggle-btn" onclick="toggleNotifications()" style="padding:4px 14px;font-size:13px;border-radius:20px;border:0.5px solid var(--border2);background:var(--card);color:var(--muted);cursor:pointer;font-family:inherit"></button>
-      </div>
-    </div>
-    <div class="setting-row" style="cursor:default" id="notif-threshold-row">
-      <span class="setting-label" style="color:var(--muted)">Порог уведомления</span>
-      <div style="display:flex;align-items:center;gap:6px">
-        <input type="number" id="notif-threshold" min="50" max="100" value="90"
-          style="width:58px;text-align:center;padding:4px 6px;font-size:16px;border:0.5px solid var(--border2);border-radius:var(--r-sm);background:var(--card);color:var(--text)"
-          onchange="saveNotifThreshold(this.value)"/>
-        <span style="font-size:13px;color:var(--muted)">%</span>
-      </div>
-    </div>
-    <button type="button" class="setting-row ins-setting" onclick="insightSettings()">
-      <span class="setting-label">Финансовые наблюдения</span>
-      <span class="setting-chevron">›</span>
-    </button>
-    <div class="setting-row" id="telegram-notif-settings-row" onclick="showPage('telegram-notifs')">
-      <span class="setting-label">Telegram</span>
-      <span class="setting-chevron">›</span>
-    </div>
-  </div>
-  <div class="spacer"></div>
-  <div class="settings-list">
-    <div class="setting-row" onclick="openAbout()">
-      <span class="setting-label">О приложении</span>
-      <span class="setting-chevron">›</span>
-    </div>
-  </div>
-  <!-- Необратимое действие — своей карточкой в самом низу, отдельно от справки (v1.86.0) -->
-  <div class="spacer"></div>
-  <div class="settings-list" id="danger-zone">
-    <div class="setting-row" onclick="confirmClearData()">
-      <span class="setting-label" style="color:var(--red)">Очистить все данные</span>
+    <div id="st-panel">
+      <button type="button" class="st-back" onclick="settingsBack()"><svg class="st-icon" aria-hidden="true"><use href="#st-back"/></svg><span>Настройки</span></button>
+      <section data-group="0" data-icon="grid" data-keys="траты статьи бюджет" hidden>
+        <h2>Категории расходов</h2>
+        <p class="st-note">Названия, цвета и порядок категорий</p>
+        <div class="settings-list">
+          <button type="button" class="setting-row" data-keys="добавить изменить удалить" onclick="openCatManager()">
+            <span class="setting-label" style="flex:1">Управление категориями</span>
+            <span class="setting-value" id="cat-count-display"></span>
+            <span class="setting-chevron">›</span>
+          </button>
+        </div>
+        <div class="settings-list" id="st-cats"></div>
+      </section>
+      <section data-group="0" data-icon="copy" data-keys="повтор избранное" hidden>
+        <h2>Шаблоны трат</h2>
+        <p class="st-note">Быстрое добавление расходов</p>
+        <div class="settings-list">
+          <button type="button" class="setting-row" onclick="openTemplateModal()"><span class="setting-label">Создать шаблон</span><span class="setting-chevron">›</span></button>
+          <button type="button" class="setting-row" onclick="openTemplatesManager()">
+            <span class="setting-label" style="flex:1">Шаблоны трат</span>
+            <span class="setting-value" id="tmpl-count-display"></span>
+            <span class="setting-chevron">›</span>
+          </button>
+        </div>
+        <div class="settings-list" id="st-templates"></div>
+      </section>
+      <section data-group="0" data-icon="tag" data-keys="зарплата" hidden>
+        <h2>Доходы и теги</h2>
+        <p class="st-note">Источники и метки поступлений</p>
+        <div class="settings-list">
+          <button type="button" class="setting-row" data-keys="цвет порядок" onclick="openIncomeTagsManager()">
+            <span class="setting-label" style="flex:1">Теги доходов</span>
+            <span class="setting-value" id="income-tags-count-display"></span>
+            <span class="setting-chevron">›</span>
+          </button>
+          <button type="button" class="setting-row" onclick="showPage('income',document.getElementById('nav-income'))"><span class="setting-label">Источники доходов</span><span class="setting-chevron">›</span></button>
+        </div>
+      </section>
+      <section data-group="0" data-icon="rules" data-keys="прогноз исключения" hidden>
+        <h2>Правила расчёта</h2>
+        <p class="st-note">Обязательные и разовые расходы</p>
+        <div class="settings-list">
+          <button type="button" class="setting-row" onclick="openKindsManager()">
+            <span class="setting-label" style="flex:1">Обязательные и разовые</span>
+            <span class="setting-value" id="kinds-count-display"></span>
+            <span class="setting-chevron">›</span>
+          </button>
+        </div>
+      </section>
+      <section data-group="1" data-icon="moon" data-keys="темная светлая оформление дизайн" hidden>
+        <h2>Внешний вид</h2>
+        <p class="st-note">Цветовая тема приложения</p>
+        <div class="settings-list">
+          <div class="setting-row" style="cursor:default">
+            <span class="setting-label">Тема</span>
+            <select aria-label="Тема" id="theme-picker" onchange="setTheme(this.value)" style="border:none;background:transparent;color:var(--muted);font-size:14px;font-weight:500;-webkit-appearance:none;appearance:none;cursor:pointer;font-family:inherit;max-width:140px"></select>
+          </div>
+        </div>
+      </section>
+      <section data-group="1" data-icon="eye" data-keys="размытие скрыть деньги баланс" hidden>
+        <h2>Приватность</h2>
+        <p class="st-note">Скрывает суммы на экране</p>
+        <div class="settings-list">
+          <button type="button" class="setting-row" onclick="setPrivacyMode(!DB.privacyMode)" style="cursor:pointer">
+            <span class="setting-label">Приватный режим</span>
+            <div class="sw-track" id="privacy-toggle"><div class="sw-thumb"></div></div>
+          </button>
+        </div>
+      </section>
+      <section data-group="2" data-icon="bell" data-keys="push пуш порог" hidden>
+        <h2>Браузер</h2>
+        <p class="st-note">Предупреждения о превышении лимита</p>
+        <div class="settings-list">
+          <div class="setting-row" style="cursor:default">
+            <span class="setting-label">Превышение лимита</span>
+            <div id="notif-toggle-wrap">
+              <button id="notif-toggle-btn" onclick="toggleNotifications()" style="padding:4px 14px;font-size:13px;border-radius:20px;border:0.5px solid var(--border2);background:var(--card);color:var(--muted);cursor:pointer;font-family:inherit"></button>
+            </div>
+          </div>
+          <div class="setting-row" style="cursor:default" id="notif-threshold-row">
+            <span class="setting-label" style="color:var(--muted)">Порог уведомления</span>
+            <div style="display:flex;align-items:center;gap:6px">
+              <input aria-label="Порог в процентах" type="number" id="notif-threshold" min="50" max="100" value="90"
+                style="width:58px;text-align:center;padding:4px 6px;font-size:16px;border:0.5px solid var(--border2);border-radius:var(--r-sm);background:var(--card);color:var(--text)"
+                onchange="saveNotifThreshold(this.value)"/>
+              <span style="font-size:13px;color:var(--muted)">%</span>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section data-group="2" data-icon="send" data-keys="тг телеграм" hidden>
+        <h2>Telegram</h2>
+        <p class="st-note">Уведомления через бота</p>
+        <div class="settings-list">
+          <button type="button" class="setting-row" id="telegram-notif-settings-row" onclick="showPage('telegram-notifs')">
+            <span class="setting-label">Настроить уведомления</span>
+            <span class="setting-chevron">›</span>
+          </button>
+        </div>
+      </section>
+      <section data-group="2" data-icon="chart" data-keys="инсайты советы" hidden>
+        <h2>Финансовые наблюдения</h2>
+        <p class="st-note">Подсказки о доходах и расходах</p>
+        <div class="settings-list">
+          <button type="button" class="setting-row ins-setting" onclick="insightSettings()">
+            <span class="setting-label">Настроить наблюдения</span>
+            <span class="setting-chevron">›</span>
+          </button>
+        </div>
+      </section>
+      <section data-group="3" data-icon="sync" data-keys="облако гугл диск синк sync подключение" hidden>
+        <h2>Синхронизация</h2>
+        <p hidden>Обмен данными через Google Drive</p>
+        <div class="settings-list">
+          <div class="st-status" id="sync-last-row">
+            <button type="button" class="st-cloud" aria-label="Действия синхронизации" onclick="syncWidgetTap()"><svg class="st-icon" aria-hidden="true"><use href="#st-cloud"/></svg></button>
+            <div><strong>Google Drive</strong><small id="sync-last-time" role="status"></small></div>
+            <button type="button" id="sync-pull-row" data-keys="последняя синхронизация обновить" onclick="pullFromSheets()"><svg class="st-icon" aria-hidden="true"><use href="#st-sync"/></svg><span class="setting-label">Синхронизировать сейчас</span></button>
+          </div>
+        </div>
+        <div class="st-cap">Подключение</div>
+        <div class="settings-list">
+          <button type="button" class="setting-row" data-keys="адрес веб-приложения токен пароль secret token" onclick="openSyncSettings()">
+            <span class="setting-label">URL и секретный ключ</span>
+            <span class="setting-value" id="sync-url-display">Не задан</span>
+            <span class="setting-chevron">›</span>
+          </button>
+          <button type="button" class="setting-row" data-keys="тест соединение" id="sync-test-row" onclick="testSync()" style="display:none">
+            <span class="setting-label">Проверить подключение</span>
+            <span class="setting-value" id="sync-test-result"></span>
+          </button>
+          <div class="setting-row" data-keys="интервал частота" id="sync-interval-row" style="display:none;cursor:default">
+            <span class="setting-label" style="color:var(--muted)">Автосинхронизация</span>
+            <div style="display:flex;align-items:center;gap:6px">
+              <input aria-label="Интервал в секундах" type="number" id="sync-interval-input" min="5" max="3600" value="15"
+                style="width:64px;text-align:center;padding:4px 6px;font-size:16px;border:0.5px solid var(--border2);border-radius:var(--r-sm);background:var(--card);color:var(--text)"
+                onchange="saveSyncInterval(this.value)"/>
+              <span style="font-size:13px;color:var(--muted)">сек</span>
+            </div>
+          </div>
+          <div class="setting-row" data-keys="скрипт на drive" id="sync-script-row" style="display:none;cursor:default" title="Версия Apps Script на Drive. Если она ниже версии в приложении — скопируйте скрипт заново и разверните новую версию">
+            <span class="setting-label" style="color:var(--muted)">Версия Apps Script</span>
+            <span class="setting-value" id="sync-script-version">—</span>
+          </div>
+        </div>
+        <div class="st-connected">
+          <div class="st-cap">Данные на Drive</div>
+          <div class="settings-list">
+            <button type="button" class="setting-row" data-keys="журнал слияний" id="sync-merge-row" onclick="openMergeLog()" style="display:none" title="Что пришло с других устройств при последних синхронизациях">
+              <span class="setting-label" style="color:var(--muted)">С других устройств</span>
+              <span class="setting-value" id="sync-merge-last">—</span>
+              <span class="setting-chevron">›</span>
+            </button>
+            <button type="button" class="setting-row" id="sync-backups-row" data-skip onclick="openDriveBackups()" style="display:none">
+              <span class="setting-label">Копии на Drive</span>
+              <span class="setting-chevron">›</span>
+            </button>
+          </div>
+        </div>
+        <div class="st-cap">Google Apps Script</div>
+        <div class="settings-list">
+          <details id="sync-guide" data-keys="инструкция подключить развертывание">
+            <summary id="sync-help-toggle"><svg class="st-icon" aria-hidden="true"><use href="#st-book"/></svg><span class="setting-label">Как настроить Google Apps Script</span><svg class="st-icon" aria-hidden="true"><use href="#st-next"/></svg></summary>
+            <ol id="sync-help">
+              <li>Создайте проект на <b>script.google.com</b>. Данные будут храниться в файле <b>nto_data.json</b> на вашем Google Drive.</li>
+              <li>Скопируйте Apps Script кнопкой ниже и вставьте код в проект.</li>
+              <li>Задайте <b>SECRET</b>. Без ключа любой, кто знает URL, сможет читать и менять данные.</li>
+              <li>Выберите «Развернуть» → «Новое развёртывание» → «Веб-приложение». Выполняйте от своего имени, доступ — «Все».</li>
+              <li>Вставьте URL и тот же ключ в настройки подключения. Проверьте подключение.</li>
+            </ol>
+          </details>
+          <button type="button" class="setting-row" data-keys="код скрипта" onclick="copyAppsScript()">
+            <svg class="st-icon" aria-hidden="true"><use href="#st-copy"/></svg><span class="setting-label">Скопировать Apps Script</span>
+            <span class="setting-chevron">›</span>
+          </button>
+        </div>
+        <div class="st-connected">
+          <div class="st-cap">Дополнительно</div>
+          <div class="settings-list">
+            <button type="button" class="setting-row" data-keys="перезаписать force" id="sync-push-row" onclick="pushToSheets()" style="display:none">
+              <span class="setting-label">Выгрузить принудительно</span>
+              <span class="setting-chevron">›</span>
+            </button>
+          </div>
+          <p class="st-note">Принудительная выгрузка заменит данные на Google Drive текущими данными устройства.</p>
+        </div>
+      </section>
+      <section data-group="3" data-icon="box" data-keys="бэкап бекап backup json" hidden>
+        <h2>Резервные копии</h2>
+        <p class="st-note">Сохранение и восстановление данных</p>
+        <div class="settings-list">
+          <button type="button" class="setting-row" data-keys="бэкап бекап backup сохранить файл json" onclick="backupDB()">
+            <span class="setting-label">Скачать резервную копию</span>
+            <span class="setting-value">JSON</span><span class="setting-chevron">›</span>
+          </button>
+          <button type="button" class="setting-row" data-keys="импорт загрузить бэкап бекап backup json" onclick="document.getElementById('restore-input').click()">
+            <span class="setting-label">Восстановить из файла</span>
+            <span class="setting-value">JSON</span><span class="setting-chevron">›</span>
+          </button>
+          <button type="button" class="setting-row" id="st-drive" data-keys="облако бэкап бекап backup резервные копии" onclick="openDriveBackups()"><span class="setting-label">Копии на Drive</span><span class="setting-chevron">›</span></button>
+          <button type="button" class="setting-row" data-keys="отмена откат" id="undo-restore" style="display:none;width:100%;font:inherit;color:inherit" onclick="undoRestore()">
+            <span class="setting-label">Вернуть данные до восстановления</span>
+            <span class="setting-chevron">›</span>
+          </button>
+        </div>
+        <input type="file" id="restore-input" accept=".json" style="display:none" onchange="restoreDB(this)">
+      </section>
+      <section data-group="3" data-icon="file" data-keys="xlsx эксель скачать" hidden>
+        <h2>Экспорт Excel</h2>
+        <p class="st-note">Выгрузка операций в таблицу</p>
+        <div class="settings-list">
+          <button type="button" class="setting-row" onclick="exportExcel()">
+            <span class="setting-label">Экспорт Excel</span>
+            <span class="setting-value">XLSX</span><span class="setting-chevron">›</span>
+          </button>
+        </div>
+      </section>
+      <section data-group="3" data-icon="bin" data-keys="вернуть удаленные" hidden>
+        <h2>Корзина</h2>
+        <p class="st-note">Восстановление удалённых записей</p>
+        <div class="settings-list">
+          <button type="button" id="undo-operation" class="setting-row" data-keys="отмена последняя операция" style="width:100%;font:inherit;color:inherit;display:none" onclick="undoOperation()">
+            <span class="setting-label"></span>
+            <span class="setting-chevron"></span>
+          </button>
+          <button type="button" class="setting-row" style="width:100%;font:inherit;color:inherit" onclick="openTrash()">
+            <span class="setting-label">Удалённые записи</span>
+            <span class="setting-chevron">›</span>
+          </button>
+        </div>
+      </section>
+      <section data-group="3" data-icon="check" data-keys="аудит дубли диагностика" hidden>
+        <h2>Проверка данных</h2>
+        <p class="st-note">Поиск ошибок в записях</p>
+        <div class="settings-list">
+          <button type="button" class="setting-row" onclick="openDataAudit()">
+            <span class="setting-label">Проверить данные</span>
+            <span class="setting-chevron">›</span>
+          </button>
+        </div>
+      </section>
+      <section data-group="4" data-icon="info" data-keys="память хранилище" hidden>
+        <h2>О приложении</h2>
+        <p class="st-note">V.O.I.D. · Visual Overview of Income &amp; Debt</p>
+        <div class="settings-list">
+          <button type="button" class="setting-row" onclick="openAbout()">
+            <span class="setting-label">Версия приложения</span>
+            <span class="setting-value" id="st-version"></span><span class="setting-chevron">›</span>
+          </button>
+          <button type="button" class="setting-row" onclick="openAbout()"><span class="setting-label">Размер данных</span><span id="st-size" class="setting-value"></span></button>
+        </div>
+      </section>
+      <section data-group="5" data-icon="bin" data-keys="сброс удалить всё очистка" hidden>
+        <h2>Очистить все данные</h2>
+        <p class="st-note">Удаление данных с устройства</p>
+        <div class="settings-list" id="danger-zone">
+          <button type="button" class="setting-row" onclick="confirmClearData()">
+            <span class="setting-label" style="color:var(--red)">Очистить все данные</span>
+          </button>
+        </div>
+      </section>
     </div>
   </div>
   <div class="page-end"></div>
@@ -1687,7 +1810,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div style="font-size:11px;color:var(--hint);margin-top:2px">v1.108.0</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.109.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -1984,6 +2107,7 @@ function saveDB({scenarioOnly=false}={}){
   _queueCalBadge();
   DB._dirty = true;
   _dirtyGen++;
+  if(currentPage==='settings') settingsStatus();
   if(!scenarioOnly && currentPage==='whatif') queueMicrotask(()=>{ if(currentPage==='whatif') wiRefresh(); });
   return saveLocal({scenarioOnly});
 }
@@ -2578,6 +2702,7 @@ function openModal(id){
 function closeModal(id){
   const el = document.getElementById(id);
   el.classList.remove('open');
+  if(id==='modal-cats' && currentPage==='settings') renderSettings();
   if(id === 'modal-expense' || id === 'modal-income') _calendarFactContext = null;
   // Закрытие подложкой или Esc — тоже ответ «нет»
   if(id === 'modal-confirm' && _confirmResolve){ const r = _confirmResolve; _confirmResolve = null; r(false); }
@@ -2677,6 +2802,11 @@ function showPage(name,btn){
   const widget = document.getElementById('sync-widget');
   if(name === 'day' || name === 'budget') pageEl.querySelector('.hdr-row').append(widget);
   else if(currentPage === 'day' || currentPage === 'budget') document.getElementById('fab').before(widget);
+  if(name==='settings' && currentPage!=='telegram-notifs'){
+    stQuery.value='';
+    stScroll=0;
+    settingsHome();
+  }
   currentPage = name;
   // FAB — только на «Бюджете» (v1.86.0). На «Дне» три способа добавить трату
   // на одном экране (чипы, строка ввода, FAB) — лишнее, а кнопка ещё и ложилась
@@ -11024,25 +11154,143 @@ function renderTrash(){
   }
 }
 
+const stPage=document.getElementById('page-settings');
+const stQuery=document.getElementById('st-query');
+const stSections=[...stPage.querySelectorAll('section')];
+const stWide=matchMedia('(min-width:1000px)');
+const stGroups=['Финансы','Персонализация','Уведомления','Данные','О приложении','Очистка'];
+let stActive=stPage.querySelector('#sync-guide').closest('section'), stScroll=0, stSyncState='';
+
+function settingsTheme(){
+  const root=document.documentElement;
+  const dark=root.matches('.dark,.forest,.ocean,.gruvbox,.dracula,.solarized,.neon') ||
+    (!root.matches('.light,.sepia,.sakura') && matchMedia('(prefers-color-scheme:dark)').matches);
+  setTheme(dark?'light':'dark');
+}
+function settingsKey(e){
+  if(e.isComposing) return;
+  if(e.key==='Enter') document.querySelector('#st-items button')?.click();
+  if(e.key==='Escape') settingsClear();
+}
+function settingsClear(){
+  stQuery.value='';
+  settingsMenu();
+  stQuery.focus();
+}
+function settingsStatus(){
+  const last=localStorage.getItem('lastSync') || sessionStorage.getItem('lastSync');
+  const state=!DB.syncUrl?'Не настроено':stSyncState==='syncing'?'Синхронизация…':
+    stSyncState==='error'?'Ошибка связи':DB._dirty?'Есть изменения':last?'Подключено':'Настроено';
+  const badge=document.getElementById('st-badge');
+  const card=document.getElementById('sync-last-row');
+  for(const el of [badge,card]){
+    if(!el) continue;
+    el.classList.toggle('st-ok',state==='Подключено');
+    el.classList.toggle('st-error',state==='Ошибка связи');
+  }
+  if(badge) badge.textContent=state;
+  document.getElementById('sync-last-time').textContent=(last && DB.syncUrl?_fmtWhen(last)+' · ':'')+
+    (state==='Подключено'?'Все изменения сохранены':state);
+}
+function settingsRows(section){
+  return [...section.querySelectorAll('.setting-row,details,#sync-pull-row')];
+}
+function settingsMenu(){
+  const norm=s=>s.toLowerCase().replaceAll('ё','е');
+  const term=norm(stQuery.value.trim()), words=term.split(/\s+/);
+  const match=s=>words.every(w=>norm(s).includes(w));
+  function mark(s){
+    const i=norm(s).indexOf(term);
+    if(!term||i<0) return esc(s);
+    return esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+term.length))+'</mark>'+esc(s.slice(i+term.length));
+  }
+  document.getElementById('st-clear').hidden=!stQuery.value;
+  stPage.querySelector('.st-back span').textContent=term?'Результаты поиска':'Настройки';
+  const groups=stGroups.map(()=>'');
+  stSections.forEach((section,i)=>{
+    const {group,icon,keys}=section.dataset;
+    const name=section.querySelector('h2').textContent, desc=section.querySelector('p').textContent;
+    const svg=k=>`<svg class="st-icon" aria-hidden="true"><use href="#st-${k}"/></svg>`;
+    function entry(label,sub,x=-1){
+      const selected=stWide.matches && section===stActive && !term;
+      const badge=term?'':icon==='sync'?'<span id="st-badge"></span>':
+        icon==='info'?'<span class="setting-value">'+esc(document.getElementById('app-version').textContent)+'</span>':'';
+      groups[group]+=`<button type="button" class="setting-row" aria-current="${!!selected}" onclick="settingsGo(${i},${x})">
+        ${svg(icon)}<span class="setting-label">${mark(label)}${term?'<small>'+mark(sub)+'</small>':''}</span>${badge}${svg('next')}</button>`;
+    }
+    if(match([stGroups[group],name,desc,keys].join(' '))) entry(name,desc);
+    if(!term) return;
+    settingsRows(section).forEach((row,x)=>{
+      if(row.style.display==='none'||row.hasAttribute('data-skip')) return;
+      const label=row.querySelector('.setting-label').textContent;
+      if(label!==name && match(label+' '+(row.dataset.keys||''))) entry(label,name,x);
+    });
+  });
+  document.getElementById('st-items').innerHTML=groups.map((rows,i)=>!rows?'':
+    (i<4||term?'<div class="st-cap">'+stGroups[i]+'</div>':'<div class="spacer"></div>')+
+    '<div class="settings-list" data-group="'+i+'">'+rows+'</div>').join('') ||
+    '<div class="st-cap">Ничего не найдено</div><p class="st-note">Попробуйте «бэкап», «тема» или «лимит».</p>';
+  settingsStatus();
+}
+function settingsGo(i,x){
+  if(!stWide.matches && !stPage.classList.contains('st-open')){
+    stScroll=scrollY;
+    if(!history.state?.settingsSection) history.pushState({settingsSection:true},'');
+  }
+  stQuery.blur();
+  stActive=stSections[i];
+  stPage.classList.add('st-open');
+  stPage.querySelector('.st-hit')?.classList.remove('st-hit');
+  for(const section of stSections) section.hidden=section!==stActive;
+  settingsMenu();
+  const target=settingsRows(stActive)[x] || [...stActive.querySelectorAll('.settings-list')].find(el=>el.offsetWidth);
+  if(stQuery.value.trim()) target.classList.add('st-hit');
+  if(target.tagName==='DETAILS') target.open=true;
+  window.scrollTo(0,0);
+  if(target.getBoundingClientRect().bottom>innerHeight-90) target.scrollIntoView({block:'center'});
+}
+function settingsHome(){
+  stPage.classList.remove('st-open');
+  stPage.querySelector('.st-hit')?.classList.remove('st-hit');
+  window.scrollTo(0,stScroll);
+}
+function settingsBack(){
+  if(history.state?.settingsSection) history.back();
+  else settingsHome();
+}
+window.addEventListener('popstate',()=>{
+  if(currentPage!=='settings') return;
+  if(history.state?.settingsSection) stPage.classList.add('st-open');
+  else settingsHome();
+});
+stWide.addEventListener('change',()=>{ if(currentPage==='settings') settingsMenu(); });
+document.getElementById('sync-guide').addEventListener('toggle',e=>{
+  if(e.target.open && !stWide.matches) e.target.scrollIntoView({block:'start'});
+});
+
+function settingsLists(){
+  const line=(name,action,value='')=>`<button type="button" class="setting-row" onclick="${action}"><span class="setting-label">${esc(name)}</span>${value}<span class="setting-chevron">›</span></button>`;
+  document.getElementById('st-cats').innerHTML=DB.categories.map((name,i)=>
+    line(name,`openCatManager();startEditCat(${i})`)).join('');
+  document.getElementById('st-templates').innerHTML=(DB.templates||[]).filter(t=>!t._deleted).map(t=>
+    line(t.name,`openTemplateModal(${jsArg(t.id)})`,'<span class="setting-value">'+fmtH(t.amount)+'</span>')).join('');
+  document.getElementById('st-version').textContent=document.getElementById('app-version').textContent;
+  document.getElementById('st-size').textContent=_fmtKB(_dbSizeInfo().dbBytes);
+}
+
 function renderSettings(){
+  for(const section of stSections) section.hidden=section!==stActive;
   document.getElementById('undo-restore').style.display = sessionStorage.getItem('beforeRestore') ? 'flex' : 'none';
   const hasSyncUrl = !!DB.syncUrl;
   document.body.classList.toggle('sync-ready', hasSyncUrl);
   document.getElementById('sync-url-display').textContent =
-    hasSyncUrl ? DB.syncUrl.slice(0,40)+'…' : 'Не задан';
-  ['sync-test-row','sync-pull-row','sync-push-row','sync-last-row','sync-interval-row','sync-script-row','sync-merge-row','sync-backups-row'].forEach(id=>{
+    hasSyncUrl ? 'Настроено' : 'Не задан';
+  ['st-drive','sync-test-row','sync-pull-row','sync-push-row','sync-last-row','sync-interval-row','sync-script-row','sync-merge-row','sync-backups-row'].forEach(id=>{
     const el = document.getElementById(id);
     if(el) el.style.display = hasSyncUrl ? 'flex' : 'none';
   });
   _renderScriptVersionRow();
   _renderMergeRow();
-  const lastSync = localStorage.getItem('lastSync') || sessionStorage.getItem('lastSync');
-  if(lastSync){
-    const d = new Date(lastSync);
-    document.getElementById('sync-last-time').textContent =
-      d.toLocaleDateString('ru-RU') + ' ' +
-      d.toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit'});
-  }
   const intervalInput = document.getElementById('sync-interval-input');
   if(intervalInput) intervalInput.value = getSyncInterval(); // seconds
   const themeEl = document.getElementById('theme-picker');
@@ -11064,7 +11312,10 @@ function renderSettings(){
     themeEl.value = cur;
   }
   const privEl = document.getElementById('privacy-toggle');
-  if(privEl) privEl.classList.toggle('on', !!DB.privacyMode);
+  if(privEl){
+    privEl.classList.toggle('on', !!DB.privacyMode);
+    privEl.parentElement.setAttribute('aria-pressed',String(!!DB.privacyMode));
+  }
   renderNotifToggle();
   const catCount = document.getElementById('cat-count-display');
   if(catCount) catCount.textContent = DB.categories.length + ' шт.';
@@ -11074,6 +11325,8 @@ function renderSettings(){
   if(tmplCount) tmplCount.textContent = (DB.templates||[]).filter(t=>!t._deleted).length + ' шт.';
   const incTagsCount = document.getElementById('income-tags-count-display');
   if(incTagsCount) incTagsCount.textContent = (DB.incomeTags||[]).length + ' шт.';
+  settingsLists();
+  settingsMenu();
 }
 
 // ─── CAT MANAGER ────────────────────────────────────────────────────
@@ -12284,6 +12537,7 @@ function renderNotifToggle(){
   if(threshRow) threshRow.style.display = enabled ? 'flex' : 'none';
   const threshInput = document.getElementById('notif-threshold');
   if(threshInput) threshInput.value = DB.notifThreshold || 90;
+  if(currentPage==='settings' && stQuery.value) settingsMenu();
 }
 
 async function toggleNotifications(){
@@ -13396,6 +13650,8 @@ async function pushToSheets(){
 
 // ── Виджет статуса синхронизации ──────────────────────────────────────
 function setSyncStatus(state, isoTs){
+  stSyncState=state;
+  if(currentPage==='settings') settingsStatus();
   const widget = document.getElementById('sync-widget');
   const dot    = document.getElementById('sync-dot');
   const text   = document.getElementById('sync-text');

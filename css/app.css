@@ -407,10 +407,74 @@ input:focus,select:focus,textarea:focus{border-color:var(--text)}
 /* MISC */
 .spacer{height:12px}
 .info-box{background:var(--blue-bg);border:0.5px solid rgba(26,95,168,.2);border-radius:var(--r-sm);padding:10px 12px;font-size:12px;color:var(--blue);line-height:1.5;margin:0 16px 12px}
-/* Инструкция по Apps Script после настройки URL свёрнута в одну строку (v1.85.0) */
-#sync-help-toggle{display:none;margin:0 16px 8px;font-size:12px;color:var(--blue);cursor:pointer;padding:4px 0}
-body.sync-ready #sync-help-toggle{display:block}
-body.sync-ready #sync-help:not(.open){display:none}
+/* Настройки: меню и содержимое подраздела */
+#page-settings{--st-sub:color-mix(in srgb,var(--text) 45%,var(--muted));--st-good:color-mix(in srgb,var(--green) 80%,var(--text))}
+#page-settings>.hdr{padding:15px 16px}
+#page-settings button:where(.setting-row,.st-back,.st-theme,#st-clear,#sync-pull-row){border:0;background:none;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.st-icon{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#page-settings .st-theme,#page-settings #st-clear:not([hidden]){display:flex;color:var(--st-sub);padding:4px}
+.st-search,#page-settings .setting-row,#sync-help-toggle,.st-back,.st-status,#sync-pull-row{display:flex;align-items:center;gap:11px}
+.st-search{margin:14px 16px 0;padding:0 12px;border-radius:var(--r);border:1px solid var(--border);background:var(--card);height:44px;color:var(--st-sub)}
+.st-search input{min-width:0;flex:1;outline:none;border:none;background:none;color:var(--text);font:inherit;font-size:16px}
+.st-search:focus-within{border-color:var(--st-sub)}
+.st-cap{margin:17px 18px 7px;font-size:13px;font-weight:600}
+#page-settings .setting-row,#sync-help-toggle{padding:9px 13px;width:100%;min-height:44px;line-height:1.35}
+#page-settings .settings-list>:is(.setting-row,details)+.setting-row{border-top:1px solid var(--border)}
+#page-settings .setting-label{flex:1;overflow-wrap:anywhere}
+#page-settings .setting-row .st-icon,#sync-help-toggle .st-icon,#page-settings .setting-value{color:var(--st-sub)}
+#st-items .st-icon:last-child,#sync-help-toggle .st-icon:last-child{width:15px;height:15px;color:var(--muted)}
+#page-settings small,.st-note,#st-badge{display:block;color:var(--st-sub);font-weight:400;font-size:12px;line-height:1.5}
+#page-settings small{margin-top:3px}
+#st-badge{display:flex;align-items:center;gap:6px;max-width:42%;overflow-wrap:anywhere}
+#st-badge:before{content:'';border-radius:50%;width:6px;height:6px;background:currentColor;flex:none}
+#st-badge.st-ok,.st-ok .st-cloud{color:var(--st-good)}
+#st-badge.st-error,.st-error .st-cloud{color:var(--red)}
+#page-settings button.setting-row:hover,#sync-help-toggle:hover,#st-items [aria-current=true]{background:color-mix(in srgb,var(--text) 5%,var(--card))}
+#st-items [aria-current=true]{box-shadow:inset 3px 0 var(--text)}
+#page-settings #st-panel .st-hit{background:color-mix(in srgb,var(--blue) 11%,var(--card));box-shadow:inset 3px 0 var(--blue)}
+#st-items [data-group="5"] .setting-label{color:var(--red)}
+.st-note{margin:9px 19px}
+#st-panel,.st-open #st-menu,#page-settings.st-open>.hdr,body:not(.sync-ready) .st-connected,body:not(.sync-ready) #st-panel .settings-list:has(>#sync-last-row){display:none}
+.st-open #st-panel{display:block}
+#page-settings .st-back{font-size:14px;color:var(--st-sub);gap:4px;padding:14px 12px 0}
+#st-panel h2{font-weight:600;font-size:21px;letter-spacing:-.4px;margin:12px 16px 16px}
+#st-panel .settings-list+.settings-list:not(:empty){margin-top:12px}
+.st-status{padding:16px;flex-wrap:wrap}
+.st-cloud{border:none;cursor:pointer;border-radius:50%;background:var(--bg);color:var(--st-sub);width:40px;height:40px;display:grid;place-items:center}
+.st-ok .st-cloud{background:var(--green-bg)}
+.st-cloud svg{width:24px;height:24px}
+.st-cloud+div{flex:1 1 190px}
+.st-status strong{font-size:16px;font-weight:600}
+#page-settings #sync-pull-row{background:var(--text);color:var(--card);padding:11px 15px;border-radius:var(--r-sm);width:100%;justify-content:center;gap:8px;margin-top:3px}
+#sync-pull-row .setting-label{flex:none}
+#sync-help-toggle{list-style:none;padding-block:14px;cursor:pointer}
+#sync-guide{scroll-margin-top:16px}
+#sync-help-toggle::-webkit-details-marker{display:none}
+#sync-guide[open] summary svg:last-child{transform:rotate(90deg)}
+#sync-guide:not([open]) #sync-help{display:none}
+#sync-help{padding:0 18px 8px 36px;font-size:14px;line-height:1.5}
+#sync-help li{margin-bottom:9px;padding-left:4px}
+#sync-help li::marker{font-weight:600;color:var(--st-sub)}
+#st-items mark{color:inherit;background:color-mix(in srgb,var(--amber) 25%,transparent);border-radius:3px}
+#page-settings.active~#sync-widget{display:none!important}
+@media(min-width:1000px){
+  #page-settings{width:100%;max-width:1152px;margin:0 auto;padding:24px 20px}
+  #page-settings>.hdr,#page-settings.st-open>.hdr{display:flex;background:none;border:none;position:static;padding:4px 16px 20px}
+  #page-settings h1{font-size:26px}
+  .st-layout{display:grid;grid-template-columns:34% minmax(0,1fr);gap:12px;align-items:start}
+  #st-panel,.st-open #st-menu{display:block}
+  #st-panel{position:sticky;top:24px}
+  .st-search{margin-top:0}
+  #page-settings .st-back{display:none}
+  #st-panel h2{margin-top:6px;font-size:23px;margin-bottom:20px}
+  #st-panel .settings-list .setting-row,#sync-help-toggle{min-height:53px;padding:13px 18px}
+  #st-panel .setting-label{font-size:15px}
+  .st-status{padding:21px;gap:14px}
+  #page-settings #sync-pull-row{width:auto;margin:0}
+  #st-panel .st-cap{margin-top:24px;margin-bottom:9px}
+  #st-panel small,#st-panel .st-note{font-size:13px}
+}
+
 .info-box code{background:rgba(26,95,168,.12);padding:1px 4px;border-radius:3px;font-family:monospace;font-size:11px}
 .sync-widget{position:fixed;top:12px;right:12px;z-index:99;display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:20px;border:0.5px solid var(--border);background:var(--card);cursor:pointer;transition:background .12s;flex-shrink:0}
 .sync-widget:active{background:var(--bg)}
@@ -617,10 +681,9 @@ body.privacy-mode .prv *{color:transparent!important}
   .page.slide-l,.page.slide-r{animation:fadeIn .18s ease}
   /* Рабочие вкладки — колонка до 1040 px по центру области после сайдбара.
      На узком десктопе она занимает всю доступную ширину, на широком не
-     растягивает строки и формы. Настройки сохраняют прежнюю колонку 760 px. */
+     растягивает строки и формы. */
   #page-day,#page-budget,#page-income,#page-calendar{width:100%;max-width:1040px;margin-inline:auto}
   #page-calendar .calendar-layout{grid-template-columns:minmax(0,1.25fr) minmax(280px,.75fr);align-items:start}
-  #page-settings{max-width:760px}
   /* FAB — в 16 px от правого края колонки с учётом сайдбара 64 px. */
   .fab{left:auto;right:max(16px,calc((100vw - 1104px)/2 + 16px))}
 
