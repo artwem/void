@@ -1133,7 +1133,16 @@ body.privacy-mode .prv *{color:transparent!important}
 .stat-fold summary>strong,.stat-pair strong{display:block;font-size:20px;margin-top:4px}
 .stat-bars{height:140px;margin:12px 0 6px;display:flex;gap:1%;align-items:end;background:linear-gradient(var(--border) 1px,transparent 1px) 0 0/100% 25%}
 .stat-bars i{flex:1;background:var(--green);opacity:.7;border-radius:4px 4px 0 0}
-.stat-bars i:last-child{background:var(--blue);opacity:1}
+.stat-bars>i:last-child{background:var(--blue);opacity:1}
+.income-picker{display:grid;grid-template-columns:40px minmax(0,1fr) 40px;align-items:center;text-align:center;gap:8px;overflow-wrap:anywhere}
+.income-picker small{font-size:13px;color:var(--muted)}
+.income-picker strong{display:block;color:var(--blue);font-size:19px;margin-top:3px}
+.income-picker button:disabled{opacity:.35;cursor:default}
+#income-trend .stat-bars{gap:0}
+#income-trend .stat-bars button{display:flex;align-items:end;justify-content:center;flex:1;min-width:0;height:100%;padding:0;border:0;background:none;cursor:pointer}
+#income-trend .stat-bars button:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+#income-trend .stat-bars i{flex:none;width:80%;max-width:60px;background:var(--green);opacity:.7}
+#income-trend .stat-bars button[aria-pressed=true] i{background:var(--blue);opacity:1;min-height:3px}
 .privacy-mode :is(.stat-bars,.money-meter){visibility:hidden}
 #stats-kinds{margin-bottom:10px}
 :is(#income-sources,#stats-categories,#stats-kinds) .stat-line{margin-top:16px}

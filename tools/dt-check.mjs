@@ -147,6 +147,34 @@ for(const width of [390,1440]) suite(width,'Настройки v1.109.0',()=>{
   });
 });
 
+for(const width of [320,390,1440]) suite(width,'Динамика доходов',()=>{
+  check('месяц по касанию, нулевой доход, копейки, клавиатура и приватность',async p=>{
+    const expected=await p.evaluate(()=>{
+      const now=new Date(), d=new Date(now.getFullYear(),now.getMonth()-1,1);
+      const date=_calDateStr(d);
+      DB.incomes=[{date,amount:1234.56,source:'А'},{date,amount:10.01,source:'Б'},
+        {date,amount:100,_deleted:true},{date:today(),amount:9000,source:'В'}];
+      showPage('stats');setStatsTab('income');setStatsPeriod(6);
+      return MONTHS_RU[d.getMonth()]+' '+d.getFullYear()+fmt(1244.57);
+    });
+    const read=()=>p.$eval('.income-picker [aria-live]',el=>el.textContent);
+    const bars='#income-trend .stat-bars button';
+    await p.click(bars+':nth-child(5)');
+    eq(await read(),expected,'сумма выбранного месяца');
+    eq(await p.$$eval(bars+'[aria-pressed=true]',els=>els.length),1,'один активный столбец');
+    await p.keyboard.press('ArrowLeft');
+    eq(await p.$eval('.income-picker strong',el=>el.textContent),'0₽','пустой месяц');
+    await p.click('.income-picker button:last-child');
+    eq(await read(),expected,'переход стрелкой');
+    await p.evaluate(()=>setStatsPeriod(36));
+    await p.click(bars+':first-child');
+    eq(await p.$eval('.income-picker button',el=>el.disabled),true,'начало периода');
+    eq(await p.$eval('#income-trend',el=>el.scrollWidth<=el.clientWidth),true,'ширина');
+    await p.evaluate(()=>setPrivacyMode(true));
+    eq(await cssOf(p,'.income-picker .prv','color'),'rgba(0, 0, 0, 0)','сумма скрыта');
+  });
+});
+
 for(const width of [320,390,1440]) suite(width,'День и аналитика v1.111.0',()=>{
   check('Частые шаблоны, закрепление, копейки и комментарий',async p=>{
     await p.evaluate(()=>{

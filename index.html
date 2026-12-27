@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.113.1">
+<link rel="stylesheet" href="css/app.css?v=1.113.2">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -1840,7 +1840,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.113.1</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.113.2</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -7964,6 +7964,48 @@ function statBars(title,rows){
     <div class="stat-bars" style="gap:${Math.min(1,30/rows.length)}%">${rows.map(r=>`<i title="${r.label} · ${fmt(r.value)}" style="height:${100*r.value/max}%"></i>`).join('')}</div>
     <div class="stat-line"><small>${rows[0].label}</small><small>${rows.at(-1).label}</small></div>`;
 }
+function renderIncomeTrend(months){
+  const box=document.getElementById('income-trend');
+  const sum=months.reduce((s,x)=>s+x.totalInc,0), max=Math.max(1,...months.map(x=>x.totalInc));
+  const label=x=>MONTHS_RU[x.m]+' '+x.y;
+  box.innerHTML=statPair('Всего',sum,'В среднем',sum/months.length)+`
+    <div class="chart-title">Динамика доходов</div>
+    <div class="income-picker">
+      <button type="button" class="mn-btn" aria-label="Предыдущий месяц">‹</button>
+      <div aria-live="polite" aria-atomic="true"></div>
+      <button type="button" class="mn-btn" aria-label="Следующий месяц">›</button>
+    </div>
+    <div class="stat-bars" role="group" aria-label="Доход за месяц">${months.map(x=>
+      `<button type="button" aria-label="${label(x)}" aria-pressed="false" tabindex="-1"><i style="height:${100*x.totalInc/max}%"></i></button>`
+    ).join('')}</div>
+    <div class="stat-line"><small>${months[0].label}</small><small>${months.at(-1).label}</small></div>`;
+  const [prev,readout,next]=box.querySelector('.income-picker').children;
+  const bars=box.querySelectorAll('.stat-bars button');
+  let selected=months.length-1;
+  function select(index){
+    if(!months[index]) return;
+    bars[selected].setAttribute('aria-pressed','false');
+    bars[selected].tabIndex=-1;
+    selected=index;
+    bars[index].setAttribute('aria-pressed','true');
+    bars[index].tabIndex=0;
+    prev.disabled=index===0;
+    next.disabled=index===months.length-1;
+    readout.innerHTML=`<small>${label(months[index])}</small><strong>${fmtH(months[index].totalInc)}</strong>`;
+  }
+  prev.onclick=()=>select(selected-1);
+  next.onclick=()=>select(selected+1);
+  bars.forEach((bar,i)=>{
+    bar.onclick=()=>select(i);
+    bar.onkeydown=e=>{
+      if(e.key!=='ArrowLeft' && e.key!=='ArrowRight') return;
+      e.preventDefault();
+      select(i+(e.key==='ArrowRight'?1:-1));
+      bars[selected].focus();
+    };
+  });
+  select(selected);
+}
 function statShares(title,items,label){
   const sums=new Map();
   let total=0;
@@ -8024,11 +8066,7 @@ function renderStats(){
   if(visible.has('insights')) renderInsights();
   if(visible.has('categories')) document.getElementById('stats-categories').innerHTML=
     statShares('По категориям',expN.flatMap(x=>x.exps),e=>DB.categories[e.cat]||'Без категории');
-  if(visible.has('trend')){
-    const sum=lastN.reduce((n,x)=>n+x.totalInc,0);
-    document.getElementById('income-trend').innerHTML=statPair('Всего',sum,'В среднем',sum/lastN.length)+
-      statBars('Динамика доходов',lastN.map(x=>({value:x.totalInc,label:x.label})));
-  }
+  if(visible.has('trend')) renderIncomeTrend(lastN);
   if(visible.has('sources')){
     const months=new Set(lastN.map(x=>monthKey(x.y,x.m)));
     document.getElementById('income-sources').innerHTML=statShares('Источники',
@@ -8574,9 +8612,13 @@ function renderStats(){
         options:{
           responsive:true, maintainAspectRatio:false,
           layout:{padding:{top:16}},
+          interaction:{mode:'index',axis:'x',intersect:false},
           plugins:{
             legend:{display:false},
-            tooltip:{callbacks:{label:v=>v.dataset.label+': '+(DB.privacyMode?'—':fmt(v.raw))}}
+            tooltip:{callbacks:{
+              label:v=>v.dataset.label+': '+(DB.privacyMode?'—':fmt(v.raw)),
+              footer:items=>DB.privacyMode?'':'Итого '+fmt(items.reduce((s,v)=>s+v.raw,0))
+            }}
           },
           scales:{
             x:{stacked:true, grid:{display:false}, ticks:{font:{size:10},color:_chartColors().muted}},
