@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.114.1">
+<link rel="stylesheet" href="css/app.css?v=1.114.2">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -305,7 +305,7 @@ if (navigator.serviceWorker) {
   <div class="chart-wrap" id="cw-categories"><div class="chart-card" id="stats-categories"></div></div>
   <div class="chart-wrap" id="cw-daycompare">
     <div class="chart-card">
-      <details class="stat-fold" id="daily-fold"><summary id="daily-bars"></summary>
+      <details class="stat-fold" id="daily-fold" open><summary class="stat-line"><b>День за днём</b><small id="daily-total"></small></summary>
       <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:0 0 8px">
         <div id="day-compare-mode" data-mode="today" class="seg">
           <button type="button" id="dcm-full" onclick="setDayCompareMode('full')" class="p6">Месяц</button>
@@ -1844,7 +1844,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.114.1</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.114.2</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -8043,12 +8043,6 @@ function statMetric(title,value,ratio,note){
 function statPair(a,x,b,y){
   return `<div class="stat-pair"><div><small>${a}</small><strong>${fmtH(x)}</strong></div><div><small>${b}</small><strong>${fmtH(y)}</strong></div></div>`;
 }
-function statBars(title,rows){
-  const max=Math.max(1,...rows.map(r=>r.value));
-  return `<div class="stat-line"><b>${title}</b><small>${fmtH(rows.at(-1).value)}</small></div>
-    <div class="stat-bars" style="gap:${Math.min(1,30/rows.length)}%">${rows.map(r=>`<i title="${r.label} · ${fmt(r.value)}" style="height:${100*r.value/max}%"></i>`).join('')}</div>
-    <div class="stat-line"><small>${rows[0].label}</small><small>${rows.at(-1).label}</small></div>`;
-}
 function renderIncomeTrend(months){
   const box=document.getElementById('income-trend');
   const sum=months.reduce((s,x)=>s+x.totalInc,0), max=Math.max(1,...months.map(x=>x.totalInc));
@@ -8170,13 +8164,7 @@ function renderStats(){
     renderAccuracy();
   }
   if(visible.has('daily')){
-    const days=Array.from({length:14},(_,i)=>{
-      const date=new Date(now);
-      date.setDate(now.getDate()-13+i);
-      const key=_calDateStr(date);
-      return {label:fmtDate(key),value:getDayExpenses(key).reduce((s,e)=>s+e.amount,0)};
-    });
-    document.getElementById('daily-bars').innerHTML=statBars('День за днём',days);
+    document.getElementById('daily-total').innerHTML='Сегодня · '+fmtH(getDayExpenses(today()).reduce((s,e)=>s+e.amount,0));
     const dn = new Date();
     const cY = dn.getFullYear(), cM = dn.getMonth(), cD = dn.getDate();
 
@@ -11600,7 +11588,7 @@ const screenCatalog={
   }},
   stats:{name:'Аналитика',key:'Расходы · 58 540 ₽',action:'Годовой отчёт',anchor:'#stats-controls',blocks:{
     summary:['Сводка','Доходы по источникам и расходы по категориям','#cw-summary'],
-    daily:['День за днём','Расходы за последние 14 дней','#cw-daycompare','bars'],
+    daily:['День за днём','Сравнение расходов по дням','#cw-daycompare','line'],
     accuracy:['Точность прогноза','Прогноз и фактические расходы','#cw-accuracy'],
     cushion:['Финансовая подушка','Хватит на 4,2 месяца','#cw-cushion',70],
     insights:['Финансовые наблюдения','Расходы за неделю снизились на 12%','#ins-stats'],

@@ -969,8 +969,7 @@ suite(390, 'типографика', () => {
 
 suite(1280, 'оболочка 1280', () => {
   check('сайдбар слева, 208 px, липкий', async p => {
-    // «Аналитика» — единственная вкладка, которая на фикстуре заведомо выше
-    // вьюпорта (≈1700 px). Без запаса прокрутки проверять липкость не на чем.
+    // Раскрываем карточки, чтобы проверить сайдбар при прокрутке всей страницы.
     await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
     await p.evaluate(()=>document.querySelectorAll('#stats-panels details').forEach(el=>el.open=true));
     eq(await cssOf(p, 'nav.nav', 'position'), 'sticky', 'position навбара');
@@ -982,7 +981,7 @@ suite(1280, 'оболочка 1280', () => {
     // слово: при body{height:100%} ряд грида равен вьюпорту, содержащий блок
     // совпадает с самим элементом, свободного хода нет и «липкий» сайдбар
     // уезжает вместе со страницей. Проверяем поведение, а не декларацию.
-    const sy = await scrollDown(p, 600);
+    const sy = await scrollDown(p, 400);
     near((await rect(p, 'nav.nav')).y, 0, `верх навбара после прокрутки на ${sy}`, 1);
     await resetScroll(p);
   });
@@ -1318,7 +1317,8 @@ suite(390, 'бейдж проверки данных не лезет под чи
 suite(1600, '«День за днём» на десктопе', () => {
   check('ось подписывает каждый день', async p => {
     await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
-    await p.click('#daily-bars');
+    eq(await isVisible(p,'#chartDayCompare'),true,'линейный график сразу виден');
+    eq(await p.$('#cw-daycompare .stat-bars'),null,'без столбцов');
     await p.waitForFunction(()=>charts.dayCompare.width>0);
     const got = await p.evaluate(() => ({
       ticks: charts.dayCompare.scales.x.ticks.length,
@@ -1350,6 +1350,10 @@ suite(390, 'ось «День за днём» на мобиле не измен�
       labels: charts.dayCompare.data.labels.length,
       autoSkip: charts.dayCompare.options.scales.x.ticks.autoSkip,
     }));
+    eq(await isVisible(p,'#chartDayCompare'),true,'график открыт на телефоне');
+    eq(await p.$('#cw-daycompare .stat-bars'),null,'без столбцов на телефоне');
+    await p.click('#daily-fold summary');
+    eq(await p.$eval('#daily-fold',el=>el.open),false,'график можно свернуть');
     eq(got.autoSkip, true, 'autoSkip оси дней');
     if (got.labels > 10 && got.ticks > 10)
       throw new Error('подписей ' + got.ticks + ' при ' + got.labels + ' днях — ось не прорежена');
@@ -3233,7 +3237,7 @@ suite(390, 'свой период на чипах «…»', () => {
     eq(await p.evaluate(() => _expSearchPeriod()), 9, 'поиск по тратам: 9');
     eq(await txt(p, 'esp-c'), '9', 'подпись в поиске');
     await p.evaluate(()=>setStatsTab('overview'));
-    await p.click('#daily-bars');
+    await p.$eval('#daily-fold',el=>el.open=true);
     await typeChip(p, 'dam-c', '40');
     eq(await p.evaluate(() => uiGet('dayAvgMonths')), '36', 'глубина средней обрезана до 36');
     eq(await txt(p, 'dam-c'), '36', 'подпись глубины');
