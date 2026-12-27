@@ -163,7 +163,7 @@ for(const width of [320,390,1440]) suite(width,'День и аналитика v
     await p.click('#quick-entry button');
     eq(await p.evaluate(()=>{const e=DB.expenses.at(-1);return e.amount===12.34 && e.comment==='Тест' && e.catId===DB.catIds[0]}),true,'быстрый ввод');
     await p.evaluate(()=>{showPage('settings');startScreenEditor(0);document.querySelector('#day-expanded').click();saveScreens()});
-    eq(await p.evaluate(()=>readScreens().expanded && document.querySelector('#day-tools').open && document.querySelectorAll('#template-chips button').length===5),true,'развёрнутый вид');
+    eq(await p.evaluate(()=>readScreens().expanded && !document.querySelector('#day-tools') && document.querySelectorAll('#template-chips button').length===5),true,'развёрнутый вид');
   });
   check('Вкладки, ленивые графики, период и скрытые блоки',async p=>{
     const checks=await p.evaluate(()=>{
@@ -192,7 +192,7 @@ for(const width of [390,1440]) suite(width,'Настройка экранов',(
   check('Поиск, черновик, перенос мышью и кнопками, просмотр и сохранение',async p=>{
     await p.evaluate(()=>{
       showPage('settings');
-      stQuery.value='деньги до зарплаты';
+      stQuery.value='день шаблоны';
       settingsMenu();
       document.querySelector('#st-items button').click();
     });
@@ -200,7 +200,7 @@ for(const width of [390,1440]) suite(width,'Настройка экранов',(
     const handles='.sc-handle';
     await p.click(handles);
     await p.click('.sc-steps button:last-child');
-    eq(await p.evaluate(()=>screenRows()[0].id),'payday','перенос кнопкой');
+    eq(await p.evaluate(()=>screenRows()[0].id),'templates','перенос кнопкой');
     const [a,b]=await p.$$eval(handles,els=>els.slice(0,2).map(el=>{
       const r=el.getBoundingClientRect();
       return [r.left+20,r.top+20];
@@ -209,21 +209,20 @@ for(const width of [390,1440]) suite(width,'Настройка экранов',(
     await p.mouse.down();
     await p.mouse.move(...a,{steps:10});
     await p.mouse.up();
-    eq(await p.evaluate(()=>screenRows()[0].id),'purchase','перетаскивание');
-    await p.click('.sc-unit [role=switch]');
+    eq(await p.evaluate(()=>screenRows()[0].id),'insights','перетаскивание');
+    await p.click('.sc-unit:last-child [role=switch]');
     await p.click('.sc-controls button');
-    eq(await p.$$eval('.sc-sample .sc-tile',els=>els.length),5,'пример без скрытой карточки');
+    eq(await p.$$eval('.sc-sample .sc-tile',els=>els.length),2,'пример без скрытой карточки');
     eq(await p.evaluate(()=>localStorage.getItem(screenStorage())),null,'просмотр не сохраняет');
     await p.click('.sc-return');
     await p.click('.sc-done');
-    eq(await isVisible(p,'#open-purchase-price-day'),false,'скрыто на Дне');
-    eq(await isVisible(p,'#open-payday'),true,'остальные действия доступны');
-    eq(await p.evaluate(()=>readScreens().day[0].on),false,'настройка сохранена');
+    eq(await isVisible(p,'#day-templates'),false,'скрыто на Дне');
+    eq(await isVisible(p,'#quick-entry'),true,'остальные действия доступны');
+    eq(await p.evaluate(()=>readScreens().day[1].on),false,'настройка сохранена');
     await p.setViewport({width:width===390?1440:390,height:900});
-    await p.click('#day-tools summary');
-    await p.waitForSelector('#open-purchase-price-day',{visible:true,timeout:2000});
+    await p.waitForSelector('#day-templates',{visible:true,timeout:2000});
     await p.setViewport({width,height:900});
-    await p.waitForSelector('#open-purchase-price-day',{hidden:true,timeout:2000});
+    await p.waitForSelector('#day-templates',{hidden:true,timeout:2000});
   });
   check('Пять экранов, повторная отрисовка, закреплённые действия и сброс',async p=>{
     const checks=await p.evaluate(()=>{
@@ -400,7 +399,7 @@ for(const width of [390,1440]) suite(width,'Наблюдения на демо',
   });
 },{demo:true});
 
-suite(390, 'Свободные деньги до зарплаты', () => {
+suite(390, 'Общий остаток для календаря', () => {
   check('общий снимок, операции со следующего дня и переводы', async p => {
     const got = await p.evaluate(() => {
       DB.banks=['А','Б']; DB.creditBanks=['К'];
@@ -416,42 +415,7 @@ suite(390, 'Свободные деньги до зарплаты', () => {
     });
     eq(JSON.stringify(got),'[122.34,2,true,null]','только полный снимок');
   });
-  check('переход года, факт, перенос, сплит, грейс, дефицит и приватность', async p => {
-    const got=await p.evaluate(()=>{
-      today=()=> '2026-12-31';
-      const day=today(), next='2027-01-01', end='2027-01-02', catId=DB.catIds[0];
-      DB.assets=[]; DB.incomes=[]; DB.deposits=[];
-      DB.expenses=[{id:'a',date:day,amount:10,comment:'Такси',catId},{id:'b',date:next,amount:6,catId}];
-      const plan={type:'expense',title:'Такси',startDate:day,amount:10,catId};
-      DB.plannedEvents=[{...plan,id:'a'},{...plan,id:'b',startDate:next,exceptions:{[next]:{factId:'b'}}},
-        {...plan,id:'c',startDate:end},{...plan,id:'d',title:'<b>дом</b>',startDate:'2026-12-01',repeat:'monthly',exceptions:{[next]:{amount:2}}},
-        {...plan,id:'e',type:'income',title:'Аванс',startDate:next,exceptions:{[next]:{date:end}}}];
-      DB.credits=[{kind:'split',payments:[{date:day,amount:3},{date:day,amount:100,paid:true}]},
-        {kind:'grace',graceEnd:next,payoffAmount:4}];
-      const before=JSON.stringify(DB);
-      const el=id=>document.getElementById('payday-'+id);
-      document.getElementById('open-payday').click();
-      const blank=!el('cash').value && !el('date').value;
-      el('plan').selectedIndex=1; setPaydayPlan();
-      const selected=el('date').value;
-      const result=()=>el('result').textContent;
-      setMoneyInput('payday-cash',20.01); renderPaydayTotal();
-      const ok=result().includes('2,50₽ в день') && result().includes('15₽') && !el('payments').querySelector('b');
-      setMoneyInput('payday-cash',0); renderPaydayTotal();
-      const deficit=result().includes('Не хватает 15₽');
-      el('payments').querySelector('input:checked').click();
-      const changed=!result().includes('15₽');
-      DB.credits[1].payoffAmount=null; openPayday();
-      el('date').value=end; renderPaydayPayments();
-      const unknown=result().includes('без суммы');
-      DB.credits[1].payoffAmount=4;
-      const intact=JSON.stringify(DB)===before;
-      setPrivacyMode(true);
-      return [blank,selected,ok,deficit,changed,unknown,intact,getComputedStyle(el('cash')).color,
-        getComputedStyle(el('payments').querySelector('.prv')).color];
-    });
-    eq(JSON.stringify(got),JSON.stringify([true,'2027-01-02',true,true,true,true,true,'rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)']),'расчёт');
-  });
+
 });
 
 suite(390, 'Отмена операций', () => {
@@ -1097,9 +1061,22 @@ suite(390,'Быстрые действия дня',()=>{
     eq(await icons(),'#st-sun,#st-sun,#st-sun','тёмная палитра');
     await p.click('#page-day .quick-theme');
     eq(await icons(),'#st-moon,#st-moon,#st-moon','светлая тема');
-    await p.click('#day-tools summary');
-    await p.click('#day-whatif');
+    eq(await p.evaluate(()=>!!document.querySelector('#day-tools,#modal-payday')),false,'убраны инструменты');
+    await p.click('#nav-calendar');
+    await p.click('.cal-tools button:first-child');
     eq(await p.evaluate(()=>currentPage),'whatif','сценарии');
+    await p.type('#wi-name','Поездка');
+    await p.click('#wi-controls .wi-link');
+    await p.type('#wi-form [name=amount]','123');
+    await p.click('#wi-form [type=submit]');
+    await p.click('.wi-actions .primary');
+    eq(await p.$eval('.wi-saved strong',el=>el.textContent),'Открыт','выбор');
+    eq(await p.$eval('#wi-status',el=>el.textContent),'Открыт «Поездка» · Сохранено','сохранение');
+    await p.click('.wi-rule:not(.wi-saved) input');
+    eq(await p.$eval('#wi-status',el=>el.textContent),'Открыт «Поездка» · Не сохранено','правки');
+    eq(await p.$eval('.wi-table span',el=>el.textContent),'Без изменений','подпись');
+    await p.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+    eq(await p.evaluate(()=>document.querySelector('#wi-results details:last-child').getBoundingClientRect().bottom<=document.querySelector('nav.nav').getBoundingClientRect().top),true,'пояснение выше меню');
   });
 });
 

@@ -118,10 +118,6 @@ body{max-width:430px;margin:0 auto;min-height:100vh;padding-top:var(--tg-content
 .purchase-action span{font-size:18px;font-weight:400;color:var(--muted)}
 .purchase-action:active{background:var(--bg)}
 #day-hero .purchase-action:not(:last-child){border-radius:0}
-.payday-row{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px;overflow-wrap:anywhere}
-.payday-row input{appearance:auto;-webkit-appearance:checkbox;width:18px;height:18px;padding:0;flex:none;accent-color:var(--accent)}
-.payday-row>span:first-of-type{flex:1;min-width:0}
-body.privacy-mode #payday-cash{color:transparent;-webkit-text-security:disc;caret-color:var(--text)}
 /* Третья ячейка героя «Бюджета» — обязательные (v1.86.0). До 600 px это полоса
    под двумя цифрами (три суммы по 20 px в 390 px не помещаются), шире — равная
    ячейка справа. Вся ячейка — тап-зона модалки брони, как и прежняя строка. */
@@ -976,6 +972,10 @@ body.privacy-mode .prv *{color:transparent!important}
 #wi-form:not([hidden])+.wi-actions{display:none}
 #wi-controls .wi-saved input+button{opacity:1;color:var(--text);overflow-wrap:anywhere}
 #wi-controls .wi-saved button[aria-pressed=true]{color:var(--blue);font-weight:600}
+#wi-controls .wi-saved button{flex:1;text-align:left}
+.wi-saved strong{font-size:12px;color:var(--blue)}
+#wi-status{margin-top:14px;padding:10px 12px;border-radius:var(--r-sm);background:var(--blue-bg);color:var(--blue);font-weight:600}
+#wi-status.pending{background:var(--amber-bg);color:var(--amber)}
 #wi-comparison{scroll-margin-top:16px}
 #wi-controls>p.wi-heading{margin:16px 0 8px}
 .wi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;font-size:13px}
@@ -1099,15 +1099,11 @@ body.privacy-mode .prv *{color:transparent!important}
 #quick-entry #qa-cat{font-size:14px!important}
 .day-caption{font-size:14px;margin:17px 16px 8px}
 #template-chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 16px}
-#template-chips button,#day-tools,#stats-tabs{background:var(--card);border:1px solid var(--border);border-radius:var(--r);color:var(--text)}
+#template-chips button,#stats-tabs{background:var(--card);border:1px solid var(--border);border-radius:var(--r);color:var(--text)}
 #template-chips button{font:500 13px var(--font-text);padding:6px 3px;min-height:56px;cursor:pointer;overflow-wrap:anywhere}
 #template-chips small{display:block;color:var(--muted);margin-top:3px}
-#day-tools{margin:10px 16px}
-#day-tools summary{padding:16px 14px;font-size:14px;cursor:pointer;list-style:none}
-#day-tools summary:after,.stat-fold>summary:after{content:'›';float:right;color:var(--muted)}
-#day-tools[open] summary:after,.stat-fold[open]>summary:after{transform:rotate(90deg)}
-#day-tools button{width:100%;overflow-wrap:anywhere}
-#page-day.screen-custom #day-tools{display:none}
+.stat-fold>summary:after{content:'›';float:right;color:var(--muted)}
+.stat-fold[open]>summary:after{transform:rotate(90deg)}
 #day-expanded{appearance:auto;-webkit-appearance:checkbox;width:22px;height:22px;accent-color:var(--green)}
 #stats-controls,#stats-panels{grid-column:1/-1;min-width:0}
 #stats-controls{max-width:572px;padding:4px 16px 12px;width:100%}
@@ -1128,7 +1124,7 @@ body.privacy-mode .prv *{color:transparent!important}
 .stat-pair>div{flex:1;min-width:0}
 .stat-pair>div+div{padding-left:12px;border-left:1px solid var(--border);color:var(--green)}
 .stat-fold summary{list-style:none;cursor:pointer;font-size:14px}
-.stat-fold summary::-webkit-details-marker,#day-tools summary::-webkit-details-marker{display:none}
+.stat-fold summary::-webkit-details-marker{display:none}
 .stat-fold[open]>summary{margin-bottom:16px}
 .stat-fold>summary:after{position:absolute;top:0;right:0}
 .stat-fold>summary{position:relative;padding-right:15px}
@@ -1165,12 +1161,10 @@ body.privacy-mode .prv *{color:transparent!important}
 }
 #stats-panels .stat-line>span{min-width:0}
 #stats-panels .stat-line>b{max-width:70%;overflow-wrap:anywhere}
-#day-tools:has(+#ins-day:not([hidden])){margin-bottom:0;border-radius:var(--r) var(--r) 0 0}
-#day-tools+#ins-day{border-top:none;border-radius:0 0 var(--r) var(--r)}
 @media(min-width:1000px){
   .day-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;padding:0 16px}
   .day-columns>div{min-width:0}
-  .day-columns :is(#quick-entry,#day-hero,#day-tools,#template-chips,#entry-list,#ins-day,.day-caption){margin-inline:0}
+  .day-columns :is(#quick-entry,#day-hero,#template-chips,#entry-list,#ins-day,.day-caption){margin-inline:0}
   .day-columns #day-hero,.day-columns>div:last-child>.day-caption{margin-top:0}
   .day-columns #day-hero{padding:8px}
   #page-day .date-nav{max-width:380px;margin:16px auto}
@@ -1186,24 +1180,23 @@ body.privacy-mode .prv *{color:transparent!important}
 #day-welcome{display:flex;align-items:center;gap:12px;padding:18px 16px;background:color-mix(in srgb,var(--blue) 7%,var(--card));border-color:color-mix(in srgb,var(--blue) 18%,var(--card))}
 #day-welcome svg,.guide-empty svg{width:84px;flex:none;color:var(--blue)}
 #day-welcome b,.guide-empty b{display:block;font-size:17px;letter-spacing:-.4px;margin-bottom:5px}
-#day-welcome small,.guide-empty small,.guide-row small,#day-tools small,#entry-list.empty .empty-day{
+#day-welcome small,.guide-empty small,.guide-row small,#entry-list.empty .empty-day{
   display:block;font-size:12px;line-height:1.45;color:color-mix(in srgb,var(--text) 40%,var(--muted));font-weight:400
 }
 #entry-list.empty .empty-day{padding:15px;text-align:left}
 #day-welcome small,.guide-empty small{font-size:13px}
 .guide-link,.guide-row{border:0;background:none;color:var(--blue);font:500 13px var(--font-text);cursor:pointer;padding:6px 0}
 #day-welcome .guide-link{margin:5px 0 -6px;text-align:left}
-.guide-title,.guide-row,#day-tools summary{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.guide-title,.guide-row{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .guide-title{margin:10px 0 3px}
 .guide-title h2{font-size:14px;margin:0}
-.guide-row,#day-tools summary{width:100%;text-align:left;color:var(--text);font-size:14px;padding:12px 14px;line-height:1.4}
+.guide-row{width:100%;text-align:left;color:var(--text);font-size:14px;padding:12px 14px;line-height:1.4}
 .guide-row+.guide-row{border-top:1px solid var(--border)}
-.guide-row>span,#day-tools summary span{flex:1;min-width:0;overflow-wrap:anywhere}
-.guide-row b,#day-tools summary{font-weight:600}
-.guide-row small,#day-tools small{margin-top:2px}
-.guide-row em,#day-tools summary:after{font:400 20px var(--font-text);color:var(--muted)}
-.guide-row i,#day-tools summary:before{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:color-mix(in srgb,var(--blue) 7%,var(--card));color:var(--blue);font:400 16px var(--font-text)}
-#day-tools summary:before{content:'⋯'}
+.guide-row>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.guide-row b{font-weight:600}
+.guide-row small{margin-top:2px}
+.guide-row em{font:400 20px var(--font-text);color:var(--muted)}
+.guide-row i{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:color-mix(in srgb,var(--blue) 7%,var(--card));color:var(--blue);font:400 16px var(--font-text)}
 .guide-row.done i{background:color-mix(in srgb,var(--green) 12%,var(--card));color:color-mix(in srgb,var(--green) 80%,var(--text))}
 .page-prompt{grid-column:1/-1}
 .guide-empty{text-align:center;padding:24px 16px}
@@ -1226,7 +1219,7 @@ body.privacy-mode .prv *{color:transparent!important}
   #day-welcome b{font-size:21px}
   #day-welcome small{font-size:14px}
   #first-steps:not([hidden]),#first-steps .guide-title,.day-columns>div:last-child>#day-records>.day-caption{margin-top:0}
-  .guide-row,#day-tools summary{padding:16px}
+  .guide-row{padding:16px}
   .guide-empty{padding:32px}
   #page-assets>.page-prompt{grid-row:2}
 }
@@ -1239,4 +1232,4 @@ html:is(.dark,.forest,.ocean,.gruvbox,.dracula,.solarized,.neon){--guide-accent:
 @media(prefers-color-scheme:dark){
   html:not(.light,.sepia,.sakura){--guide-accent:color-mix(in srgb,var(--blue) 55%,var(--text))}
 }
-.guide-link,.guide-row:not(.done) i,#day-tools summary:before,#modal-transfer .purchase-action{color:var(--guide-accent,var(--blue))}
+.guide-link,.guide-row:not(.done) i,#modal-transfer .purchase-action{color:var(--guide-accent,var(--blue))}

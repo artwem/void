@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.112.1">
+<link rel="stylesheet" href="css/app.css?v=1.112.2">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -228,12 +228,6 @@ if (navigator.serviceWorker) {
   <div id="template-hint" hidden></div>
   </div>
   <div id="first-steps" hidden></div>
-  <details id="day-tools">
-    <summary><span>Инструменты<small>Цена покупки, до зарплаты и «Что если?»</small></span></summary>
-    <button type="button" id="open-purchase-price-day" class="purchase-action" onclick="openPurchasePrice()">Оценить покупку<span aria-hidden="true">›</span></button>
-    <button type="button" id="open-payday" class="purchase-action" onclick="openPayday()">Свободные деньги до зарплаты<span aria-hidden="true">›</span></button>
-    <button type="button" id="day-whatif" class="purchase-action" onclick="showPage('whatif')">Что если?<span aria-hidden="true">›</span></button>
-  </details>
   <div id="ins-day" class="ins-card" hidden></div>
   <div id="storage-hint" hidden></div>
   </div>
@@ -280,6 +274,7 @@ if (navigator.serviceWorker) {
     <div class="chart-card" id="wi-controls"></div>
     <div id="wi-results"></div>
   </div>
+  <div class="page-end"></div>
 </div>
 <div id="page-stats" class="page">
   <div class="hdr hdr-row"><h1>Аналитика</h1><button type="button" class="cal-icon quick-theme" aria-label="Сменить тему" onclick="settingsTheme();renderCurrentPage()"><svg class="st-icon" aria-hidden="true"><use href="#st-moon"/></svg></button><button type="button" class="cal-icon app-gear" onclick="showPage('settings',document.getElementById('nav-settings'))" aria-label="Настройки"><svg class="ico"><use href="#i-gear"/></svg></button></div>
@@ -1086,30 +1081,6 @@ if (navigator.serviceWorker) {
     <div id="ins-body"></div>
   </div>
 </div>
-<div class="overlay" data-dt="insp" id="modal-payday">
-  <div class="sheet">
-    <button type="button" class="close-btn" aria-label="Закрыть" onclick="closeModal('modal-payday')"><svg class="ico"><use href="#i-close"/></svg></button>
-    <h2>До зарплаты</h2>
-    <div class="fgrp">
-      <label class="flbl" for="payday-plan">Поступление из календаря</label>
-      <select id="payday-plan" onchange="setPaydayPlan()"></select>
-      <div class="pp-sub">Выберите зарплату или укажите дату ниже. Сумму дохода не прибавляем.</div>
-    </div>
-    <div class="fgrp">
-      <label class="flbl" for="payday-date">Дата зарплаты</label>
-      <input type="date" id="payday-date" onchange="document.getElementById('payday-plan').value='';renderPaydayPayments()"/>
-    </div>
-    <div class="fgrp">
-      <label class="flbl" for="payday-cash">Доступно сейчас после уже оплаченных трат, ₽</label>
-      <input type="text" inputmode="decimal" autocomplete="off" id="payday-cash" placeholder="Введите остаток" oninput="formatPaydayCash(this)"/>
-      <div id="payday-banks"></div>
-    </div>
-    <div id="payday-result" class="pp-metric" aria-live="polite"></div>
-    <div id="payday-payments" onchange="renderPaydayTotal()"></div>
-    <div class="pp-note">Разовый расчёт с сегодняшнего дня без просроченных планов. Не меняет дневной бюджет и прогноз месяца.</div>
-  </div>
-</div>
-
 <div class="overlay" data-dt="insp" id="modal-purchase-price">
   <div class="sheet">
     <button type="button" class="close-btn" onclick="closeModal('modal-purchase-price')"><svg class="ico"><use href="#i-close"/></svg></button>
@@ -1859,7 +1830,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.112.1</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.112.2</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -2835,10 +2806,8 @@ function showPage(name,btn){
   else if(name==='telegram-notifs'){ const nb=document.getElementById('nav-settings'); if(nb) nb.classList.add('active'); }
   // Годовой отчёт открывается из Аналитики
   else if(name==='report'||name==='whatif'){
-    // На десктопе у отчёта своя кнопка в сайдбаре (nav-report, .dt-only);
-    // offsetParent === null значит она скрыта — мобильная вёрстка, подсвечиваем Аналитику.
     const rb=document.getElementById('nav-'+name);
-    const nb=(rb && rb.offsetParent) ? rb : document.getElementById('nav-stats');
+    const nb=(rb && rb.offsetParent) ? rb : document.getElementById(name==='whatif'?'nav-calendar':'nav-stats');
     if(nb) nb.classList.add('active');
   }
   // Направление въезда страницы = куда шагнули по навбару (правее — въезд справа)
@@ -4926,7 +4895,7 @@ function wiComparison({fc,base,end,months}){
   };
   return `<div class="chart-card" id="wi-comparison"><strong>Сравнение до ${fmtDate(end,{year:true})}</strong>
     <p class="pp-sub">По сохранённым условиям. Дефицит показывает, сколько не хватает в худший день.</p>
-    <div class="wi-grid">${column('Базовый прогноз',base)}${list.map(s=>{
+    <div class="wi-grid">${column('Без изменений',base)}${list.map(s=>{
       const {rows,loans}=wiModel(s.rules,months,fc);
       return column(s.name,rows,loans);
     }).join('')}</div></div>`;
@@ -5161,7 +5130,7 @@ function wiReverseForm({rows,fc,end}){
     <label class="wi-pick">Цена покупки, ₽<input class="finp prv" size="11" name="price" inputmode="decimal" placeholder="Для расчёта даты" value="${esc(q.price)}"></label>
     ${sources.length?`<label>Источник зарплаты<select class="finp" name="source">${sources.map(s=>`<option ${s===q.source?'selected':''} value="${esc(s)}">${esc(s)}</option>`).join('')}</select></label>`:''}
     <div id="wi-answer" aria-live="polite"></div>
-    <p class="pp-sub">Повышение аренды действует с сегодняшнего дня и повторяется ежемесячно. Без зарплаты пропускаем выплаты выбранного источника с сегодняшнего дня. Для экономии сокращаем обычные расходы базы по мере их наступления, с учётом уже заданных сокращений. Лимит экономии обновляется каждый месяц от сегодняшней даты.</p>`);
+    <p class="pp-sub">Повышение аренды действует с сегодняшнего дня и повторяется ежемесячно. Без зарплаты пропускаем выплаты выбранного источника с сегодняшнего дня. Для экономии сокращаем обычные расходы из прогноза «Планов» по мере их наступления, с учётом уже заданных сокращений. Лимит экономии обновляется каждый месяц от сегодняшней даты.</p>`);
   function update(){
     const out=document.getElementById('wi-answer');
     const floor=parseMoney(q.floor), price=parseMoney(q.price);
@@ -5223,6 +5192,7 @@ function wiEditor(index=-1,type=wiRules[index]?.type||'buy'){
     ${loan||loss||type==='buy'?'':select('Повтор','freq',Object.entries(WI_FREQ),r.freq||(['extra','custom'].includes(type)?'once':'monthly'))}
     <label id="wi-term">Срок, мес.<input class="finp" name="term" type="number" min="1" max="${loan?600:120}" required value="${r.term||(loan?36:loss?3:12)}"></label>
     <div class="wi-wide pp-sub" id="wi-note"></div>
+    <div class="wi-wide pp-sub">После применения условия сохраните сценарий кнопкой под списком изменений.</div>
     <button type="button" class="btn" onclick="this.form.hidden=true">Отмена</button>
     <button type="submit" class="btn primary">${index<0?'Добавить':'Применить'}</button>`;
   const f=form.elements;
@@ -5249,6 +5219,14 @@ function wiEditor(index=-1,type=wiRules[index]?.type||'buy'){
   form.querySelector('select').focus();
 }
 
+function wiStatus(){
+  const status=document.getElementById('wi-status');
+  const label=wiSaved?'Открыт «'+wiSaved.name+'»':'Новый сценарий';
+  const state=_saveFailed?'Ошибка записи на устройство':wiChanged()?'Не сохранено':wiSaved?'Сохранено':'Черновик';
+  status.textContent=label+' · '+state;
+  status.classList.toggle('pending',wiChanged() || _saveFailed);
+  document.getElementById('wi-current').textContent=wiName.trim()||'Новый сценарий';
+}
 function renderWhatIf(){
   const list=wiLibrary();
   wiSelected=wiSelected.filter(id=>list.some(s=>s.id===id));
@@ -5257,15 +5235,15 @@ function renderWhatIf(){
     else { wiSaved=null; toast('Сценарий изменён на другом устройстве. Ваши правки остались в черновике.'); }
   }
   document.getElementById('wi-controls').innerHTML=`<strong>Мои сценарии</strong>
-    ${list.length?`<p class="pp-sub">Нажмите на название, чтобы открыть. Отметьте до трёх для сравнения с базой.</p>
+    ${list.length?`<p class="pp-sub">Нажмите на название, чтобы открыть сценарий. Галочками выберите до трёх сохранённых сценариев для сравнения.</p>
       ${list.map(s=>`<div class="wi-rule wi-saved" data-id="${esc(s.id)}">
         <input type="checkbox" aria-label="Сравнить ${esc(s.name)}" ${wiSelected.includes(s.id)?'checked':''} onchange="wiSelect(this,this.parentElement.dataset.id)">
-        <button type="button" aria-pressed="${s===wiSaved}" onclick="wiOpen(this.parentElement.dataset.id)">${esc(s.name)}</button></div>`).join('')}
+        <button type="button" aria-pressed="${s===wiSaved}" onclick="wiOpen(this.parentElement.dataset.id)">${esc(s.name)}</button>${s===wiSaved?'<strong>Открыт</strong>':''}</div>`).join('')}
       <div id="wi-jump" ${wiSelected.length?'':'hidden'}><button type="button" class="btn wi-link" onclick="document.getElementById('wi-comparison').scrollIntoView({block:'center'})">К сравнению ↓</button></div>
       <button type="button" class="btn wi-link" onclick="wiOpen()">+ Новый сценарий</button>`:''}
-    ${!list.length && !wiRules.length?'<p class="pp-sub">Сценариев пока нет. Добавьте покупку или изменение дохода, чтобы оценить влияние на бюджет.</p>':''}
-    <p class="pp-sub">${wiSaved?'Изменения вступят в силу после сохранения.':'Черновик до перезагрузки.'} Операции, планы и бюджет останутся прежними.</p>
-    <label>Название сценария<input id="wi-name" class="finp" maxlength="80" placeholder="Например, переезд" value="${esc(wiName)}" oninput="wiName=this.value"></label>
+    <div id="wi-status" role="status"></div>
+    <p class="pp-sub">${wiSaved?'«Сохранить изменения» обновит этот сценарий. «Дублировать» сохранит отдельную копию.':'Введите название, добавьте изменение и нажмите «Сохранить сценарий». Черновик исчезнет при перезагрузке.'}</p>
+    <label>Название сценария<input id="wi-name" class="finp" maxlength="80" placeholder="Например, переезд" value="${esc(wiName)}" oninput="wiName=this.value;wiStatus()"></label>
     <p class="wi-heading"><strong>Изменения</strong></p>
     ${wiRules.map((r,i)=>{
       const target=['salary','loss'].includes(r.type)?r.target:['cost','cut','buy'].includes(r.type)?DB.categories[DB.catIds.indexOf(r.target)]:'';
@@ -5280,7 +5258,7 @@ function renderWhatIf(){
     <button type="button" class="btn wi-link" onclick="wiEditor()">+ Добавить изменение</button>
     <form id="wi-form" hidden></form>
     <div class="wi-actions">
-      <button type="button" class="btn primary" onclick="wiSave()">Сохранить</button>
+      <button type="button" class="btn primary" onclick="wiSave()">${wiSaved?'Сохранить изменения':'Сохранить сценарий'}</button>
       ${wiSaved?'<button type="button" class="btn" onclick="wiSave(true)">Дублировать</button><button type="button" class="btn" onclick="wiDelete()">Удалить</button>':''}
     </div>`;
   wiRefresh();
@@ -5290,7 +5268,7 @@ function wiCompare(base,rows){
   const a=wiSummary(base), b=wiSummary(rows);
   const fields={close:'Остаток',income:'Доходы',payments:'Расходы',free:'Свободно за период',min:'Минимум'};
   if(b.borrow) fields.borrow='Получено в кредит';
-  return '<div class="wi-table"><div><span>База</span><span>Сценарий</span><span>Разница</span></div>'+
+  return '<div class="wi-table"><div><span>Без изменений</span><span>Со сценарием</span><span>Разница</span></div>'+
     Object.entries(fields).map(([k,t])=>a[k]==null?'':`<small>${t}</small><div>${fmtH(a[k])}${fmtH(b[k])}${fmtH(parseMoney(b[k]-a[k]))}</div>`).join('')+'</div>';
 }
 
@@ -5304,10 +5282,12 @@ function wiRefresh(){
   const sum=fn=>parseMoney(base.reduce((s,d)=>s+fn(d),0));
   const box=document.getElementById('wi-results');
   box.innerHTML=`<div class="chart-card">
+    <strong id="wi-current"></strong>
+    <p class="pp-sub">«Без изменений» — прогноз из «Планов». «Со сценарием» учитывает включённые условия. Реальные операции и планы останутся прежними.</p>
     <div class="seg seg-12">${[1,3,6,12].map(m=>`<button type="button" aria-pressed="${m===wiMonths}" onclick="wiMonths=${m};wiRefresh()">${m} мес</button>`).join('')}</div>
     ${a.cash==null?'<p class="cal-warning">Для расчёта остатка нужен общий снимок дебетовых счетов или остаток в «Планах». Пока доступны обороты.</p>':
       `<p class="pp-sub">Остаток на ${fmtDate(end,{year:true})}</p><strong class="wi-total">${fmtH(last.close)}</strong>
-      <div class="pp-sub">${diff>0?'+':''}${fmtH(diff)} к базовому прогнозу</div>
+      <div class="pp-sub">${diff>0?'+':''}${fmtH(diff)} по сравнению с прогнозом без изменений</div>
       ${DB.privacyMode?'':'<div class="wi-plot"><canvas id="wi-chart" aria-label="Остаток по дням"></canvas></div>'}`}
     <label class="wi-pick">Детализация<select class="finp" id="wi-pick"><option value="">Весь период</option>
       ${months.map(m=>`<option value="${m}">${MONTHS_RU[+m.slice(5)-1]} ${m.slice(0,4)}</option>`).join('')}</select></label>
@@ -5336,6 +5316,7 @@ function wiRefresh(){
       <p>${fc.daily?'Повседневные расходы дополняют обычные траты до '+fmtH(fc.rate(fc.day))+' в день, со следующего месяца до '+fmtH(fc.rate(wiShift(fc.day,1)))+'. Распределяем добавку по долям обычных расходов за шесть прошлых месяцев.':'В «Планах» включён режим «По планам». Повседневные расходы сверх внесённых не добавляем.'}</p>
       <p>Источник сопоставляем с названием плана дохода. Условия применяем по порядку. Свободно — доходы минус расходы, включая платежи по кредиту. Выдача кредита влияет только на остаток. Минимум считаем на конец каждого дня.</p>
     </details>`;
+  wiStatus();
   const pick=document.getElementById('wi-pick');
   function detail(m){
     pick.value=wiMonth=months.includes(m)?m:'';
@@ -5353,7 +5334,7 @@ function wiRefresh(){
   const c=_chartColors();
   wiChart=new Chart(document.getElementById('wi-chart'),{type:'line',data:{
     labels:rows.map(r=>fmtDate(r.date)),datasets:[base,rows].map((list,i)=>({
-      label:i?'Сценарий':'База',data:list.map(d=>d.close),borderColor:i?c.blue:c.muted,
+      label:i?'Со сценарием':'Без изменений',data:list.map(d=>d.close),borderColor:i?c.blue:c.muted,
       borderDash:i?[]:[4,4],pointRadius:0,borderWidth:2,backgroundColor:i?c.blue:c.muted
     }))},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
       onClick:(_,items)=>{if(items.length) detail(rows[items[0].index].date.slice(0,7));},
@@ -5422,108 +5403,6 @@ function _paydayMatches(events, unlinked=_calendarUnlinkedFacts, onMatch){
     });
   }
   return matched;
-}
-
-function _paydayCalendar(day, end){
-  const events = [];
-  for(let d = _calDate(day); _calDateStr(d) <= end; d = new Date(d.getFullYear(),d.getMonth()+1,1,12)){
-    events.push(..._calendarMonthEvents(d.getFullYear(),d.getMonth()).filter(e =>
-      e.date >= day && e.date <= end && !e.confirmed && e.type !== 'event'));
-  }
-  const matches = _paydayMatches(events);
-  const incomes = events.filter(e => e.type === 'income' && !matches.has(e.key));
-  const payments = events.filter(e => e.type === 'expense').map(e => ({...e, matched:matches.has(e.key)}));
-  for(const f of DB.expenses || []){
-    if(!f._deleted && f.date > day && f.date < end && _calDate(f.date))
-      payments.push({date:f.date,amount:f.amount,title:f.comment || DB.categories[f.cat] || 'Расход',kind:'future'});
-  }
-  payments.sort((a,b) => a.date.localeCompare(b.date));
-  return {incomes,payments};
-}
-
-// Черновик живёт до следующего открытия, не попадает в DB и синхронизацию.
-let _payday;
-function formatPaydayCash(input){
-  const negative = input.value.startsWith('-');
-  formatMoneyInput(input);
-  if(negative) input.value = '-' + input.value;
-  renderPaydayTotal();
-}
-
-function openPayday(){
-  const day = today(), end = _calAddDays(day,366);
-  const {incomes,payments} = _paydayCalendar(day,end);
-  _payday = {day,payments};
-  const plan = document.getElementById('payday-plan'), date = document.getElementById('payday-date');
-  date.min = _calAddDays(day,1);
-  date.max = end;
-  date.value = '';
-  plan.replaceChildren(new Option('Указать дату вручную',''));
-  for(const e of incomes){
-    if(e.date > day) plan.add(new Option(fmtDate(e.date) + ' · ' + e.title,e.date));
-  }
-  plan.disabled = plan.options.length === 1;
-  const b = _paydayBalance(day);
-  const cash = document.getElementById('payday-cash');
-  cash.value = b ? String(b.cash).replace('.',',') : '';
-  if(b && b.cash >= 0) setMoneyInput('payday-cash',b.cash);
-  document.getElementById('payday-banks').innerHTML = b ?
-    `<div class="pp-sub">Общий снимок дебетовых счетов · ${fmtDate(b.date)} · ${b.age ? b.age+' дн. назад' : 'сегодня'}<br>
-      ${fmtH(b.balance)} + доходы ${fmtH(b.income)} − расходы ${fmtH(b.expense)}
-      ${b.transfers ? ' · переводы по инвестициям '+fmtH(b.transfers) : ''} = ${fmtH(b.cash)}<br>
-      Операции со следующего дня по сегодня. ${b.partial ? 'Более свежие неполные снимки пропущены. ' : ''}Сверьте остаток и при необходимости исправьте.</div>` :
-    '<div class="pp-sub">Нет полного снимка дебетовых счетов. Введите доступную сумму вручную.</div>';
-  renderPaydayPayments();
-  openModal('modal-payday');
-  document.querySelector('#modal-payday .sheet').scrollTop = 0;
-}
-
-function setPaydayPlan(){
-  document.getElementById('payday-date').value = document.getElementById('payday-plan').value;
-  renderPaydayPayments();
-}
-
-function renderPaydayPayments(){
-  const date = document.getElementById('payday-date');
-  const end = date.value && date.validity.valid ? date.value : '';
-  const rows = _payday.payments.filter(e => e.date < end);
-  _payday.end = end;
-  _payday.rows = rows;
-  const kinds = {split:'Сплит',grace:'Грейс',future:'Внесено заранее'};
-  document.getElementById('payday-payments').innerHTML = !end ? '' : !rows.length ?
-    '<div class="pp-note">Предстоящих платежей нет.</div>' :
-    '<div class="pp-note">Проверьте дубли и уже оплаченные суммы. При однозначном совпадении с записью отметка снята. Изменение даты сбрасывает отметки.</div>' +
-    rows.map(e => {
-      const known = Number.isFinite(e.amount) && e.amount > 0;
-      const duplicate = rows.some(r => r !== e && !r.matched && r.date === e.date && r.amount === e.amount);
-      return `<label class="payday-row"><input type="checkbox" ${e.matched ? '' : 'checked'}/>
-        <span>${esc(e.title)}<br><span class="pp-sub">${esc(fmtDate(e.date))} · ${kinds[e.kind] || 'План'}${e.matched ? ' · совпадает с записью' : duplicate ? ' · возможный дубль' : ''}</span></span>
-        ${known ? fmtH(e.amount) : '<span>Нет суммы</span>'}</label>`;
-    }).join('');
-  renderPaydayTotal();
-}
-
-function renderPaydayTotal(){
-  const {day,end,rows} = _payday;
-  const out = document.getElementById('payday-result');
-  const value = document.getElementById('payday-cash').value;
-  if(day !== today()){ out.textContent = 'Наступил новый день. Откройте расчёт заново.'; return; }
-  if(!end){ out.textContent = 'Выберите дату с '+fmtDate(_calAddDays(day,1))+' по '+fmtDate(_calAddDays(day,366))+'.'; return; }
-  const days = _depDays(day,end);
-  const checks = document.querySelectorAll('#payday-payments input');
-  const selected = rows.filter((e,i) => checks[i].checked);
-  const period = fmtDate(day)+' – '+fmtDate(_calAddDays(end,-1))+' · '+days+' дн.';
-  if(selected.some(e => !Number.isFinite(e.amount) || e.amount <= 0)){
-    out.textContent = 'Есть платёж без суммы. Уточните его в календаре или исключите из расчёта.';
-    return;
-  }
-  const reserve = selected.reduce((s,e) => s + Math.round(e.amount*100),0);
-  const cash = Math.round(parseMoney(value)*100);
-  const free = cash - reserve;
-  const valid = /\d/.test(value) && Number.isSafeInteger(cash) && Number.isSafeInteger(free);
-  out.innerHTML = `<div class="pp-label">${period}</div>
-    <div class="pp-value">${!valid ? 'Укажите остаток' : free < 0 ? 'Не хватает '+fmtH(-free/100) : fmtH(Math.floor(free/days)/100)+' в день'}</div>
-    <div class="pp-sub">Платежи ${fmtH(reserve/100)}${valid ? ' · Останется '+fmtH(free/100) : ''}</div>`;
 }
 
 // ═══ day.js ═══
@@ -5928,7 +5807,6 @@ function renderDayGuide(entries){
 
 function renderDay(){
   arrangeScreen('day');
-  document.getElementById('day-tools').open=screenSaved.expanded;
   renderInsights();
   renderQuickAdd();
   // Шапку обновляем всегда — иначе при активном фильтре висит итог чужого дня
@@ -11516,11 +11394,8 @@ let stActive=stPage.querySelector('#sync-guide').closest('section'), stScroll=0,
 // Настройка экранов. Ключи блоков стабильны, позиции и подписи могут меняться.
 const screenCatalog={
   day:{name:'День',key:'Расходы за день · 1 460 ₽',action:'Добавить расход',anchor:'#quick-entry',blocks:{
-    purchase:['Цена покупки','Сколько часов работы стоит покупка?','#open-purchase-price-day'],
-    payday:['Деньги до зарплаты','На 4 дня осталось 8 200 ₽','#open-payday'],
     insights:['Финансовые наблюдения','За неделю на транспорт ушло на 12% меньше','#ins-day'],
-    templates:['Шаблоны','Кофе 180 ₽ · Метро 65 ₽','#day-templates'],
-    whatif:['Что если?','Сравнить сценарии','#day-whatif']
+    templates:['Шаблоны','Кофе 180 ₽ · Метро 65 ₽','#day-templates']
   }},
   budget:{name:'Бюджет',key:'Остаток на месяц · 21 460 ₽',action:'Изменить лимиты',anchor:'#budget-progress-bar',blocks:{
     envelope:['Дневной конверт','На сегодня доступно 2 380 ₽','#budget-envelope'],
@@ -11680,7 +11555,7 @@ function renderScreenEditor(){
   screenEditor.innerHTML=head+`<div class="sc-controls">
     <select aria-label="Экран" onchange="screenPage=this.value;renderScreenEditor()">${Object.entries(screenCatalog).map(([id,s])=>'<option value="'+id+'" '+(id===screenPage?'selected':'')+'>'+s.name+'</option>').join('')}</select>
     <button type="button" onclick="screenView(true)">${icon('eye')} Посмотреть</button></div>
-    ${screenPage==='day'?`<label class="sc-label">Развёрнутый вид · все шаблоны и инструменты<input type="checkbox" id="day-expanded" ${screenDraft[screenStorage()].expanded?'checked':''} onchange="screenDraft[screenStorage()].expanded=this.checked"></label>`:''}
+    ${screenPage==='day'?`<label class="sc-label">Показывать все шаблоны<input type="checkbox" id="day-expanded" ${screenDraft[screenStorage()].expanded?'checked':''} onchange="screenDraft[screenStorage()].expanded=this.checked"></label>`:''}
     <div class="sc-label">${stWide.matches?'Компьютер':'Телефон'}<span aria-live="polite">Видно ${visible.length} из ${rows.length}</span></div>
     <div class="sc-cards">${rows.map(({id,on},i)=>{
       const block=blocks[id];
