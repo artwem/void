@@ -94,7 +94,7 @@ for(const width of [390,1440]) suite(width,'Настройки v1.109.0',()=>{
       const labels=[...items.querySelectorAll('button')].map(b=>b.firstElementChild.nextElementSibling.firstChild.textContent);
       return {groups,before,labels};
     });
-    eq(counts.groups.join(','),'4,3,3,5,2,1','группы меню');
+    eq(counts.groups.join(','),'4,3,2,5,2,1','группы меню');
     eq(counts.before,3,'копии Drive скрыты без URL');
     eq(counts.labels.join('|'),'Резервные копии|Скачать резервную копию|Восстановить из файла|Копии на Drive','без дублей');
     await p.click('#st-items button:nth-child(3)');
@@ -128,7 +128,7 @@ for(const width of [390,1440]) suite(width,'Настройки v1.109.0',()=>{
     await p.type('#st-query','<img>');
     eq(await p.$eval('#st-items',e=>e.textContent.includes('Ничего не найдено')),true,'пустая выдача');
     await p.keyboard.press('Escape');
-    eq(await p.$$eval('#st-items button',bs=>bs.length),18,'восстановлено меню');
+    eq(await p.$$eval('#st-items button',bs=>bs.length),17,'восстановлено меню');
   });
   check('Поиск по изменённому названию категории и экранирование',async p=>{
     const got=await p.evaluate(()=>{
@@ -242,28 +242,6 @@ for(const width of [320,390,1440]) suite(width,'День и аналитика v
   });
 },{demo:true});
 
-for(const width of [390,1440]) suite(width,'Отступы наблюдений в Дне',()=>{
-  check('После расходов, быстрого ввода и шаблонов',async p=>{
-    for(const prev of ['#entry-list','#qa-amount','#template-chips']){
-      const gap=await p.evaluate(prev=>{
-        if(prev==='#entry-list') showPage('day');
-        else{
-          showPage('settings');
-          settingsGo(stSections.indexOf(screenSection),-1);
-          screenRows()[1].on=prev==='#template-chips';
-          if(screenRows()[1].on) screenRows().reverse();
-          saveScreens();
-        }
-        const card=document.querySelector('#ins-day');
-        card.hidden=false; // Наличие наблюдений зависит от даты.
-        const above=document.querySelector(prev).getBoundingClientRect();
-        return above.height && card.getBoundingClientRect().top-above.bottom;
-      },prev);
-      eq(gap>=12,true,`после ${prev} зазор ${gap}px`);
-    }
-  });
-},{demo:true});
-
 for(const width of [390,1440]) suite(width,'Настройка экранов',()=>{
   check('Поиск, черновик, перенос мышью и кнопками, просмотр и сохранение',async p=>{
     await p.evaluate(()=>{
@@ -273,10 +251,11 @@ for(const width of [390,1440]) suite(width,'Настройка экранов',(
       document.querySelector('#st-items button').click();
     });
     eq(await p.$eval('#screen-editor select',e=>e.value),'day','поиск по карточке');
+    await p.select('#screen-editor select','budget');
     const handles='.sc-handle';
     await p.click(handles);
     await p.click('.sc-steps button:last-child');
-    eq(await p.evaluate(()=>screenRows()[0].id),'templates','перенос кнопкой');
+    eq(await p.evaluate(()=>screenRows()[0].id),'forecast','перенос кнопкой');
     const [a,b]=await p.$$eval(handles,els=>els.slice(0,2).map(el=>{
       const r=el.getBoundingClientRect();
       return [r.left+20,r.top+20];
@@ -285,16 +264,17 @@ for(const width of [390,1440]) suite(width,'Настройка экранов',(
     await p.mouse.down();
     await p.mouse.move(...a,{steps:10});
     await p.mouse.up();
-    eq(await p.evaluate(()=>screenRows()[0].id),'insights','перетаскивание');
+    eq(await p.evaluate(()=>screenRows()[0].id),'envelope','перетаскивание');
+    await p.select('#screen-editor select','day');
     await p.click('.sc-unit:last-child [role=switch]');
     await p.click('.sc-controls button');
-    eq(await p.$$eval('.sc-sample .sc-tile',els=>els.length),2,'пример без скрытой карточки');
+    eq(await p.$$eval('.sc-sample .sc-tile',els=>els.length),1,'пример без скрытой карточки');
     eq(await p.evaluate(()=>localStorage.getItem(screenStorage())),null,'просмотр не сохраняет');
     await p.click('#screen-editor .sc-return');
     await p.click('#screen-editor .sc-done');
     eq(await isVisible(p,'#day-templates'),false,'скрыто на Дне');
     eq(await isVisible(p,'#quick-entry'),true,'остальные действия доступны');
-    eq(await p.evaluate(()=>readScreens().day[1].on),false,'настройка сохранена');
+    eq(await p.evaluate(()=>readScreens().day[0].on),false,'настройка сохранена');
     await p.setViewport({width:width===390?1440:390,height:900});
     await p.waitForSelector('#day-templates',{visible:true,timeout:2000});
     await p.setViewport({width,height:900});
@@ -332,7 +312,7 @@ for(const width of [390,1440]) suite(width,'Настройка экранов',(
     await p.evaluate(()=>{screenRows().forEach(r=>r.on=r.id!=='search');screenMove(1,2);screenView(true)});
     const snapshot=()=>p.evaluate(()=>{
       const panels=document.getElementById('stats-panels'), base=panels.getBoundingClientRect();
-      return JSON.stringify([...panels.querySelectorAll('[id]')].filter(n=>n.offsetWidth && (n.classList.contains('chart-wrap') || n.id==='ins-stats')).map(n=>{
+      return JSON.stringify([...panels.querySelectorAll('[id]')].filter(n=>n.offsetWidth && (n.classList.contains('chart-wrap'))).map(n=>{
         const r=n.getBoundingClientRect();
         return [n.id,n.innerText,Math.round(r.x-base.x),Math.round(r.y-base.y),n.offsetWidth,n.offsetHeight];
       }));
@@ -420,79 +400,41 @@ for(const width of [390,1440]) suite(width,'Прогноз расходов',()=
   });
 },{demo:true});
 
-suite(390,'Наблюдения',()=>{
-  check('порог, одинаковые дни, история, фильтры, приватность и настройки',async p=>{
-    const result=await p.evaluate(()=>{
-      let day='2026-12-10';
-      today=()=>day;
-      DB.categories=['<img src=x>']; DB.catIds=['a']; DB.limits={}; DB.incomes=[];
-      DB.expenses=['09','10','12'].map(m=>({catId:'a',amount:m==='12'?6000:5000,date:'2026-'+m+'-01'}));
-      renderInsights();
-      const checks=[document.querySelector('#ins-day').hidden];
-      DB.expenses.push({catId:'a',date:'2026-11-01',amount:5000},
-        {catId:'a',date:'2026-11-21',amount:6000},{catId:'a',date:'2026-12-11',amount:100,_deleted:true});
-      DB.expenses[2].amount=5999.99;
-      checks.push(!currentInsights().some(r=>r.type==='rise'));
-      DB.expenses[2].amount=6000;
-      renderInsights(); renderInsights();
-      const count=insightArchive.length;
-      checks.push(count>0 && count===insightList.length && insightList.some(r=>r.type==='rise'));
-      document.querySelector('#ins-day button').click();
-      checks.push(!document.querySelector('#ins-body img'));
-      openInsights(false,'Доходы');
-      checks.push(!document.querySelector('#ins-body .ins-row'));
-      openInsights();
-      document.body.classList.add('privacy-mode');
-      document.querySelector('#ins-body .ins-row').click();
-      checks.push(getComputedStyle(document.querySelector('.ins-track div')).visibility==='hidden',
-        getComputedStyle(document.querySelector('#ins-body .prv')).color==='rgba(0, 0, 0, 0)');
-      const key=insightList[0].key;
-      document.querySelector('#ins-body button:last-child').click();
-      day='2026-12-16'; refreshInsights();
-      checks.push(!insightList.some(r=>r.key===key) && insightArchive.length===count);
-      day='2026-12-17'; refreshInsights();
-      checks.push(insightList.some(r=>r.key===key) && insightArchive.length===2*count);
-      openInsights(true); document.querySelector('#ins-body .ins-row').click();
-      checks.push(!!document.querySelector('#ins-body .ins-track'));
-      insightSettings(); document.querySelector('#ins-body .sw-track').click();
-      checks.push(buildPayload().insightPrefs.types.rise===false && !currentInsights().some(r=>r.type==='rise'));
-      insightSettings('rise','low');
-      checks.push(!currentInsights().some(r=>r.type==='rise'));
-      const stamp=DB.insightPrefs.updatedAt;
-      mergePullData({insightPrefs:{updatedAt:stamp-1,sensitivity:'high'}});
-      checks.push(DB.insightPrefs.sensitivity==='low');
-      mergePullData({insightPrefs:{updatedAt:stamp+1,sensitivity:'high'}});
-      checks.push(DB.insightPrefs.sensitivity==='high');
-      const backup=JSON.parse(JSON.stringify(buildPayload()));
+for(const width of [390,1440]) suite(width,'Удаление наблюдений',()=>{
+  check('Демо и пустые данные, прежний архив, настройки и копии',async p=>{
+    const key='voidInsightHistory', old='[{"date":"2024-01-01","key":"rise/a"}]';
+    eq(await p.evaluate(k=>localStorage.getItem(k),key),null,'чистый запуск');
+    const seed=await p.evaluateOnNewDocument((k,v)=>localStorage.setItem(k,v),key,old);
+    await p.reload({waitUntil:'domcontentloaded'});
+    await p.removeScriptToEvaluateOnNewDocument(seed.identifier);
+    const checks=await p.evaluate((k,v)=>{
+      const ok=[localStorage.getItem(k)===v,typeof financialInsights==='undefined'];
+      uiSet(screenStorage(),JSON.stringify({day:[{id:'insights',on:true},{id:'templates',on:false}],stats:[{id:'insights',on:false}]}));
+      const saved=readScreens();
+      ok.push(saved.day.length===1 && saved.day[0].id==='templates' && !saved.day[0].on,
+        !saved.stats.some(r=>r.id==='insights'));
+      for(const empty of [false,true]){
+        if(empty){ DB.expenses=[]; DB.incomes=[]; }
+        for(const page of ['day','stats','settings']){
+          showPage(page);
+          ok.push(!document.querySelector('#ins-day,#ins-stats,#modal-insights,.ins-setting'),
+            !document.body.innerText.includes('Наблюдения'),document.body.scrollWidth<=innerWidth+1);
+        }
+        saveDB();
+        ok.push(localStorage.getItem(k)===v);
+      }
+      mergePullData({insightPrefs:{updatedAt:10,sensitivity:'high'}});
+      mergePullData({insightPrefs:{updatedAt:9,sensitivity:'low'}});
+      const backup=buildPayload();
+      ok.push(backup.insightPrefs.sensitivity==='high',!JSON.stringify(backup).includes(k));
       delete backup.insightPrefs;
-      _prepareRestoredData(backup,false);
-      checks.push(DB.insightPrefs.sensitivity==='high');
-      _prepareRestoredData({...backup,insightPrefs:{sensitivity:'normal',updatedAt:2}},true);
-      checks.push(DB.insightPrefs.sensitivity==='normal' && DB.insightPrefs.updatedAt>2);
-      DB.expenses=[];
-      day=_calAddDays('2026-12-10',89); refreshInsights();
-      checks.push(insightArchive.length===count*2);
-      day=_calAddDays(day,1); refreshInsights();
-      checks.push(insightArchive.length===count);
-      return checks;
-    });
-    eq(result.indexOf(false),-1,'индекс провала '+JSON.stringify(result));
-  });
-});
-
-for(const width of [390,1440]) suite(width,'Наблюдения на демо',()=>{
-  check('паритет с Telegram, геометрия, максимум десять строк',async p=>{
-    const ok=await p.evaluate(source=>{
-      showPage('stats');
-      const calc=new Function(source+'\nreturn _telegramInsights;')();
-      const date=today().slice(0,8)+'25';
-      const parity=JSON.stringify(currentInsights(date))===JSON.stringify(calc(DB,date));
-      openInsights();
-      const box=document.getElementById('ins-body');
-      return parity && document.querySelectorAll('#ins-stats .ins-row').length===Math.min(10,insightList.length)
-        && box.scrollWidth<=box.clientWidth+1 && document.body.scrollWidth<=innerWidth;
-    },TELEGRAM_GS_SOURCE);
-    eq(ok,true,'список и расчёт');
+      _applyRestoredData(backup,true);
+      ok.push(DB.insightPrefs.sensitivity==='high',localStorage.getItem(k)===v);
+      _applyRestoredData({...backup,insightPrefs:{sensitivity:'normal',updatedAt:2}},true);
+      ok.push(DB.insightPrefs.sensitivity==='normal' && DB.insightPrefs.updatedAt>2,localStorage.getItem(k)===v);
+      return ok;
+    },key,old);
+    checks.forEach((v,i)=>eq(v,true,'проверка '+i));
   });
 },{demo:true});
 
@@ -5010,12 +4952,12 @@ suite(390, 'идеи v1.83.0', () => {
       DB.syncUrl = 'http://sync.test/x'; renderSettings();
       const row = () => document.getElementById('sync-script-version').textContent;
       _noteScriptVersion('10.4'); res.old = row();
-      _noteScriptVersion('11.11'); res.cur = row();
+      _noteScriptVersion('11.12'); res.cur = row();
       res.less = [_verLess('10.4', '10.5'), _verLess('10.5', '10.5'), _verLess('10.10', '10.9'), _verLess('<10.5', '10.5')].join(',');
       const realFetch = window.fetch;
       window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true }) });
       await syncRequest('ping'); res.legacy = _remoteScriptVersion + '|' + row();
-      window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true, version: '11.11' }) });
+      window.fetch = async (u, o) => ({ ok: true, text: async () => JSON.stringify({ ok: true, version: '11.12' }) });
       await syncRequest('push', {}); res.signed = _remoteScriptVersion;
       // полный pull — файл данных без подписи: версию не трогает
       window.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ expenses: [] }) });
@@ -5025,13 +4967,13 @@ suite(390, 'идеи v1.83.0', () => {
       DB.syncUrl = ''; renderSettings();
       return res;
     });
-    if (!/v10\.4 · нужен v11\.11, обновите/.test(got.old)) throw new Error('старый скрипт: ' + got.old);
-    if (!/v11\.11 ✓/.test(got.cur)) throw new Error('актуальный скрипт: ' + got.cur);
+    if (!/v10\.4 · нужен v11\.12, обновите/.test(got.old)) throw new Error('старый скрипт: ' + got.old);
+    if (!/v11\.12 ✓/.test(got.cur)) throw new Error('актуальный скрипт: ' + got.cur);
     eq(got.less, 'true,false,false,true', 'сравнение версий');
     if (!/^<10\.5\|старый/.test(got.legacy)) throw new Error('ответ без version → старый: ' + got.legacy);
-    eq(got.signed, '11.11', 'версия из подписанного ответа');
-    eq(got.afterPull, '11.11', 'файл данных версию не сбивает');
-    eq(got.stored, '11.11', 'версия сохранена между запусками');
+    eq(got.signed, '11.12', 'версия из подписанного ответа');
+    eq(got.afterPull, '11.12', 'файл данных версию не сбивает');
+    eq(got.stored, '11.12', 'версия сохранена между запусками');
   });
 
   check('копии на Drive: список, восстановление, force-push', async p => {
@@ -5080,7 +5022,7 @@ suite(390, 'идеи v1.83.0', () => {
       closeModal('modal-backups');
       return document.getElementById('backups-list').textContent;
     });
-    if (!/разверните Apps Script v11\.11/.test(got)) throw new Error('подсказка: ' + got);
+    if (!/разверните Apps Script v11\.12/.test(got)) throw new Error('подсказка: ' + got);
   });
 
   check('в отчёте без прошлого года колонки «vs» нет', async p => {
@@ -5242,8 +5184,8 @@ suite(1280, 'Telegram-уведомления — настройки дескто
 });
 
 suite(390, 'Telegram-уведомления — данные и синхронизация', () => {
-  check('клиент ожидает Apps Script 11.11', async p => {
-    eq(await p.evaluate(() => APPS_SCRIPT_VERSION), '11.11', 'APPS_SCRIPT_VERSION');
+  check('клиент ожидает Apps Script 11.12', async p => {
+    eq(await p.evaluate(() => APPS_SCRIPT_VERSION), '11.12', 'APPS_SCRIPT_VERSION');
   });
   const keys = ['plannedExpenses','plannedIncomes','deposits','grace','splits','assets','investments','missedExpenses','dailySummary','weeklySummary','negativeForecast'];
   check('defaults независимы, все типы включены до общего opt-in и попадают в payload', async p => {
