@@ -251,15 +251,16 @@ for(const width of [390,1440]) suite(width,'Настройка экранов',(
     await p.removeScriptToEvaluateOnNewDocument(seed.identifier);
     const checks=await p.evaluate(()=>{
       showPage('budget');
+      document.querySelector('#budget-tools').open=true;
       const saved=JSON.parse(uiGet(screenStorage));
-      const ok=[!saved.expanded,saved.budget.map(r=>r.id+(r.on?'':'-')).join()==='envelope,forecast-,reserve,purchase,limits-',
+      const ok=[!saved.expanded,saved.budget.map(r=>r.id+(r.on?'':'-')).join()==='forecast-,reserve,purchase,limits-',
         !saved.stats.find(r=>r.id==='forecast').on,!!document.querySelector('#open-purchase-price-budget').offsetWidth,
         !document.querySelector('#cat-list').offsetWidth,!!document.querySelector('#limits-head .sec-action').offsetWidth];
       uiSet('voidScreensMobile','{}');
-      ok.push(!readScreens().budget[1].on);
+      ok.push(!readScreens().budget[0].on);
       localStorage.removeItem(screenStorage);
       uiSet('voidScreensMobile','{');
-      ok.push(!('expanded' in readScreens()),!readScreens().budget[3].on);
+      ok.push(!('expanded' in readScreens()),!readScreens().budget[2].on);
       return ok;
     });
     checks.forEach((v,i)=>eq(v,true,'миграция '+i));
@@ -925,16 +926,18 @@ suite(1280, 'оболочка 1280', () => {
       near(r.width, 1040, `ширина «${tab}»`);
     }
   });
-  check('FAB следует за правым краем центрированного контента', async p => {
+  check('Сводка следует за правым краем центрированного контента', async p => {
     await p.evaluate(() => window.showPage('budget', document.getElementById('nav-budget')));
-    const r = await rect(p, '#fab');
-    near(r.x + r.width, 1248, 'правая граница FAB');
+    const r = await rect(p, '#budget-summary');
+    near(r.x + r.width, 1248, 'правая граница сводки');
   });
-  check('FAB виден — колонки с «+ Расход» больше нет', async p => {
-    // Плавающую кнопку прятали, пока добавление жило в контекстной колонке.
-    // Колонка снята, и на «Бюджете» FAB — единственный способ внести трату.
-    await p.evaluate(() => window.showPage('budget', document.getElementById('nav-budget')));
-    eq(await isVisible(p, '#fab'), true, 'видимость FAB на «Бюджете»');
+  check('Добавление из категории без плавающей кнопки', async p => {
+    await p.evaluate(()=>showPage('budget'));
+    await p.click('.cat-row');
+    await p.click('#modal-cat-expenses [onclick*="openAddFromCatModal"]');
+    await p.waitForFunction(()=>document.querySelector('#exp-cat').value==='0');
+    eq(await isVisible(p,'#modal-expense'),true,'форма расхода');
+    await p.evaluate(()=>closeModal('modal-expense'));
   });
   check('помесячные шапки вернулись на десктоп', async p => {
     await p.evaluate(() => window.showPage('budget', document.getElementById('nav-budget')));
@@ -959,10 +962,10 @@ suite(1000, 'рабочие вкладки на узком десктопе', ()
       near(r.width, 936, `ширина «${tab}»`);
     }
   });
-  check('FAB остаётся в 16 px от правого края контента', async p => {
+  check('Сводка остаётся в 16 px от правого края контента', async p => {
     await p.evaluate(() => window.showPage('budget', document.getElementById('nav-budget')));
-    const r = await rect(p, '#fab');
-    near(r.x + r.width, 984, 'правая граница FAB');
+    const r = await rect(p, '#budget-summary');
+    near(r.x + r.width, 984, 'правая граница сводки');
   });
 });
 
@@ -975,10 +978,10 @@ suite(1600, 'рабочие вкладки на широком десктопе'
       near(r.width, 1040, `ширина «${tab}»`);
     }
   });
-  check('FAB остаётся в 16 px от правого края контента', async p => {
+  check('Сводка остаётся в 16 px от правого края контента', async p => {
     await p.evaluate(() => window.showPage('budget', document.getElementById('nav-budget')));
-    const r = await rect(p, '#fab');
-    near(r.x + r.width, 1408, 'правая граница FAB');
+    const r = await rect(p, '#budget-summary');
+    near(r.x + r.width, 1408, 'правая граница сводки');
   });
 });
 
@@ -1172,6 +1175,60 @@ for(const width of [320,390,1440]) suite(width,'Управление сцена�
   });
 });
 
+for(const width of [320,1280]) suite(width,'Бюджет v1.120.0',()=>{
+  check('порядок групп, итоги, перерасход до копейки и смена цвета',async p=>{
+    const checks=await p.evaluate(()=>{
+      DB.categories=['А','Б','В'];
+      DB.catIds=['a','b','c'];
+      DB.catColors={a:CAT_COLORS[0],b:CAT_COLORS[1],c:CAT_COLORS[0]};
+      DB.limits={[monthKey(currentMonth.y,currentMonth.m)]:{a:100,b:10,c:20}};
+      DB.expenses=[{id:'one',date:today(),cat:0,catId:'a',amount:130.01}];
+      showPage('budget');
+      const q=sel=>document.querySelector(sel);
+      const group=q('.budget-group-head');
+      const ok=[[...document.querySelectorAll('.cat-name')].map(e=>e.textContent).join()==='А,В,Б',
+        group.textContent.includes(fmt(130.01)) && group.textContent.includes(fmt(120)),
+        q('.cat-row.over .cat-spent').textContent===fmt(-30.01),
+        q('#sum-left.over').textContent===fmt(0.01),q('#budget-label').textContent.includes('Перерасход'),
+        q('.cat-nums').getBoundingClientRect().top>=q('.cat-row .progress').getBoundingClientRect().bottom,
+        document.documentElement.scrollWidth<=innerWidth];
+      const input=group.querySelector('input');
+      input.value=CAT_COLORS[2]; input.dispatchEvent(new Event('change'));
+      ok.push(getCatColor(0)===getCatColor(2),q('.budget-group-head input').value===CAT_COLORS[2].toLowerCase());
+      return ok;
+    });
+    checks.forEach((v,i)=>eq(v,true,'категории '+i));
+  });
+  check('инструменты, дата зарплаты, исключение платежа и сохранность данных',async p=>{
+    const checks=await p.evaluate(()=>{
+      const el=id=>document.getElementById(id);
+      const day=today(), next=_calAddDays(day,1), end=_calAddDays(day,2);
+      DB.plannedEvents=[]; DB.credits=[]; DB.deposits=[];
+      DB.incomes=[{id:'inc',date:end,source:'Зарплата',amount:1000}];
+      DB.expenses=[next,end].map((date,i)=>({id:'pay'+i,date,cat:0,catId:'a',amount:10.01}));
+      showPage('budget');
+      const tools=el('budget-tools'),buttons=tools.querySelectorAll('button');
+      const ok=[!tools.open,buttons.length===3];
+      tools.querySelector('summary').click();
+      buttons[0].click(); ok.push(currentPage==='calendar',!!document.querySelector('#calendar-tools [onclick*="whatif"]'));
+      el('calendar-back').click();
+      const before=JSON.stringify(DB);
+      buttons[1].click();
+      el('payday-plan').value=end; setPaydayPlan();
+      el('payday-cash').value='100,02'; renderPaydayTotal();
+      const result=()=>el('payday-result').textContent;
+      ok.push(el('payday-date').value===end,document.querySelectorAll('.payday-row').length===1,
+        result().includes(fmt(90.01)),result().includes(fmt(45)+' в день'));
+      document.querySelector('.payday-row input').click();
+      ok.push(result().includes(fmt(50.01)),before===JSON.stringify(DB));
+      closeModal('modal-payday');
+      buttons[2].click(); ok.push(el('modal-purchase-price').classList.contains('open'));
+      return ok;
+    });
+    checks.forEach((v,i)=>eq(v,true,'инструменты '+i));
+  });
+});
+
 suite(390,'Быстрые действия дня',()=>{
   check('Тень, тема и переход к сценариям',async p=>{
     await p.evaluate(()=>showPage('day'));
@@ -1181,7 +1238,7 @@ suite(390,'Быстрые действия дня',()=>{
     eq(await icons(),'#st-sun,#st-sun,#st-sun','тёмная палитра');
     await p.click('#page-day .quick-theme');
     eq(await icons(),'#st-moon,#st-moon,#st-moon','светлая тема');
-    eq(await p.evaluate(()=>!!document.querySelector('#day-tools,#modal-payday')),false,'убраны инструменты');
+    eq(await p.evaluate(()=>!!document.querySelector('#day-tools,#page-day [onclick*="openPayday"]')),false,'на Дне нет инструментов');
     await p.click('#nav-budget');
     await p.click('#budget-calendar');
     await p.click('.cal-tools button:first-child');
@@ -1505,12 +1562,12 @@ suite(1600, 'инспектор 1600', () => {
     if (page.x + page.width > ins.x + 1)
       throw new Error(`страница заходит под инспектор: ${page.x + page.width} > ${ins.x}`);
   });
-  check('FAB не накрывает инспектор и остаётся у края контента', async p => {
+  check('Сводка не накрывает инспектор и остаётся у края контента', async p => {
     await p.evaluate(() => window.showPage('budget', document.getElementById('nav-budget')));
     const page = await rect(p, '#page-budget');
-    const fab = await rect(p, '#fab');
+    const summary = await rect(p, '#budget-summary');
     near(page.width, 1012, 'ширина контента рядом с инспектором');
-    near(fab.x + fab.width, page.x + page.width - 16, 'правая граница FAB');
+    near(summary.x + summary.width, page.x + page.width - 16, 'правая граница сводки');
   });
   check('Escape закрывает', async p => {
     await p.keyboard.press('Escape');
@@ -2207,16 +2264,11 @@ suite(390, 'остаток на сегодня', () => {
     eq(g.val, 340, 'величина перерасхода');
   });
 
-  check('в шапке «Бюджета» ровно та же цифра', async p => {
-    const day = await read(p);
-    const bud = await p.evaluate(() => {
-      window.showPage('budget', document.getElementById('nav-budget'));
-      const row = document.getElementById('budget-days-row');
-      const head = row.firstElementChild.textContent;
-      return { head, num: Number((head.replace(/[   ](?=\d)/g, '').match(/-?\d+/) || [0])[0]) };
-    });
-    eq(bud.head.includes('Перерасход сегодня'), true, 'подпись в шапке: «' + bud.head + '»');
-    eq(bud.num, day.val, 'сумма в шапке «Бюджета» и на «Дне»');
+  check('дневной перерасход не дублируется в бюджете', async p => {
+    eq(await p.evaluate(()=>{
+      showPage('budget');
+      return !document.querySelector('#fab,#budget-envelope') && !/сегодня/i.test(document.querySelector('#budget-summary').textContent);
+    }),true,'только месяц');
   });
 
   check('на не-сегодняшней дате блока нет', async p => {
@@ -5455,21 +5507,16 @@ suite(390, 'копейки', () => {
   });
 });
 
-// Шапка «Доходов» (v1.84.1): три отдельные карточки, как в «Бюджете». Раньше
-// одна карточка с тремя колонками внутри — цифры сливались в строку без границ.
-suite(390, 'шапка «Доходов» — три карточки, как в «Бюджете»', () => {
-  check('карточки доходов совпадают по раскладке с бюджетными', async p => {
+suite(390, 'шапка «Доходов»', () => {
+  check('три колонки доходов', async p => {
     const got = await p.evaluate(() => {
-      const cards = sel => [...document.querySelectorAll(sel + ' .summary-grid > .s-card')].map(c => { const r = c.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; });
-      showPage('budget', document.getElementById('nav-budget'));
-      const b = cards('#page-budget');
+      const cards = sel => [...document.querySelectorAll(sel + ' .summary-grid > .s-card')];
       showPage('income', document.getElementById('nav-income'));
       const i = cards('#page-income');
       const lbls = [...document.querySelectorAll('#page-income .summary-grid .s-lbl')].map(x => x.textContent).join('|');
-      return { b: JSON.stringify(b), i: JSON.stringify(i), n: i.length, lbls };
+      return { n: i.length, lbls };
     });
     eq(got.n, 3, 'три карточки');
-    eq(got.i, got.b, 'те же левые края и ширины, что у карточек «Бюджета»');
     eq(got.lbls, 'Доход|Расходы|Баланс', 'подписи');
   });
 
@@ -5579,25 +5626,16 @@ suite(390, 'дизайн v1.85.0', () => {
     eq(got.defIn, true, 'цвета по умолчанию — из той же палитры');
   });
 
-  check('шапка «Бюджета»: две главные цифры над карточками', async p => {
-    const got = await p.evaluate(() => {
-      showPage('budget', document.getElementById('nav-budget'));
-      const row = document.getElementById('budget-days-row');
-      const cells = [...row.querySelectorAll('.bh-cell')];
-      const grid = document.querySelector('#page-budget .summary-grid');
-      return {
-        cls: row.className, n: cells.length,
-        l1: cells[0]?.querySelector('.bh-lbl')?.textContent, l2: cells[1]?.querySelector('.bh-lbl')?.textContent,
-        v1: parseFloat(getComputedStyle(cells[0].querySelector('.bh-val')).fontSize),
-        above: row.getBoundingClientRect().bottom <= grid.getBoundingClientRect().top + 1,
-      };
-    });
-    eq(got.cls.includes('bh'), true, 'класс .bh');
-    eq(got.n >= 2, true, 'ячеек: ' + got.n); // третья — обязательные (v1.86.0), когда они есть
-    eq(/^(Остаток|Перерасход) на сегодня|^Перерасход сегодня/.test(got.l1), true, 'первая подпись: ' + got.l1);
-    eq(/^Прогноз на месяц|^Факт в день/.test(got.l2), true, 'вторая подпись: ' + got.l2);
-    eq(got.v1 >= 18, true, 'цифра крупная: ' + got.v1);
-    eq(got.above, true, 'блок стоит над тремя карточками');
+  check('единая сводка месяца с прогнозом и резервом', async p => {
+    eq(await p.evaluate(()=>{
+      showPage('budget');
+      const el=id=>document.getElementById(id);
+      const {y,m}=currentMonth;
+      const left=getLimits(y,m).reduce((a,b)=>a+b,0)-getMonthExpenses(y,m).reduce((a,e)=>a+e.amount,0);
+      return el('sum-left').textContent===fmt(Math.abs(left)) &&
+        parseFloat(getComputedStyle(el('sum-left')).fontSize)>parseFloat(getComputedStyle(el('sum-spent')).fontSize) &&
+        ['sum-left','sum-spent','sum-limit','budget-progress-bar','budget-forecast','budget-obl-row'].every(id=>el('budget-summary').contains(el(id)));
+    }),true,'остаток крупнее потраченного');
   });
 
   check('списки — плоские строки внутри одной карточки', async p => {
@@ -5704,7 +5742,7 @@ suite(390, 'дизайн v1.85.0', () => {
   });
 });
 
-// Дизайн-правки v1.86.0: герой «Дня», FAB только на «Бюджете», счета раньше
+// Дизайн-правки v1.86.0: герой «Дня», счета раньше
 // графиков, обязательные в герое, вклады карточкой, знак ₽ отдельным span,
 // даты без ISO, оси без единиц, сводка по три строки, настройки без эмодзи,
 // очистка отдельно, тап по строке = правка.
@@ -5734,23 +5772,16 @@ suite(390, 'дизайн v1.86.0', () => {
     eq(got.envNums.includes(got.total), false, 'сумма дня в конверте не повторяется');
   });
 
-  check('FAB только на «Бюджете»; в «Дне» подсказка пустого дня — про строку ввода', async p => {
+  check('в «Дне» подсказка пустого дня — про строку ввода', async p => {
     const got = await p.evaluate(() => {
-      const vis = () => document.getElementById('fab').style.display;
-      showPage('day', document.getElementById('nav-day')); const day = vis();
-      showPage('budget', document.getElementById('nav-budget')); const bud = vis();
-      showPage('day', document.getElementById('nav-day'));
+      showPage('day');
       const list = document.getElementById('entry-list');
       for (let i = 0; i < 40 && !list.classList.contains('empty'); i++) changeDay(1);
       const txt = list.textContent;
       currentDay = today(); renderDay();
-      const pe = getComputedStyle(document.querySelector('#page-budget .page-end')).height;
-      return { day, bud, txt, pe: parseFloat(pe), ph: document.getElementById('qa-amount').placeholder };
+      return { txt, ph: document.getElementById('qa-amount').placeholder };
     });
-    eq(got.day, 'none', 'FAB на «Дне»');
-    eq(got.bud, 'flex', 'FAB на «Бюджете»');
     eq(/Нажмите \+/.test(got.txt), false, 'пустой день не зовёт нажать +: ' + got.txt.trim());
-    eq(got.pe >= 150, true, 'запас под FAB внизу «Бюджета»: ' + got.pe);
     eq(got.ph, 'Сумма', 'плейсхолдер быстрого ввода');
   });
 
@@ -5789,7 +5820,7 @@ suite(390, 'дизайн v1.86.0', () => {
     if (got.none) throw new Error('строки обязательных нет (фикстура должна её давать)');
     eq(got.inHero, true, 'ячейка внутри #budget-days-row');
     eq(/bh-cell/.test(got.cls) && /bh-obl/.test(got.cls), true, 'классы: ' + got.cls);
-    eq(got.lbl, 'Обязательные', 'подпись');
+    eq(got.lbl, 'Обязательные к оплате', 'подпись');
     eq(got.open, true, 'тап по сумме открывает модалку брони');
     eq(got.subBelowVal, true, 'подпись под суммой, а не в одной строке с ней');
     eq(got.subFits && got.subOverflow !== 'ellipsis', true, 'подпись не обрезана троеточием');
@@ -6098,15 +6129,15 @@ suite(1600, 'дизайн v1.85.0 — десктоп', () => {
       const w = id => { showPage(id, document.getElementById('nav-' + id)); return Math.round(document.getElementById('page-' + id).getBoundingClientRect().width); };
       const r = { day: w('day'), budget: w('budget'), income: w('income'), settings: w('settings'), stats: w('stats'), assets: w('assets') };
       showPage('budget', document.getElementById('nav-budget'));
-      const fab = document.getElementById('fab').getBoundingClientRect();
+      const summary = document.getElementById('budget-summary').getBoundingClientRect();
       const page = document.getElementById('page-budget').getBoundingClientRect();
-      r.fabRight = Math.round(fab.right); r.pageRight = Math.round(page.right);
+      r.summaryRight = Math.round(summary.right); r.pageRight = Math.round(page.right);
       return r;
     });
     for (const k of ['day', 'budget', 'income']) eq(got[k], 1040, `#page-${k}`);
     eq(got.settings, 1152, 'ширина настроек');
     eq(got.stats > 1000 && got.assets > 1000, true, `аналитика ${got.stats}, активы ${got.assets}`);
-    eq(got.fabRight, got.pageRight - 16, `FAB у края колонки: ${got.fabRight} при крае ${got.pageRight}`);
+    eq(got.summaryRight, got.pageRight - 16, `Сводка у края колонки: ${got.summaryRight} при крае ${got.pageRight}`);
   });
 });
 
@@ -7691,7 +7722,7 @@ suite(320,'Навигация без записей',()=>{
       setSyncStatus('ok', new Date(2025,10,28,23,59).toISOString());
       showPage('budget');
     });
-    eq(await isVisible(p,'#page-budget .summary-grid'),false,'скрыта пустая сводка');
+    eq(await isVisible(p,'#budget-summary'),false,'скрыта пустая сводка');
     await p.click('#budget-calendar');
     eq(await isVisible(p,'#calendar-forecast'),false,'скрыт пустой прогноз');
     await p.click('.cal-tools button:first-child');

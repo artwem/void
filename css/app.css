@@ -103,13 +103,13 @@ body{max-width:430px;margin:0 auto;min-height:100vh;padding-top:var(--tg-content
    это форма, подпись и ввод там слева. */
 .bh-cell{flex:1;min-width:0;padding:10px 12px;text-align:center}
 /* Единая сводка с разделителями, без рамок вокруг каждой суммы. */
-:is(#page-budget,#page-income)>.summary-grid,.calendar-summary{
+#page-income>.summary-grid,.calendar-summary{
   gap:0;margin:10px 16px;padding:0;background:var(--card);border:0.5px solid var(--border);border-radius:var(--r)
 }
-:is(#page-budget,#page-income)>.summary-grid>.s-card,.calendar-summary>.s-card{
+#page-income>.summary-grid>.s-card,.calendar-summary>.s-card{
   padding:9px 6px;border:none;border-radius:0;background:none
 }
-:is(#page-budget,#page-income)>.summary-grid>.s-card+.s-card,.calendar-summary>.s-card+.s-card{border-left:0.5px solid var(--border)}
+#page-income>.summary-grid>.s-card+.s-card,.calendar-summary>.s-card+.s-card{border-left:0.5px solid var(--border)}
 .summary-grid .s-card,#rep-summary .s-card{text-align:center}
 .bh-cell+.bh-cell{border-left:0.5px solid var(--border)}
 .bh-lbl,.day-env-lbl{font-size:11px;color:var(--muted)}
@@ -122,31 +122,27 @@ body{max-width:430px;margin:0 auto;min-height:100vh;padding-top:var(--tg-content
 .bh-metrics{flex:1 1 100%;display:flex;flex-wrap:wrap;min-width:0}
 .bh-metrics[hidden]{display:none}
 .purchase-action{flex:1 1 100%;min-height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;border:0;border-top:0.5px solid var(--border);border-radius:0 0 var(--r) var(--r);background:transparent;color:var(--text);font:500 13px var(--font-text);cursor:pointer}
-.bh-metrics[hidden]+.purchase-action{border-top:0;border-radius:var(--r)}
 .purchase-action span{font-size:18px;font-weight:400;color:var(--muted)}
 .purchase-action:active{background:var(--bg)}
 #day-hero .purchase-action:not(:last-child){border-radius:0}
-/* Третья ячейка героя «Бюджета» — обязательные (v1.86.0). До 600 px это полоса
-   под двумя цифрами (три суммы по 20 px в 390 px не помещаются), шире — равная
-   ячейка справа. Вся ячейка — тап-зона модалки брони, как и прежняя строка. */
-.bh-obl{flex:1 1 100%;border-top:0.5px solid var(--border);display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:0 6px;padding:8px 12px;cursor:pointer}
-.bh-cell+.bh-obl{border-left:none}
-.bh-obl .bh-lbl{white-space:nowrap}
-.bh-obl .bh-val{font-size:15px;margin-top:0}
-/* Подпись «оплачено · ждём · разовые» — своей строкой под суммой и с переносом
-   (v1.86.1): в одну строку с подписью и суммой она не влезала ни в 390, ни в
-   третью ячейку на десктопе и обрезалась троеточием на самом «ждём». */
-.bh-obl .bh-sub{flex:1 1 100%;order:1;margin-top:1px}
-/* Шеврон живёт внутри .bh-val, чтобы стоять сразу за суммой в обеих раскладках;
-   шрифт и вес — текстовые, не моно-жирные от суммы. */
-.bh-chev{font-family:var(--font-text);font-weight:400;color:var(--muted);font-size:15px;line-height:1;margin-left:3px;vertical-align:1px}
-@media (min-width:600px){
-  .bh-obl{flex:1 1 0;border-top:none;display:block;padding:10px 12px}
-  .bh-cell+.bh-obl{border-left:0.5px solid var(--border)}
-  .bh-obl .bh-val{font-size:20px;margin-top:1px}
-  .bh-obl .bh-sub{margin-top:2px}
-  .bh-obl .bh-chev{font-size:17px;vertical-align:2px}
-}
+#budget-summary{overflow-wrap:anywhere}
+.budget-main{width:100%;padding:12px 14px}
+#budget-summary .bh-val{white-space:normal;font-size:16px}
+#budget-summary #sum-left{font-size:27px}
+#budget-progress-bar:not([hidden]){display:flex;gap:1px;height:6px;border-radius:4px;background:var(--border);overflow:hidden;margin:9px 0}
+.budget-totals,.cat-nums{display:flex;flex-wrap:wrap;justify-content:space-between;color:var(--muted);gap:3px;font-size:11px}
+.budget-totals b{font-size:13px;color:var(--text)}
+.bh-obl{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.bh-chev{margin-left:4px;color:var(--muted)}
+#budget-days-row{border-top:1px solid var(--border)}
+#budget-days-row .bh-cell{padding:9px 6px}
+#budget-tools{margin:14px 16px;background:var(--card);border-radius:var(--r)}
+#budget-tools summary{padding:14px;font-weight:600;cursor:pointer}
+#budget-tools button{width:100%}
+.payday-row{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px;overflow-wrap:anywhere}
+.payday-row input{appearance:auto;-webkit-appearance:checkbox;width:18px;height:18px;padding:0;flex:none;accent-color:var(--accent)}
+.payday-row>span:first-of-type{flex:1;min-width:0}
+body.privacy-mode #payday-cash{color:transparent;-webkit-text-security:disc;caret-color:var(--text)}
 /* Знак рубля — отдельный span .cur (fmtH, v1.86.0): в моно он весом с цифру
    и слипался с последней. Легче, меньше и приглушён — как суффикс, а не цифра. */
 .cur{font-weight:500;font-size:.82em;opacity:.7;margin-left:.06em}
@@ -175,13 +171,24 @@ body{max-width:430px;margin:0 auto;min-height:100vh;padding-top:var(--tg-content
 .sec-action{font-size:12px;color:var(--blue);cursor:pointer;padding:10px 8px;margin:-8px -8px -8px 0}
 
 /* CATEGORY LIST */
-.cat-list{padding:0 16px;display:flex;flex-direction:column;gap:5px}
-.cat-row{background:var(--card);border-radius:var(--r);padding:10px 12px;border:0.5px solid var(--border);cursor:pointer;transition:border-color .15s,background .15s;position:relative}
+.cat-list{margin:0 16px;background:var(--card);border-radius:var(--r);overflow:hidden}
+.budget-group-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:2px 12px 2px 6px;background:var(--border);font-size:12px;color:var(--muted)}
+.budget-group-head b,.budget-group-head strong{color:var(--text)}
+.budget-group-head input{width:36px;height:36px;padding:6px;border:none;background:none;cursor:pointer;margin-right:auto}
+.budget-group-head input::-webkit-color-swatch-wrapper{padding:4px}
+.budget-group-head input::-webkit-color-swatch{border:0;border-radius:50%}
+.cat-row{display:block;width:100%;padding:9px 12px;cursor:pointer;border:none;background:none;color:var(--text);font:inherit;text-align:left;overflow-wrap:anywhere}
+.cat-row+.cat-row,.budget-group+.cat-row{border-top:1px solid var(--border)}
 .cat-row:active{background:var(--bg)}
-.cat-row.over{border-color:var(--red);background:var(--red-bg)}
-.cat-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px}
-.cat-name{font-size:13px;font-weight:500;flex:1;padding-right:8px}
-.cat-badges{display:flex;gap:5px;align-items:center;flex-shrink:0}
+.cat-row.over{background:var(--red-bg)}
+.cat-row.over :is(.cat-spent,.cat-nums span:last-child),.budget-group-head.over :is(b,strong){color:var(--red)}
+.cat-top{display:flex;align-items:center;gap:8px}
+.cat-top:before{content:'';width:8px;height:8px;flex:none;border-radius:50%;background:var(--cat-color)}
+.cat-name{font-size:13px;font-weight:500;flex:1;min-width:0}
+.cat-row .cat-spent{font-size:16px;max-width:60%;text-align:right}
+.cat-row .progress{display:block;background:var(--border);margin:5px 0}
+.cat-row .progress-fill{display:block;background:var(--cat-color)}
+.cat-row.over .progress-fill{background:var(--red)}
 .badge{font-size:10px;padding:2px 6px;border-radius:4px;font-weight:600}
 .badge-over{background:var(--red-light);color:var(--red)}
 .badge-ok{background:var(--green-bg);color:var(--green)}
@@ -192,7 +199,7 @@ body{max-width:430px;margin:0 auto;min-height:100vh;padding-top:var(--tg-content
 .tag-grey{background:rgba(128,128,128,0.12);color:var(--muted)}
 .tag-blue{background:var(--blue-bg);color:var(--blue)}
 .tag-purple{background:rgba(155,89,182,0.15);color:#9b59b6}
-.cat-nums{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
+
 .cat-spent{font-size:14px;font-weight:600}
 .cat-limit-txt{font-size:11px;color:var(--muted)}
 .progress{height:3px;background:var(--bg);border-radius:2px;overflow:hidden}
@@ -201,9 +208,6 @@ body{max-width:430px;margin:0 auto;min-height:100vh;padding-top:var(--tg-content
 .pf-warn{background:var(--amber)}
 .pf-over{background:var(--red)}
 
-/* FAB */
-.fab{position:fixed;bottom:max(96px,calc(84px + var(--safe-bottom)));right:16px;width:50px;height:50px;border-radius:50%;background:var(--accent);color:#fff;border:none;font-size:26px;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 14px rgba(0,0,0,.25);z-index:98;transition:transform .12s}
-.fab:active{transform:scale(.93)}
 
 /* MODALS */
 .overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;display:none;align-items:flex-end;justify-content:center;padding-top:var(--tg-content-top,0px)}
@@ -521,9 +525,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--text)}
 }
 
 .page-end{height:max(80px,calc(64px + var(--safe-bottom)))}
-/* На «Бюджете» живёт FAB (низ 96 px + 50 px высоты): без запаса он ложился на
-   суммы последних категорий. На «Дне» FAB снят (v1.86.0) — там строка ввода. */
-#page-budget .page-end{height:max(156px,calc(140px + var(--safe-bottom)))}
 
 #page-budget .hdr-row{gap:8px}
 #budget-calendar{margin-left:auto;color:var(--blue)}
@@ -697,8 +698,6 @@ body.privacy-mode .prv *{color:transparent!important}
      растягивает строки и формы. */
   #page-day,#page-budget,#page-income,#page-calendar{width:100%;max-width:1040px;margin-inline:auto}
   #page-calendar .calendar-layout{grid-template-columns:minmax(0,1.25fr) minmax(280px,.75fr);align-items:start}
-  /* FAB — в 16 px от правого края колонки с учётом сайдбара 64 px. */
-  .fab{left:auto;right:max(16px,calc((100vw - 1104px)/2 + 16px))}
 
   /* ОВЕРЛЕИ: три десктопных амплуа вместо нижней шторки.
      Содержимое модалок не меняется — только позиционирование. */
@@ -794,7 +793,6 @@ body.privacy-mode .prv *{color:transparent!important}
   .nav-lbl{display:inline}
   /* Сайдбар шире — левый край затемнения едет вместе с ним */
   .overlay[data-dt="insp"]{left:208px}
-  .fab{right:max(16px,calc((100vw - 1248px)/2 + 16px))}
 }
 
 @media (min-width:1440px){
@@ -802,8 +800,6 @@ body.privacy-mode .prv *{color:transparent!important}
      Работает потому, что .overlay — прямой потомок body, то есть
      полноценный грид-элемент. */
   body.insp-open{grid-template-columns:208px minmax(0,1fr) 380px}
-  /* Справа от контента теперь ещё инспектор 380 px: FAB не должен уходить на него. */
-  body.insp-open .fab{right:max(396px,calc((100vw - 1628px)/2 + 396px))}
   body.insp-open .overlay[data-dt="insp"].open{
     position:static; display:block; background:none;
     grid-column:3; grid-row:1;
@@ -1004,11 +1000,10 @@ body.privacy-mode .prv *{color:transparent!important}
 }
 
 /* Видимость не меняет порядок и не отменяет скрытие пустых блоков. */
-.page .block-off,#page-budget .bh:has(.bh-metrics[hidden]+.purchase-action.block-off),
+.page .block-off,
 #assets-list:not(:has(> :not(.block-off))){display:none!important}
 #limits-head:has(.block-off){justify-content:flex-end}
 #budget-days-row .block-off+.bh-cell{border-left:none}
-#budget-days-row:not(:has(.bh-cell:not(.bh-obl,.block-off))) .bh-obl{border-top:none}
 /* День и аналитика */
 #page-day .day-hdr,#page-stats>.hdr{position:static;background:none;border:0}
 #page-day .day-hdr{padding-bottom:0}
@@ -1164,7 +1159,7 @@ body.privacy-mode .prv *{color:transparent!important}
 #page-income:has(.page-prompt:not([hidden]))>.summary-grid:has(#income-expenses[data-zero]),
 #page-stats:has(.page-prompt:not([hidden])) #stats-period,
 #page-income.no-income :is(#income-tag-filter,div:has(>#income-search)),
-#page-budget.no-budget :is(.summary-grid,#limits-head,#cat-list),
+#page-budget.no-budget :is(#budget-summary,#limits-head,#cat-list),
 #page-calendar.no-plans :is(#calendar-forecast,.calendar-summary,.cal-modes,.cal-tools>:not(:first-child),.cal-plot),
 #page-assets.no-assets>.total-bar,#page-assets.no-charts #assets-charts,
 #page-assets:has(.page-prompt:not([hidden])) :is(#accounts-head,#assets-list){display:none}

@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.119.0">
+<link rel="stylesheet" href="css/app.css?v=1.120.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -118,23 +118,26 @@ if (navigator.serviceWorker) {
       <button type="button" class="mn-btn" onclick="changeMonth(1)" aria-label="Следующий месяц"><svg class="st-icon" aria-hidden="true"><use href="#st-next"/></svg></button>
     </div>
   </div>
-  <!-- Две главные цифры месяца (v1.85.0): остаток дня и прогноз. Идут ПЕРЕД
-       тремя карточками: это ответ на «как дела», карточки — справка. -->
-  <div class="bh">
+  <section class="bh" id="budget-summary">
+    <div class="budget-main">
+      <div id="budget-label" class="bh-lbl"></div>
+      <div id="sum-left"></div>
+      <div id="budget-progress-bar"></div>
+      <div class="budget-totals"><span>Потрачено <b class="money" id="sum-spent"></b></span><span>Лимит <b class="money" id="sum-limit"></b></span></div>
+    </div>
     <div id="budget-days-row" class="bh-metrics" hidden></div>
-    <button type="button" id="open-purchase-price-budget" class="purchase-action" onclick="openPurchasePrice()">Оценить покупку<span aria-hidden="true">›</span></button>
-  </div>
-  <div class="summary-grid">
-    <div class="s-card"><div class="s-lbl">Потрачено</div><div class="s-val" id="sum-spent">0₽</div></div>
-    <div class="s-card"><div class="s-lbl">Лимит</div><div class="s-val" id="sum-limit">0₽</div></div>
-    <div class="s-card"><div class="s-lbl">Остаток</div><div class="s-val" id="sum-left">0₽</div></div>
-  </div>
-  <div id="budget-progress-bar" style="display:none;padding:0 16px 10px"></div>
+  </section>
   <div class="sec-hdr" id="limits-head">
     <span class="sec-title">Категории</span>
     <span class="sec-action" onclick="openLimitEditor()">Лимиты <svg class="ico"><use href="#i-edit"/></svg></span>
   </div>
   <div class="cat-list" id="cat-list"></div>
+  <details id="budget-tools">
+    <summary>Инструменты</summary>
+    <button type="button" class="purchase-action" onclick="openCalendar()">Планы<span aria-hidden="true">›</span></button>
+    <button type="button" class="purchase-action" onclick="openPayday()">Свободно до зарплаты<span aria-hidden="true">›</span></button>
+    <button type="button" class="purchase-action" id="open-purchase-price-budget" onclick="openPurchasePrice()">Цена покупки<span aria-hidden="true">›</span></button>
+  </details>
   <div class="page-end"></div>
 </div>
 
@@ -1021,9 +1024,6 @@ if (navigator.serviceWorker) {
   </button>
 </nav>
 
-<!-- FAB -->
-<button class="fab" onclick="openAddExpense()" id="fab"></button>
-
 <!-- ═══════════════════════════════════════════════════════════════
      MODALS
 ═══════════════════════════════════════════════════════════════ -->
@@ -1083,6 +1083,30 @@ if (navigator.serviceWorker) {
       <button class="btn" onclick="closeModal('modal-expense')">Отмена</button>
       <button class="btn primary" onclick="saveExpense()">Сохранить</button>
     </div>
+  </div>
+</div>
+
+<div class="overlay" data-dt="insp" id="modal-payday">
+  <div class="sheet">
+    <button type="button" class="close-btn" aria-label="Закрыть" onclick="closeModal('modal-payday')"><svg class="ico"><use href="#i-close"/></svg></button>
+    <h2>До зарплаты</h2>
+    <div class="fgrp">
+      <label class="flbl" for="payday-plan">Поступление из календаря</label>
+      <select id="payday-plan" onchange="setPaydayPlan()"></select>
+      <div class="pp-sub">Выберите зарплату или укажите дату ниже. Сумму дохода не прибавляем.</div>
+    </div>
+    <div class="fgrp">
+      <label class="flbl" for="payday-date">Дата зарплаты</label>
+      <input type="date" id="payday-date" onchange="document.getElementById('payday-plan').value='';renderPaydayPayments()"/>
+    </div>
+    <div class="fgrp">
+      <label class="flbl" for="payday-cash">Доступно сейчас после уже оплаченных трат, ₽</label>
+      <input type="text" inputmode="decimal" autocomplete="off" id="payday-cash" placeholder="Введите остаток" oninput="formatPaydayCash(this)"/>
+      <div id="payday-banks"></div>
+    </div>
+    <div id="payday-result" class="pp-metric" aria-live="polite"></div>
+    <div id="payday-payments" onchange="renderPaydayTotal()"></div>
+    <div class="pp-note">Разовый расчёт с сегодняшнего дня без просроченных планов. Не меняет дневной бюджет и прогноз месяца.</div>
   </div>
 </div>
 
@@ -1836,7 +1860,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.119.0</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.120.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -2831,7 +2855,7 @@ function showPage(name,btn){
   }
   const widget = document.getElementById('sync-widget');
   if(['day','budget','stats'].includes(name)) pageEl.querySelector('.hdr-row').append(widget);
-  else if(['day','budget','stats'].includes(currentPage)) document.getElementById('fab').before(widget);
+  else if(['day','budget','stats'].includes(currentPage)) document.querySelector('nav.nav').after(widget);
   if(name==='settings' && currentPage!=='telegram-notifs'){
     stQuery.value='';
     stScroll=0;
@@ -2845,11 +2869,6 @@ function showPage(name,btn){
     wiQuery.open=false;
   }
   currentPage = name;
-  // FAB — только на «Бюджете» (v1.86.0). На «Дне» три способа добавить трату
-  // на одном экране (чипы, строка ввода, FAB) — лишнее, а кнопка ещё и ложилась
-  // на колонку сумм. Главный ввод «Дня» — строка «категория, сумма и кнопка добавления».
-  document.getElementById('fab').style.display = (name==='budget') ? 'flex' : 'none';
-  document.getElementById('fab').textContent = '+';
   if(name==='budget') renderBudget();
   if(name==='calendar') renderCalendar();
   if(name==='day') renderDay();
@@ -2976,9 +2995,6 @@ function _budgetFree(y, m, totalSpent, totalLimit, fc){
 // varLeft, поэтому знаменатель («из 2 266 ₽») в течение дня не прыгает — тает
 // только «осталось». Особые (аренда, ЖКУ) в конверт не входят: они вынуты в
 // резерв в _budgetFree, иначе день оплаты аренды обнулял бы дневной остаток.
-// Один расчёт на два места: строка Бюджета зовёт _dayEnvelopeFrom с уже
-// посчитанными f/daysLeft, вкладка «День» — _dayEnvelope(), которая считает всё
-// сама (там нет ни fc, ни лимитов под рукой).
 function _dayEnvelopeFrom(y, m, f, daysLeft){
   if(!f || f.varLimit <= 0 || daysLeft <= 0) return null;
   const todayStr = today();
@@ -3003,25 +3019,15 @@ function _dayEnvelope(){
   return _dayEnvelopeFrom(y, m, f, daysLeft);
 }
 
-// Строка «особые» — свёрнутая сводка резерва, по тапу раскрывается в редактор
-// брони: галочка «ждём / не будет» и правка суммы по каждой категории.
-// Разворот держим в sessionStorage, как остальные UI-состояния.
-function _oblRowHtml(f, list){
-  const remain = Math.max(0, f.reserve - f.specSpent);
-  const oblPaid = f.specSpent - (f.oneoffSpent || 0);
-  // Вся строка — одна тап-зона, без слова «править»: строкой ниже висит
-  // «Лимиты ✎» у секции категорий, и две ссылки правки в двух сантиметрах
-  // друг от друга читались как одно и то же действие. С v1.79.0 кликабельна
-  // всегда: в модалке, кроме брони, вход в историю и разметку.
-  // С v1.86.0 — третья ячейка героя #budget-days-row (.bh-obl), а не строка
-  // мелкого текста между героем и карточками.
-  return '<div id="budget-obl-row" class="bh-cell bh-obl" onclick="openSpecEditor()">' +
-    '<div class="bh-lbl">Обязательные</div>' +
-    '<div class="bh-val">' + fmtH(oblPaid + remain) + '<span class="bh-chev">›</span></div>' +
+// В сводке показываем только неоплаченный резерв. Нажатие открывает редактор.
+function _oblRowHtml(f){
+  const remain = parseMoney(f.reserve - f.specSpent);
+  const oblPaid = f.specSpent - f.oneoffSpent;
+  return '<button type="button" id="budget-obl-row" class="bh-cell bh-obl" onclick="openSpecEditor()">' +
+    '<div class="bh-lbl">Обязательные к оплате</div>' +
+    '<div class="bh-val">' + fmtH(remain) + '<span class="bh-chev">›</span></div>' +
     '<div class="bh-sub">оплачено ' + fmtH(oblPaid) +
-      (remain > 0 ? ' · ждём ' + fmtH(remain) : '') +
-      (f.oneoffSpent > 0 ? ' · разовые ' + fmtH(f.oneoffSpent) : '') + '</div>' +
-    '</div>';
+      (f.oneoffSpent > 0 ? ' · разовые ' + fmtH(f.oneoffSpent) : '') + '</div></button>';
 }
 
 // Редактор ожидаемых особых. Правки живут в черновике _specDraftRows и уходят
@@ -3257,7 +3263,7 @@ function renderBudget(){
   const limits = getLimits(y,m);
   const monthExpenses=getMonthExpenses(y,m), hasLimits=limits.some(v=>v>0);
   document.getElementById('page-budget').classList.toggle('no-budget',!hasLimits && !monthExpenses.length);
-  pagePrompt('budget',hasLimits?'':emptyCard('Лимиты не заданы','Выберите категорию и укажите сумму на месяц. Остаток появится на экране «День».','Задать лимит','openLimitEditor()'));
+  pagePrompt('budget',hasLimits?'':emptyCard('Лимиты не заданы','Выберите категорию и укажите сумму на месяц. Здесь появится остаток на месяц, а на «Дне» — доступная сумма на сегодня.','Задать лимит','openLimitEditor()'));
   const list = document.getElementById('cat-list');
   list.innerHTML = '';
   let totalSpent=0, totalLimit=0;
@@ -3285,178 +3291,68 @@ function renderBudget(){
     if(groupIndices.length > 1){
       groupIndices.forEach(idx => rendered.add(idx));
 
-      const groupSpent = groupIndices.reduce((s,idx) => s + spentArr[idx], 0);
-      const groupLimit = groupIndices.reduce((s,idx) => s + (limits[idx]||0), 0);
+      const groupSpent = parseMoney(groupIndices.reduce((s,idx) => s + spentArr[idx], 0));
+      const groupLimit = parseMoney(groupIndices.reduce((s,idx) => s + (limits[idx]||0), 0));
       const groupPct   = groupLimit > 0 ? (groupSpent/groupLimit)*100 : 0;
       const groupOver  = groupSpent > groupLimit && groupLimit > 0;
 
       const wrapper = document.createElement('div');
-      wrapper.style.cssText = 'border-radius:var(--r);border:1.5px solid '+color+';overflow:hidden;margin-bottom:2px';
-
+      wrapper.className = 'budget-group';
       const hdr = document.createElement('div');
-      hdr.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:8px 12px 6px;background:'+color+'18';
-
-      // Visible color input — works on iOS because it's in normal document flow
-      const grpColorInput = document.createElement('input');
-      grpColorInput.type = 'color';
-      grpColorInput.value = color;
-      const _color = color;
-      grpColorInput.style.cssText = 'width:22px;height:22px;border:none;padding:0;border-radius:50%;cursor:pointer;flex-shrink:0;background:none;-webkit-appearance:none';
-      grpColorInput.title = 'Изменить цвет группы';
-      grpColorInput.addEventListener('change', function(){ setGroupColor(_color, this.value); });
-
-      const grpLeft = document.createElement('div');
-      grpLeft.style.cssText = 'display:flex;align-items:center;gap:6px';
-      grpLeft.appendChild(grpColorInput);
-
-      // Build right side via DOM
-      const grpRight = document.createElement('div');
-      grpRight.style.cssText = 'display:flex;align-items:center;gap:8px';
-      const s1 = document.createElement('span');
-      s1.style.cssText = 'font-size:12px;font-weight:600;color:'+(groupOver?'var(--red)':'var(--text)');
-      s1.innerHTML = fmtH(groupSpent);
-      const s2 = document.createElement('span');
-      s2.style.cssText = 'font-size:11px;color:var(--muted)';
-      s2.innerHTML = '/ '+fmtH(groupLimit);
-      const s3 = document.createElement('span');
-      s3.style.cssText = 'font-size:10px;padding:1px 6px;border-radius:4px;font-weight:600;background:'+(groupOver?'var(--red-light)':color+'22')+';color:'+(groupOver?'var(--red)':color);
-      s3.textContent = groupPct.toFixed(0)+'%';
-      grpRight.append(s1, s2, s3);
-      hdr.appendChild(grpLeft);
-      hdr.appendChild(grpRight);
+      hdr.className = 'budget-group-head'+(groupOver?' over':'');
+      hdr.innerHTML = '<input type="color" aria-label="Изменить цвет группы">'+
+        '<b>'+fmtH(groupSpent)+'</b> / '+fmtH(groupLimit)+'<strong class="prv">'+groupPct.toFixed(0)+'%</strong>';
+      const picker = hdr.querySelector('input');
+      picker.value = color;
+      picker.onchange = () => { setGroupColor(color,picker.value); renderBudget(); };
       wrapper.appendChild(hdr);
-      groupIndices.forEach(idx => wrapper.appendChild(makeCatRow(idx, spentArr[idx], limits[idx]||0, totalLimit, true)));
+      groupIndices.forEach(idx => wrapper.appendChild(makeCatRow(idx, spentArr[idx], limits[idx]||0)));
       list.appendChild(wrapper);
     } else {
       rendered.add(i);
-      list.appendChild(makeCatRow(i, spentArr[i], limits[i]||0, totalLimit, false));
+      list.appendChild(makeCatRow(i, spentArr[i], limits[i]||0));
     }
   });
-  const left = totalLimit - totalSpent;
+  const left = parseMoney(totalLimit - totalSpent);
   document.getElementById('sum-spent').innerHTML = fmtH(totalSpent);
-  document.getElementById('sum-limit').innerHTML = fmtH(totalLimit);
+  document.getElementById('sum-limit').innerHTML = hasLimits ? fmtH(totalLimit) : '—';
+  document.getElementById('budget-label').textContent = !hasLimits ? 'Лимиты не заданы' :
+    left<0 ? 'Перерасход за месяц' : 'Остаток на месяц';
   const leftEl = document.getElementById('sum-left');
-  leftEl.innerHTML = fmtH(Math.abs(left));
-  leftEl.className = 's-val '+(left<0?'over':'ok');
-  _fitVals(document.getElementById('page-budget'));
+  leftEl.innerHTML = hasLimits ? fmtH(Math.abs(left)) : '—';
+  leftEl.className = 'bh-val '+(hasLimits && left<0?'over':'ok');
+  const progress = document.getElementById('budget-progress-bar');
+  progress.hidden = !hasLimits;
+  progress.innerHTML = spentArr.map((n,i)=>n>0 ? '<span style="flex:'+n+';background:'+getCatColor(i)+'"></span>' : '').join('') +
+    (left>0 ? '<span style="flex:'+left+'"></span>' : '');
 
-  // Days remaining row — current month only. Считается по переменным
-  // расходам: особые вынуты в резерв (см. _budgetFree).
-  const daysRow = document.getElementById('budget-days-row');
-  if(daysRow){
-    const now = new Date();
-    const isCurrentMonth = (y === now.getFullYear() && m === now.getMonth());
-    if(isCurrentMonth && totalLimit > 0){
-      const daysInMonth = new Date(y, m+1, 0).getDate();
-      const today = now.getDate();
-      const daysLeft = daysInMonth - today + 1; // include today
-      const daysGone = today - 1;
-      const fc = _monthForecast(y, m);
-      const f = _budgetFree(y, m, totalSpent, totalLimit, fc);
-      // Главная цифра — та же, что «Остаток на сегодня» на вкладке «День»
-      // (общий _dayEnvelopeFrom). До v1.60.0 здесь стояла норма varLeft/daysLeft:
-      // формально то же деление, но она не убывала по мере трат дня и читалась
-      // как «столько надо тратить», а не «столько ещё осталось».
-      const env = _dayEnvelopeFrom(y, m, f, daysLeft);
-      // Темп — тот же, что в прогнозе: неособые / прожитых дней ВКЛЮЧАЯ сегодня.
-      const dailySpent = fc ? Math.round(fc.pace) : (daysGone > 0 ? Math.round(f.varSpent / daysGone) : 0);
-      // Две ячейки (v1.85.0): слева остаток дня (та же цифра, что на «Дне»),
-      // справа прогноз месяца против лимита — ровно то число, что «Прогноз на
-      // конец месяца» в «День за днём». Порядок «слово → число» в первой ячейке
-      // держит сюита дневного конверта.
-      let html = '';
-      if(env){
-        const envOver = env.left < 0;
-        html += '<div id="budget-envelope" class="bh-cell">' +
-          '<div class="bh-lbl">' + (envOver ? 'Перерасход сегодня' : 'Остаток на сегодня') + '</div>' +
-          '<div class="bh-val ' + (envOver ? 'over' : 'ok') + '">' + fmtH(Math.abs(env.left)) + '</div>' +
-          '<div class="bh-sub">из ' + fmtH(env.cap) + ' · осталось ' + daysLeft + ' дн.</div></div>';
-      }
-      if(fc){
-        const projOver = fc.total > totalLimit && totalLimit > 0;
-        const diff = totalLimit - fc.total;
-        html += '<div id="budget-forecast" class="bh-cell">' +
-          '<div class="bh-lbl">Прогноз на месяц</div>' +
-          '<div class="bh-val' + (projOver ? ' over' : '') + '">' + fmtH(fc.total) + '</div>' +
-          '<div class="bh-sub">из ' + fmtH(totalLimit) +
-            ' · ' + (projOver ? 'сверх на ' : 'запас ') + fmtH(Math.abs(diff)) + '</div></div>';
-      } else if(daysGone > 0){
-        html += '<div id="budget-forecast" class="bh-cell"><div class="bh-lbl">Факт в день</div>' +
-          '<div class="bh-val">' + fmtH(dailySpent) + '</div>' +
-          '<div class="bh-sub">осталось ' + daysLeft + ' дн.</div></div>';
-      }
-      {
-        const specList = (fc && fc.forecast) || [];
-        if(f.reserve > 0 || specList.length || Object.keys(DB.catOblig || {}).length)
-          html += _oblRowHtml(f, specList);
-      }
-      daysRow.hidden = !html;
-      daysRow.innerHTML = html;
-    } else {
-      daysRow.hidden = true;
-      daysRow.replaceChildren();
-    }
-  }
-  const progressBar = document.getElementById('budget-progress-bar');
-  if(progressBar){
-    if(totalLimit > 0){
-      const segsData = DB.categories
-        .map((_,i) => ({color:getCatColor(i), val:spentArr[i]}))
-        .filter(s => s.val > 0);
-      const remainVal = Math.max(0, totalLimit - totalSpent);
-      const over = totalSpent > totalLimit;
-      const segHtml = segsData.map(s =>
-        `<div style="flex:${s.val};background:${s.color};min-width:2px"></div>`
-      ).join('');
-      const remainHtml = remainVal > 0
-        ? `<div style="flex:${remainVal};background:rgba(128,128,128,.12)"></div>` : '';
-      progressBar.style.display = 'block';
-      progressBar.innerHTML =
-        `<div style="display:flex;border-radius:4px;overflow:hidden;height:6px;gap:1px">`
-        + segHtml + remainHtml
-        +`</div>`
-        +(over ? `<div style="font-size:10px;color:var(--red);text-align:right;margin-top:3px">+${fmtH(totalSpent-totalLimit)} превышение</div>` : '');
-    } else {
-      progressBar.style.display = 'none';
-    }
+  const metrics = document.getElementById('budget-days-row');
+  metrics.replaceChildren();
+  const now = new Date();
+  if(y===now.getFullYear() && m===now.getMonth()){
+    const fc = _monthForecast(y,m);
+    const diff = fc ? parseMoney(totalLimit-fc.total) : 0;
+    metrics.innerHTML = (fc ? '<div id="budget-forecast" class="bh-cell">' +
+      '<div class="bh-lbl">Прогноз на месяц</div><div class="bh-val'+(hasLimits && diff<0?' over':'')+'">'+fmtH(fc.total)+'</div>'+
+      (hasLimits?'<div class="bh-sub">'+(diff<0?'сверх на ':'запас ')+fmtH(Math.abs(diff))+'</div>':'')+'</div>' : '') +
+      _oblRowHtml(_budgetFree(y,m,totalSpent,totalLimit,fc));
   }
   applyVisibility('budget');
 }
 
-function makeCatRow(i, spent, lim, totalLimit, inGroup){
-  const pct = lim>0 ? (spent/lim)*100 : (spent>0 ? 100 : 0);
-  const pctOfBudget = totalLimit>0 ? ((lim/totalLimit)*100) : 0;
-  const isOver = spent>lim;
-  const bar = Math.min(pct,100);
-  const barClass = pct<70?'pf-ok':pct<100?'pf-warn':'pf-over';
-  const badgeClass = isOver?'badge-over':pct>=70?'badge-warn':'badge-ok';
-  const badgeText = isOver?'Превышен':pct.toFixed(0)+'%';
-  const color = getCatColor(i);
-
-  const row = document.createElement('div');
-  row.className = 'cat-row'+(isOver?' over':'');
-  if(inGroup){
-    row.style.borderRadius = '0';
-    row.style.border = 'none';
-    row.style.borderTop = '0.5px solid var(--border)';
-  } else {
-    // Colored left border for standalone
-    row.style.borderLeft = '3px solid '+color;
-  }
-  row.innerHTML = `
-    <div class="cat-top">
-      <span class="cat-name">${esc(DB.categories[i])}</span>
-      <div class="cat-badges">
-        <span class="badge ${badgeClass}">${badgeText}</span>
-      </div>
-    </div>
-    <div class="cat-nums">
-      <span class="cat-spent">${fmtH(spent)}</span>
-      <span class="cat-limit-txt">из ${fmtH(lim)} · ${pctOfBudget.toFixed(0)}% бюджета</span>
-    </div>
-    <div class="progress"><div class="progress-fill ${barClass}" style="width:${bar}%"></div></div>
-  `;
-  row.onclick = () => { openCatExpenses(i); };
+function makeCatRow(i, spent, lim){
+  const left = parseMoney(lim-spent);
+  const over = lim>0 && left<0;
+  const bar = lim>0 ? Math.min(spent/lim*100,100) : 0;
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'cat-row'+(over?' over':'');
+  row.style.setProperty('--cat-color',getCatColor(i));
+  row.innerHTML = '<span class="cat-top"><span class="cat-name">'+esc(DB.categories[i])+'</span>'+
+    '<span class="cat-spent">'+(lim ? fmtH(left) : 'Без лимита')+'</span></span>'+
+    '<span class="progress"><span class="progress-fill" style="width:'+bar+'%"></span></span>'+
+    '<span class="cat-nums"><span>Потрачено '+fmtH(spent)+'</span><span>'+(over?'Превышен лимит':'Лимит')+' '+(lim ? fmtH(lim) : '—')+'</span></span>';
+  row.onclick = () => openCatExpenses(i);
   return row;
 }
 
@@ -5437,6 +5333,91 @@ function wiRefresh(){
 }
 
 // ═══ payday.js ═══
+let _payday;
+function formatPaydayCash(input){
+  const negative = input.value.startsWith('-');
+  formatMoneyInput(input);
+  if(negative) input.value = '-' + input.value;
+  renderPaydayTotal();
+}
+
+function openPayday(){
+  const {day,end,days,balance} = _calForecast(today(),false,true);
+  const incomes=[], payments=[];
+  for(const row of days.values()) for(const e of row.inside){
+    if(e.late) continue;
+    if(e.type==='income') incomes.push(e);
+    if(e.type==='expense') payments.push(e);
+  }
+  _payday = {day,payments};
+  const plan = document.getElementById('payday-plan'), date = document.getElementById('payday-date');
+  date.min = _calAddDays(day,1);
+  date.max = end;
+  date.value = '';
+  plan.replaceChildren(new Option('Указать дату вручную',''));
+  for(const e of incomes){
+    if(e.date > day) plan.add(new Option(fmtDate(e.date) + ' · ' + e.title,e.date));
+  }
+  plan.disabled = plan.options.length === 1;
+  const cash = document.getElementById('payday-cash');
+  cash.value = balance.cash==null ? '' : String(balance.cash).replace('.',',');
+  if(balance.cash!=null && balance.cash>=0) setMoneyInput('payday-cash',balance.cash);
+  document.getElementById('payday-banks').innerHTML = balance.cash==null ?
+    '<div class="pp-sub">Введите доступную сумму вручную.</div>' :
+    '<div class="pp-sub">Остаток из календаря. Можно изменить для этого расчёта.</div>'+_calBalanceNote(balance);
+  renderPaydayPayments();
+  openModal('modal-payday');
+  document.querySelector('#modal-payday .sheet').scrollTop = 0;
+}
+
+function setPaydayPlan(){
+  document.getElementById('payday-date').value = document.getElementById('payday-plan').value;
+  renderPaydayPayments();
+}
+
+function renderPaydayPayments(){
+  const date = document.getElementById('payday-date');
+  const end = date.value && date.validity.valid ? date.value : '';
+  const rows = _payday.payments.filter(e => e.date < end);
+  _payday.end = end;
+  _payday.rows = rows;
+  const kinds = {split:'Сплит',grace:'Грейс',fact:'Внесено заранее'};
+  document.getElementById('payday-payments').innerHTML = !end ? '' : !rows.length ?
+    '<div class="pp-note">Предстоящих платежей нет.</div>' :
+    '<div class="pp-note">Проверьте дубли и уже оплаченные суммы. Совпавшие планы и операции учтены один раз. Изменение даты сбрасывает отметки.</div>' +
+    rows.map(e => {
+      const known = Number.isFinite(e.amount) && e.amount > 0;
+      const duplicate = rows.some(r => r !== e && r.date === e.date && r.amount === e.amount);
+      return `<label class="payday-row"><input type="checkbox" checked/>
+        <span>${esc(e.title)}<br><span class="pp-sub">${esc(fmtDate(e.date))} · ${kinds[e.kind] || 'План'}${duplicate ? ' · возможный дубль' : ''}</span></span>
+        ${known ? fmtH(e.amount) : '<span>Нет суммы</span>'}</label>`;
+    }).join('');
+  renderPaydayTotal();
+}
+
+function renderPaydayTotal(){
+  const {day,end,rows} = _payday;
+  const out = document.getElementById('payday-result');
+  const value = document.getElementById('payday-cash').value;
+  if(day !== today()){ out.textContent = 'Наступил новый день. Откройте расчёт заново.'; return; }
+  if(!end){ out.textContent = 'Выберите дату с '+fmtDate(_calAddDays(day,1))+' по '+fmtDate(_calAddDays(day,366))+'.'; return; }
+  const days = _depDays(day,end);
+  const checks = document.querySelectorAll('#payday-payments input');
+  const selected = rows.filter((e,i) => checks[i].checked);
+  const period = fmtDate(day)+' – '+fmtDate(_calAddDays(end,-1))+' · '+days+' дн.';
+  if(selected.some(e => !Number.isFinite(e.amount) || e.amount <= 0)){
+    out.textContent = 'Есть платёж без суммы. Уточните его в календаре или исключите из расчёта.';
+    return;
+  }
+  const reserve = selected.reduce((s,e) => s + Math.round(e.amount*100),0);
+  const cash = Math.round(parseMoney(value)*100);
+  const free = cash - reserve;
+  const valid = /\d/.test(value) && Number.isSafeInteger(cash) && Number.isSafeInteger(free);
+  out.innerHTML = `<div class="pp-label">${period}</div>
+    <div class="pp-value">${!valid ? 'Укажите остаток' : free < 0 ? 'Не хватает '+fmtH(-free/100) : fmtH(Math.floor(free/days)/100)+' в день'}</div>
+    <div class="pp-sub">Платежи ${fmtH(reserve/100)}${valid ? ' · Останется '+fmtH(free/100) : ''}</div>`;
+}
+
 // Для прежних записей сначала пробуем время из uid(), затем дату последней записи.
 // Время, не совпадающее с календарной датой, не подходит для сравнения внутри дня.
 function _calRecordTime(row,field){
@@ -11174,7 +11155,6 @@ const screenCatalog={
     templates:['Шаблоны','#day-templates']
   }},
   budget:{name:'Бюджет',blocks:{
-    envelope:['Дневной конверт','#budget-envelope'],
     forecast:['Прогноз','#budget-forecast'],
     reserve:['Обязательные','#budget-obl-row'],
     purchase:['Цена покупки','#open-purchase-price-budget'],
@@ -14691,8 +14671,6 @@ function init(){
   const now=new Date();
   currentMonth={y:now.getFullYear(),m:now.getMonth()};
   currentDay=today();
-  document.getElementById('fab').style.display='none'; // стартовый таб — День, FAB там нет (v1.86.0)
-  document.getElementById('fab').textContent='+';
   renderDay(); // стартовый таб — День (v1.42.0)
   checkAssetNotification();
   checkDepositNotifications();
