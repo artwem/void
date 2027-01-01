@@ -1023,10 +1023,30 @@ body.privacy-mode .prv *{color:transparent!important}
 #quick-entry{position:sticky;top:var(--tg-content-top,0px);z-index:45;background:var(--bg);padding-top:4px;margin:0 16px}
 #quick-entry>div{padding-inline:0!important}
 #quick-entry :is(input,select,button){height:46px;border-radius:var(--r)!important}
-#quick-entry button,#stats-tabs button[aria-pressed=true]{background:var(--text)!important;color:var(--card)!important}
-#quick-entry button{width:48px;font:500 22px var(--font-text);border:0;cursor:pointer}
+#qa-save,#stats-tabs button[aria-pressed=true]{background:var(--text)!important;color:var(--card)!important}
+#qa-save{width:48px;font:500 22px var(--font-text);border:0;cursor:pointer}
 #quick-entry #qa-amount{width:36%!important;text-align:left!important;font-weight:400!important}
-#quick-entry #qa-cat{font-size:14px!important}
+#day-envelope{flex:1.35}
+#day-envelope .day-env-val{font-size:clamp(22px,6.3vw,27px)}
+#day-envelope[hidden]+.bh-cell{border:0}
+#day-find{order:1}
+#day-find[aria-expanded=true]{color:var(--blue);background:var(--bg);border-radius:50%}
+#day-search{max-width:760px;margin:12px auto;padding:0 16px}
+#day-search:not([hidden])+.day-columns,#page-day:has(#day-search:not([hidden])) .date-nav{display:none}
+#expense-cat-filter button{font-family:inherit;min-height:36px}
+#qa-cat,#quick-cat-grid button,#template-chips .template-btn{
+  color:var(--text);border:1px solid color-mix(in srgb,var(--tint) 38%,var(--border));
+  background:color-mix(in srgb,var(--tint) 15%,var(--card));cursor:pointer
+}
+#qa-cat{flex:1;min-width:0;font:500 14px var(--font-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#quick-cat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#quick-cat-grid button{padding:10px;min-height:52px;font:500 14px var(--font-text);border-radius:var(--r);overflow-wrap:anywhere}
+#quick-cat-grid button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--tint)}
+#qa-limit{font-size:13px;padding-bottom:7px;color:var(--muted)}
+#qa-limit strong,#template-chips button small{color:var(--text)}
+#qa-limit .over{color:var(--red)}
+#entry-list .entry-row{padding-block:5px}
+@media(max-width:370px){#page-day .sync-text{display:none}}
 .day-caption{font-size:14px;margin:17px 16px 8px}
 #template-chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 16px}
 #template-chips button,#stats-tabs{background:var(--card);border:1px solid var(--border);border-radius:var(--r);color:var(--text)}

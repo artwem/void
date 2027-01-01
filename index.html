@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.118.0">
+<link rel="stylesheet" href="css/app.css?v=1.119.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -175,7 +175,9 @@ if (navigator.serviceWorker) {
 <div id="page-day" class="page active">
   <div class="day-hdr">
     <div class="hdr-row">
-      <h1>День</h1><button type="button" class="cal-icon quick-theme" aria-label="Сменить тему" onclick="settingsTheme();renderCurrentPage()"><svg class="st-icon" aria-hidden="true"><use href="#st-moon"/></svg></button><button type="button" class="cal-icon app-gear" onclick="showPage('settings',document.getElementById('nav-settings'))" aria-label="Настройки"><svg class="ico"><use href="#i-gear"/></svg></button>
+      <h1>День</h1>
+      <button type="button" class="cal-icon" id="day-find" aria-label="Поиск расходов" aria-controls="day-search" aria-expanded="false" onclick="toggleDaySearch()"><svg class="st-icon" aria-hidden="true"><use href="#st-find"/></svg></button>
+      <button type="button" class="cal-icon quick-theme" aria-label="Сменить тему" onclick="settingsTheme();renderCurrentPage()"><svg class="st-icon" aria-hidden="true"><use href="#st-moon"/></svg></button><button type="button" class="cal-icon app-gear" onclick="showPage('settings',document.getElementById('nav-settings'))" aria-label="Настройки"><svg class="ico"><use href="#i-gear"/></svg></button>
       <div class="sync-widget" id="sync-widget" onclick="syncWidgetTap()" style="display:none">
         <div class="sync-dot none" id="sync-dot"></div>
         <span class="sync-text" id="sync-text">Синхр.</span>
@@ -192,28 +194,46 @@ if (navigator.serviceWorker) {
       <button type="button" class="mn-btn" onclick="changeDay(1)" aria-label="Следующий день"><svg class="st-icon" aria-hidden="true"><use href="#st-next"/></svg></button>
     </div>
   </div>
+  <div id="day-search" hidden>
+    <div class="chart-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+        <div class="chart-title" style="margin:0">Поиск по тратам</div>
+        <div id="exp-search-period" class="seg" title="Период поиска">
+          <button type="button" id="esp-1" onclick="setExpSearchPeriod(1)">мес</button>
+          <button type="button" id="esp-3" onclick="setExpSearchPeriod(3)">3</button>
+          <button type="button" id="esp-6" onclick="setExpSearchPeriod(6)">6</button>
+          <button type="button" id="esp-12" onclick="setExpSearchPeriod(12)">12</button>
+          <button type="button" id="esp-all" onclick="setExpSearchPeriod('all')">всё</button>
+          <button type="button" id="esp-c" onclick="_editChip(this, 240, setExpSearchPeriod)" title="Свой период, месяцев">…</button>
+        </div>
+      </div>
+      <input id="exp-search" type="search" aria-label="Поиск расходов" placeholder="Комментарий, категория или сумма" autocomplete="off"
+        style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:var(--r-sm);border:0.5px solid var(--border2);background:var(--bg);color:var(--text);font-size:16px;font-family:inherit"
+        oninput="renderExpenseSearch()"/>
+      <div id="expense-cat-filter"></div>
+      <div id="exp-search-result" class="entry-list" style="margin:8px -12px 0"></div>
+    </div>
+  </div>
   <div class="day-columns">
   <div>
-  <!-- Шапка дня (v1.86.0): одна карточка-герой, как в «Бюджете» — слева расходы
-       дня, справа конверт «Остаток на сегодня». Раньше сумма дня печаталась дважды:
-       крупно по центру и ещё раз в плашке конверта («потрачено 14 420₽»). -->
   <div id="day-welcome" hidden></div>
   <div class="bh" id="day-hero">
+    <div class="bh-cell" id="day-envelope" style="display:none"></div>
     <div class="bh-cell">
       <div class="bh-lbl" id="day-total-lbl">Расходы за день</div>
       <div class="bh-val day-total" id="day-total">0₽</div>
       <div class="bh-sub" id="day-total-sub" style="display:none"></div>
     </div>
-    <div class="bh-cell" id="day-envelope" style="display:none"></div>
     <div id="day-meter" class="money-meter" hidden><i></i></div>
   </div>
   <div id="quick-entry">
   <!-- Быстрый ввод: категория, сумма и кнопка добавления одной строкой; комментарий подъезжает при фокусе -->
   <div style="display:flex;gap:8px;padding:0 16px 6px;align-items:center">
-    <select id="qa-cat" aria-label="Категория расхода" style="flex:1;min-width:0;padding:9px 10px;border-radius:var(--r-sm);border:0.5px solid var(--border2);background:var(--card);color:var(--text);font-size:16px;font-family:inherit"></select>
-    <input id="qa-amount" aria-label="Сумма расхода" type="text" inputmode="decimal" placeholder="Сумма" style="width:110px;flex-shrink:0;padding:9px 10px;border-radius:var(--r-sm);border:0.5px solid var(--border2);background:var(--card);color:var(--text);font-size:16px;font-weight:600;text-align:right;font-family:inherit" oninput="formatMoneyInput(this)" onfocus="document.getElementById('qa-comment-row').style.display='block'"/>
-    <button type="button" onclick="quickAddSave(this)" aria-label="Добавить расход">+</button>
+    <button type="button" id="qa-cat" aria-haspopup="dialog" onclick="openQuickCategories()"></button>
+    <input id="qa-amount" aria-label="Сумма расхода" type="text" inputmode="decimal" placeholder="Сумма" style="width:110px;flex-shrink:0;padding:9px 10px;border-radius:var(--r-sm);border:0.5px solid var(--border2);background:var(--card);color:var(--text);font-size:16px;font-weight:600;text-align:right;font-family:inherit" oninput="formatMoneyInput(this);renderQuickLimit()" onfocus="document.getElementById('qa-comment-row').style.display='block'"/>
+    <button type="button" id="qa-save" onclick="quickAddSave(this)" aria-label="Добавить расход">+</button>
   </div>
+  <div id="qa-limit" aria-live="polite" hidden></div>
   <div id="qa-comment-row" style="display:none;padding:0 16px 8px">
     <input id="qa-comment" aria-label="Комментарий к расходу" type="text" placeholder="Комментарий (необязательно)" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:var(--r-sm);border:0.5px solid var(--border2);background:var(--card);color:var(--text);font-size:16px;font-family:inherit"/>
   </div>
@@ -342,26 +362,6 @@ if (navigator.serviceWorker) {
       <details class="stat-fold"><summary id="stats-cushion"></summary>
       <div id="cushion-now" style="font-size:12px;color:var(--muted);margin:0 0 8px;min-height:15px"></div>
       <div class="chart-box h190"><canvas id="chartCushion"></canvas></div></details>
-    </div>
-  </div>
-  <div class="chart-wrap" id="cw-search">
-    <div class="chart-card">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap">
-        <div class="chart-title" style="margin:0">Поиск по тратам</div>
-        <div id="exp-search-period" class="seg" title="Период поиска">
-          <button type="button" id="esp-1" onclick="setExpSearchPeriod(1)">мес</button>
-          <button type="button" id="esp-3" onclick="setExpSearchPeriod(3)">3</button>
-          <button type="button" id="esp-6" onclick="setExpSearchPeriod(6)">6</button>
-          <button type="button" id="esp-12" onclick="setExpSearchPeriod(12)">12</button>
-          <button type="button" id="esp-all" onclick="setExpSearchPeriod('all')">всё</button>
-          <button type="button" id="esp-c" onclick="_editChip(this, 240, setExpSearchPeriod)" title="Свой период, месяцев">…</button>
-        </div>
-      </div>
-      <input id="exp-search" type="search" placeholder="🔍 Комментарий, категория или сумма" autocomplete="off"
-        style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:var(--r-sm);border:0.5px solid var(--border2);background:var(--bg);color:var(--text);font-size:16px;font-family:inherit"
-        oninput="renderExpenseSearch()"/>
-      <div id="expense-cat-filter"></div>
-      <div id="exp-search-result" class="entry-list" style="margin:8px -12px 0"></div>
     </div>
   </div>
   <div class="chart-wrap" id="cw-pie">
@@ -1052,6 +1052,14 @@ if (navigator.serviceWorker) {
 </div>
 
 <!-- MODAL: ADD/EDIT EXPENSE -->
+<div class="overlay" id="modal-quick-cat" role="dialog" aria-modal="true" aria-labelledby="quick-cat-title">
+  <div class="sheet">
+    <button type="button" class="close-btn" aria-label="Закрыть" onclick="closeModal('modal-quick-cat')"><svg class="ico"><use href="#i-close"/></svg></button>
+    <h2 id="quick-cat-title">Категория расхода</h2>
+    <div id="quick-cat-grid"></div>
+  </div>
+</div>
+
 <div class="overlay" data-dt="insp" id="modal-expense">
   <div class="sheet">
     <button class="close-btn" onclick="closeModal('modal-expense')"><svg class="ico"><use href="#i-close"/></svg></button>
@@ -1828,7 +1836,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.118.0</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.119.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -2799,6 +2807,7 @@ function markNavigation(name){
   });
 }
 function showPage(name,btn){
+  if(!document.getElementById('day-search').hidden) toggleDaySearch();
   const navs = Array.from(document.querySelectorAll('.nav-btn'));
   const prevIdx = navs.findIndex(b => b.classList.contains('active'));
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active','slide-l','slide-r'));
@@ -4764,7 +4773,7 @@ function openPurchasePrice(){
   if(fromDay){
     const quickAmount = parseMoney(document.getElementById('qa-amount').value);
     amount = quickAmount > 0 ? quickAmount : '';
-    cat = parseInt(document.getElementById('qa-cat').value) || 0;
+    cat = Math.max(0,quickCategory());
     name = document.getElementById('qa-comment').value;
   }
   setMoneyInput('pp-amount',amount);
@@ -5507,10 +5516,6 @@ function _paydayMatches(events, unlinked=_calendarUnlinkedFacts, onMatch){
 // ═══ day.js ═══
 
 // ─── RENDER: DAY ────────────────────────────────────────────────────
-// Поиск по тратам и чипы категорий жили здесь до v1.56.0 — переехали в
-// «Аналитику» (renderExpenseSearch в секции stats.js): вкладка «День» про
-// один день, а поиск — по всей истории с ограничением периода.
-
 function onDayCalChange(val){
   if(!val) return;
   currentDay = val;
@@ -5532,6 +5537,7 @@ function _renderDayEnvelope(){
     meter.classList.toggle('over',env.left<0);
     meter.title='Повседневные расходы из дневного лимита';
   }
+  box.hidden=currentDay!==today();
   if(!env){
     box.style.display=currentDay===today()?'block':'none';
     box.innerHTML='<div class="bh-lbl">Остаток по лимитам</div><button type="button" class="guide-link" onclick="startLimit()">Задать лимит ›</button>';
@@ -5541,10 +5547,8 @@ function _renderDayEnvelope(){
   const n = new Date();
   const daysLeft = new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate() - n.getDate() + 1;
   box.style.display = 'block';
-  // «потрачено» здесь больше не печатаем — та же цифра стоит в соседней ячейке
-  // героя; подпись совпадает с первой ячейкой шапки «Бюджета» (v1.86.0)
   box.innerHTML =
-    '<div class="bh-lbl day-env-lbl">' + (over ? 'Перерасход' : 'Остаток на сегодня') + '</div>' +
+    '<div class="bh-lbl day-env-lbl">' + (over ? 'Перерасход' : 'Доступно сегодня') + '</div>' +
     '<div class="bh-val day-env-val ' + (over ? 'over' : 'ok') + '">' + fmtH(Math.abs(env.left)) + '</div>' +
     '<div class="bh-sub day-env-sub">' + (env.cap > 0
       ? 'из ' + fmtH(env.cap) + ' · осталось ' + daysLeft + ' дн.'
@@ -5640,6 +5644,7 @@ function renderDayGuide(entries){
 function renderDay(){
   applyVisibility('day');
   renderQuickAdd();
+  if(!document.getElementById('day-search').hidden) renderExpenseSearch();
   // Шапку обновляем всегда — иначе при активном фильтре висит итог чужого дня
   const calInp = document.getElementById('day-cal-input');
   if(calInp) calInp.value = currentDay;
@@ -5763,8 +5768,8 @@ function renderDay(){
   });
 }
 
-// Трата от порога в обычной категории, внесённая мимо модалки (быстрый ввод,
-// шаблон), — предложить отметить разовой. В модалке то же делает подсказка
+// При быстром вводе от порога предлагаем отметить трату разовой.
+// Шаблон уже задаёт тип. В модалке есть подсказка
 // под сегментом «Обычная / Разовая».
 // Обязательные категории тост обходит СПЕЦИАЛЬНО, хотя разовая там с v1.80.0
 // законна: аренда и связь выше порога каждый месяц, и предложение всплывало бы
@@ -5812,7 +5817,6 @@ function _renderTemplateColorPicker(){ renderColorPicker('tmpl-color-picker', TE
 function selectTemplateColor(c){ _selectedTemplateColor=c; _renderTemplateColorPicker(); }
 
 function templateNote(t){ return t.comment?t.name+': '+t.comment:t.name; }
-let templatesOpen=false;
 function renderTemplateChips(){
   const wrap = document.getElementById('template-chips');
   if(!wrap) return;
@@ -5835,10 +5839,9 @@ function renderTemplateChips(){
   }
   const uses=t=>counts.get(key(t.catId,t.amount,templateNote(t)))||0;
   tmpls.sort((a,b)=>uses(b)-uses(a));
-  const more=tmpls.length>3 && !screenSaved.expanded;
-  wrap.innerHTML=(more && !templatesOpen?tmpls.slice(0,3):tmpls).map(t=>
-    `<button type="button" onclick="addFromTemplate(${jsArg(t.id)},this)"><span>${esc(t.name)}${_isOneoff(t)?' '+SPEC_BADGE:''}</span><small>${fmtH(t.amount)}</small></button>`
-  ).join('')+(more?`<button type="button" aria-expanded="${templatesOpen}" onclick="templatesOpen=!templatesOpen;renderTemplateChips()">${templatesOpen?'Свернуть':'Ещё ›'}</button>`:'');
+  wrap.innerHTML=tmpls.map(t=>
+    `<button type="button" class="template-btn" style="--tint:${esc(t.color||getCatColor(t.cat))}" onclick="addFromTemplate(${jsArg(t.id)},this)"><span>${esc(t.name)}${_isOneoff(t)?' '+SPEC_BADGE:''}</span><small>${fmtH(t.amount)}</small></button>`
+  ).join('');
 }
 
 function addFromTemplate(id,btn){
@@ -5852,9 +5855,9 @@ function addFromTemplate(id,btn){
   rec.createdAt=rec.updatedAt;
   DB.expenses.push(rec);
   _rememberOperation('expenses', rec);
-  saveDB();
+  if(!saveDB()) return;
   if(currentPage==='day') renderDay(); else renderBudget();
-  if(!_offerDup(rec) && !_offerOneoff(rec)) _operationToast('Расход добавлен');
+  if(!_offerDup(rec)) _operationToast('Расход добавлен');
   checkBudgetNotifications();
 }
 
@@ -5980,23 +5983,68 @@ function deleteExpenseById(id){
 }
 
 // ─── БЫСТРЫЙ ВВОД НА ДНЕ ────────────────────────────────────────────
-// Одна строка «категория, сумма и кнопка добавления» — наследник деном-виджета (v1.41.2):
-// без кнопок номиналов, комментарий подъезжает при фокусе на сумме
+function quickCategory(){
+  return DB.catIds.indexOf(document.getElementById('qa-cat').value);
+}
+
 function renderQuickAdd(){
-  const sel = document.getElementById('qa-cat');
-  if(!sel || !DB.categories.length) return;
-  const prev = sel.value;
-  sel.innerHTML = DB.categories.map((c,i) => `<option value="${i}">${esc(c)}</option>`).join('');
-  if(prev !== '' && !isNaN(parseInt(prev)) && parseInt(prev) < DB.categories.length) sel.value = prev;
-  else if(stepsVisible() && DB.categories.includes('Продукты')) sel.value=DB.categories.indexOf('Продукты');
+  const btn=document.getElementById('qa-cat');
+  const first=stepsVisible() && DB.categories.includes('Продукты')?DB.categories.indexOf('Продукты'):0;
+  const id=uiGet('quickCatId',btn.value || DB.catIds[first]);
+  const i=DB.catIds.indexOf(id);
+  btn.value=i<0?'':id;
+  btn.textContent=i<0?'Выбрать':DB.categories[i];
+  btn.setAttribute('aria-label','Категория расхода, '+btn.textContent);
+  btn.style.setProperty('--tint',i<0?'var(--muted)':getCatColor(i));
+  renderQuickLimit();
+}
+
+function openQuickCategories(){
+  const grid=document.getElementById('quick-cat-grid');
+  const selected=quickCategory();
+  grid.replaceChildren();
+  DB.categories.forEach((name,i)=>{
+    const id=DB.catIds[i], btn=document.createElement('button');
+    btn.type='button';
+    btn.textContent=name;
+    btn.setAttribute('aria-pressed',selected===i);
+    btn.style.setProperty('--tint',getCatColor(i));
+    btn.onclick=()=>pickQuickCategory(id);
+    grid.append(btn);
+  });
+  if(!grid.children.length) grid.textContent='Добавьте категорию в настройках';
+  openModal('modal-quick-cat');
+  (grid.querySelector('[aria-pressed=true]') || grid.firstElementChild)?.focus();
+}
+
+function pickQuickCategory(id){
+  closeModal('modal-quick-cat');
+  if(!DB.catIds.includes(id)) return renderQuickAdd();
+  uiSet('quickCatId',id);
+  document.getElementById('qa-cat').value=id;
+  renderQuickAdd();
+  document.getElementById('qa-amount').focus();
+}
+
+function renderQuickLimit(){
+  const box=document.getElementById('qa-limit'), cat=quickCategory();
+  const amount=parseMoney(document.getElementById('qa-amount').value);
+  box.hidden=cat<0 || !(amount>0);
+  if(box.hidden) return;
+  const [y,m]=currentDay.split('-').map(Number);
+  const limit=getLimits(y,m-1)[cat];
+  if(!limit){ box.textContent='Лимит категории не задан'; return; }
+  const before=Math.round((limit-getCatSpent(cat,y,m-1))*100);
+  const after=before-Math.round(amount*100);
+  box.innerHTML='Остаток лимита '+fmtH(before/100)+' → <strong class="'+(after<0?'over':'')+'">'+fmtH(after/100)+'</strong>';
 }
 
 function quickAddSave(btn){
   const amtInp = document.getElementById('qa-amount');
   const amt = parseMoney(amtInp.value);
   if(amt <= 0){ toast('Введите сумму'); return; }
-  const cat = parseInt(document.getElementById('qa-cat').value);
-  if(isNaN(cat)){ toast('Выберите категорию'); return; }
+  const cat = quickCategory();
+  if(cat<0){ toast('Выберите категорию'); return; }
   const comment = (document.getElementById('qa-comment').value || '').trim();
   const rec = {id: uid(), cat, catId: DB.catIds[cat], amount: amt, date: currentDay, comment, updatedAt: Date.now()};
   rec.createdAt=rec.updatedAt;
@@ -7187,11 +7235,16 @@ function _monthForecast(y, m, extraExps = []){
 }
 
 // ─── ПОИСК ПО ТРАТАМ ────────────────────────────────────────────────
-// До v1.56.0 жил на «Дне» и искал по всей истории без ограничений. Здесь:
-// период (localStorage expSearchPeriod: 1/3/6/12 последних месяцев,
-// включая текущий, или 'all'), чипы категорий (_expCatFilter — тот же
-// фильтр, что был на «Дне»), итог и разбивка по месяцам, список по датам.
-let _expCatFilter = null; // null = без фильтра; Set<number> = позиционные индексы категорий
+let _expCatFilter = null;
+function toggleDaySearch(){
+  const panel=document.getElementById('day-search');
+  panel.hidden=!panel.hidden;
+  document.getElementById('day-find').setAttribute('aria-expanded',!panel.hidden);
+  if(!panel.hidden){
+    renderExpenseSearch();
+    document.getElementById('exp-search').focus();
+  }
+}
 
 function _expSearchPeriod(){
   const v = uiGet('expSearchPeriod', '6');
@@ -7202,10 +7255,10 @@ function setExpSearchPeriod(n){
   renderExpenseSearch();
 }
 
-function _toggleExpCat(i){
+function _toggleExpCat(id){
   if(_expCatFilter === null) _expCatFilter = new Set();
-  if(_expCatFilter.has(i)) _expCatFilter.delete(i);
-  else _expCatFilter.add(i);
+  if(_expCatFilter.has(id)) _expCatFilter.delete(id);
+  else _expCatFilter.add(id);
   if(_expCatFilter.size === 0) _expCatFilter = null;
   renderExpenseSearch();
 }
@@ -7217,12 +7270,15 @@ function renderExpenseCatChips(){
   if(!cats.length){ wrap.innerHTML = ''; return; }
   wrap.innerHTML = '';
   cats.forEach((name, i) => {
-    const active = _expCatFilter !== null && _expCatFilter.has(i);
+    const id=DB.catIds[i];
+    const active = _expCatFilter !== null && _expCatFilter.has(id);
     const color = getCatColor(i);
-    const chip = document.createElement('span');
+    const chip = document.createElement('button');
+    chip.type='button';
+    chip.setAttribute('aria-pressed',active);
     chip.textContent = name;
     chip.style.cssText = 'display:inline-flex;align-items:center;flex-shrink:0;gap:4px;padding:3px 10px;border-radius:20px;font-size:12px;cursor:pointer;user-select:none;border:1.5px solid '+(active?color:'var(--border2)')+';color:'+(active?color:'var(--text)')+';background:'+(active?color+'18':'transparent');
-    chip.onclick = () => _toggleExpCat(i);
+    chip.onclick = () => _toggleExpCat(id);
     wrap.appendChild(chip);
   });
 }
@@ -7231,11 +7287,13 @@ function renderExpenseSearch(){
   const list = document.getElementById('exp-search-result');
   const inp = document.getElementById('exp-search');
   if(!list || !inp) return;
+  if(_expCatFilter) for(const id of _expCatFilter) if(!DB.catIds.includes(id)) _expCatFilter.delete(id);
   renderExpenseCatChips();
   const period = _expSearchPeriod();
   _segActive([...[1,3,6,12].map(n=>['esp-'+n, period===n]), ['esp-all', period==='all']]);
   _segCustom('esp-c', period, [1,3,6,12], '');
   const q = (inp.value||'').trim().toLowerCase();
+  const moneyQuery=q.replace(/[\s₽]/g,'').replace(',','.');
   const hasCatFilter = _expCatFilter !== null && _expCatFilter.size > 0;
   list.innerHTML = '';
   if(!q && !hasCatFilter) return;
@@ -7248,12 +7306,11 @@ function renderExpenseSearch(){
   const all = DB.expenses.filter(e => {
     if(e._deleted) return false;
     if(fromDate && (e.date||'') < fromDate) return false;
-    if(hasCatFilter && !_expCatFilter.has(e.cat)) return false;
+    if(hasCatFilter && !_expCatFilter.has(e.catId||DB.catIds[e.cat])) return false;
     if(!q) return true;
     const cat = (DB.categories[e.cat]||'').toLowerCase();
     const comment = (e.comment||'').toLowerCase();
-    const amount = String(e.amount);
-    return cat.includes(q) || comment.includes(q) || amount.includes(q);
+    return cat.includes(q) || comment.includes(q) || (moneyQuery && (moneyQuery.includes('.')?Number(e.amount).toFixed(2):String(e.amount)).includes(moneyQuery));
   });
   all.sort((a,b) => b.date.localeCompare(a.date) || b.amount - a.amount);
   if(!all.length){
@@ -7265,7 +7322,7 @@ function renderExpenseSearch(){
   totalBar.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:8px 16px 2px;font-size:13px';
   totalBar.innerHTML = `<span style="color:var(--muted)">Найдено: ${all.length}</span><span style="font-weight:700">${fmtH(all.reduce((s,e)=>s+e.amount,0))}</span>`;
   list.appendChild(totalBar);
-  // Разбивка по месяцам — то, чего на «Дне» быть не могло; новые месяцы первыми
+  // Разбивка по месяцам, новые месяцы первыми
   const byMonth = {};
   all.forEach(e => { const k = e.date.slice(0,7); byMonth[k] = (byMonth[k]||0) + e.amount; });
   const months = Object.keys(byMonth).sort().reverse();
@@ -7541,7 +7598,7 @@ function _renderCushionChart(lastN){
 // Порядок в стандартном виде: левая и правая колонки, на телефоне одна за другой.
 const statsSections={
   overview:[['summary','daily'],['forecast','cushion']],
-  expenses:[['search','pie','categories'],['groups','weekday']],
+  expenses:[['pie','categories'],['groups','weekday']],
   income:[['trend'],['sources','tags']]
 };
 let statsTab=uiGet('statsTab','overview');
@@ -7680,7 +7737,6 @@ function renderStats(){
   _segActive(_PERIOD_MODES.map(k=>['sp-'+k, k===statsPeriodMode]));
   _segCustom('sp-c', statsPeriodMode, [6,12,24], ' мес');
 
-  if(visible.has('search')) renderExpenseSearch();
   if(visible.has('summary')){
     _renderStatsSummary(lastN);
     if(hintsEnabled() && (!income || !expense)){
@@ -11129,7 +11185,6 @@ const screenCatalog={
     daily:['День за днём','#cw-daycompare'],
     forecast:['Прогноз расходов','#cw-forecast'],
     cushion:['Финансовая подушка','#cw-cushion'],
-    search:['Поиск по тратам','#cw-search'],
     pie:['Структура','#cw-pie'],
     categories:['По категориям','#cw-categories'],
     groups:['По группам и график расходов','#cw-grouped'],
@@ -11165,7 +11220,7 @@ function readScreens(){
   const saved=read(screenStorage);
   // Приоритет мобильной настройки только для явно заданных блоков.
   const sources=saved?[saved]:[read('voidScreensMobile'),read('voidScreensDesktop')].filter(Boolean);
-  const result={expanded:sources.find(s=>typeof s.expanded==='boolean')?.expanded===true};
+  const result={};
   for(const [page,{blocks}] of Object.entries(screenCatalog)){
     const flags=new Map();
     for(const source of sources){
@@ -11193,17 +11248,16 @@ function applyVisibility(page){
   }
 }
 function toggleBlock(button,page,id){
-  const item=id==='expanded'?screenSaved:screenSaved[page].find(r=>r.id===id);
-  const key=id==='expanded'?'expanded':'on';
-  item[key]=!item[key];
+  const item=screenSaved[page].find(r=>r.id===id);
+  item.on=!item.on;
   const json=JSON.stringify(screenSaved);
   uiSet(screenStorage,json);
   if(uiGet(screenStorage)!==json){
-    item[key]=!item[key];
+    item.on=!item.on;
     return toast('Не удалось сохранить настройки');
   }
-  button.setAttribute('aria-checked',item[key]);
-  button.querySelector('.sw-track').classList.toggle('on',item[key]);
+  button.setAttribute('aria-checked',item.on);
+  button.querySelector('.sw-track').classList.toggle('on',item.on);
 }
 function renderScreenSettings(){
   screenEditor.innerHTML=Object.entries(screenCatalog).map(([page,{name,blocks}])=>{
@@ -11213,8 +11267,7 @@ function renderScreenSettings(){
         <span class="setting-label">${esc(label)}</span><span class="sw-track${on?' on':''}"><span class="sw-thumb"></span></span></button>`;
     }
     return `<h3 class="st-cap">${name}</h3><div class="settings-list" role="group" aria-label="${name}">
-      ${screenSaved[page].map(({id,on})=>toggle(id,blocks[id][0],on)).join('')}
-      ${page==='day'?toggle('expanded','Показывать все шаблоны',screenSaved.expanded):''}</div>`;
+      ${screenSaved[page].map(({id,on})=>toggle(id,blocks[id][0],on)).join('')}</div>`;
   }).join('');
 }
 renderScreenSettings();
@@ -11718,7 +11771,7 @@ async function removeCategory(i){
     else if(t.cat > i){ t.updatedAt = now; }
   });
   _reindexCats();
-  // Фильтр вкладки «День» держит позиционные индексы — после сдвига они врут
+  // После удаления сбрасываем фильтр категорий поиска.
   _expCatFilter = null;
   saveDB();
   renderCatManager();

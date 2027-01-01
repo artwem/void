@@ -161,9 +161,9 @@ Each tab has a `render*()` function called after any data change:
 |-----|----------------|----------------|
 | (nav) | `═══ nav.js ═══` | Tab switching, month/day navigation, sync widget header |
 | Budget | `═══ budget.js ═══` | Categories grouped by color, limits editor (⌀-hints), progress bars |
-| Day | `═══ day.js ═══` | Daily expense list, quick add, template chips |
+| Day | `═══ day.js ═══` | Daily expense list, quick add, all template buttons, expense search under the magnifier |
 | Income | `═══ income.js ═══` | Income sources, monthly balance, tag filter |
-| Аналитика | `═══ stats.js ═══` | Chart.js graphs, «День за днём», expense search (since v1.56.0 — was on Day), annual report page |
+| Аналитика | `═══ stats.js ═══` | Chart.js graphs, «День за днём», renderExpenseSearch for Day, annual report page |
 | Assets | `═══ assets.js ═══` | Bank accounts, credit cards, savings chart, history, deposits, investments |
 | Forecast | `═══ calc.js ═══` | Compound interest / savings forecast calculator |
 | Settings | `═══ settings.js ═══` | Category/bank CRUD, sync, backup/restore, Excel, notifications, data audit |
@@ -327,10 +327,10 @@ Cache-first for assets, network-first for HTML. The `V` constant controls cache 
 - **`fmtH` wraps the rouble sign:** `<span class="prv">12 345<span class="cur">₽</span></span>`. `textContent` is unchanged, so tests comparing text still work; anything matching `fmtH` output by HTML must strip tags. `fmt` (plain text, canvas, toasts) is untouched.
 - **`fmtDate(ds, {weekday, year})`** (db.js, next to `fmtH`) is the one date formatter for UI: «17 окт» in the current year, «17 окт 2025» otherwise, lowercase month. `_fmtDateRu` is now an alias. ISO strings stay in exports, inputs and data. Income list, asset history, bank «обновлено», audit lists and the Day header use it.
 - **Axis ticks carry no unit** — `fmtAxis(v,t)` without `'₽'`, cushion ticks are bare numbers; the card title/subtitle names the unit once. Tooltips keep units.
-- **Desktop chart height follows width:** `#page-stats/#page-assets/#page-calc .chart-box{aspect-ratio:2.4;min-height:200px;max-height:360px;overflow:hidden}` (overflow is what lets an aspect-ratio box shrink). `#cw-search` is a half-width card so Analytics pairs up: weekday|cushion, search|pie, grouped|tags.
+- **Desktop chart height follows width:** `#page-stats/#page-assets/#page-calc .chart-box{aspect-ratio:2.4;min-height:200px;max-height:360px;overflow:hidden}` (overflow is what lets an aspect-ratio box shrink).
 - **Analytics summary lists collapse on mobile:** `_ssListHtml(rows, key)` marks rows from the 4th with `.ss-more` and adds `.ss-toggle` («ещё N»/«свернуть») when ≥ 2 rows would hide; state per list in `uiGet('ssOpen_'+key)` (`sav`/`exp`/`inc`), `.ss-col.open` shows all. Desktop (≥ 1000 px) never hides. The report passes no key and gets plain lists.
 - **Deposits page list is `#deposits-list.dep-list`** with `.dep-row` rows; row actions are text buttons in `.dep-actions` (closed deposit keeps the «Перенести в банк» pill).
-- **Day rows open the editor on tap** (`row.onclick = () => editExpense(id)`), no pencil button; swipe-to-delete stays. Income rows and the Analytics search list keep their pencil.
+- **Day rows open the editor on tap** (`row.onclick = () => editExpense(id)`), no pencil button; swipe-to-delete stays. Income rows and the Day search list keep their pencil.
 - Settings rows have no emoji; «Очистить все данные» sits alone in `#danger-zone` at the bottom. Quick-add placeholder is «Сумма».
 - **Hero cells and summary cards are centred (v1.86.1):** `.bh-cell` and `.summary-grid/#rep-summary .s-card` have `text-align:center`; calc-page `.s-card`s are form fields and stay left. `.bh-sub` wraps instead of ellipsising (a cut «сверх на 5 7…» lost the number that mattered). In `.bh-obl` the sub is its own line (`order:1; flex-basis:100%`) and the chevron sits inside `.bh-val` right after the sum, in both layouts.
 - Suites `дизайн v1.86.0` (390) and `дизайн v1.86.0 — десктоп` (1600).
@@ -442,7 +442,8 @@ to)` (⌀ расход по дню недели, БЕЗ особых — раз�
 прячется в приватном режиме (как норма накопления), абсолютные суммы идут через `fmtH`.
 
 Filter state (module-level variables, reset on tab re-render):
-- `_expCatFilter` (`null` | `Set<number>`) — category multi-select of the expense search card in Аналитика (`renderExpenseSearch`, `#cw-search`; period chips `setExpSearchPeriod` → sessionStorage `expSearchPeriod` 1/3/6/12/'all', default 6; result = count+sum, per-month breakdown, date-grouped list, tap on a date → Day tab). Moved from the Day tab in v1.56.0
+- `quickCatId` in localStorage remembers the last category picked on Day. Resolve the id before displaying the monthly limit preview and saving. A missing category requires a new selection.
+- `_expCatFilter` (`null` | `Set<string>`) holds category ids for Day search (`renderExpenseSearch`, `#day-search`). The period uses localStorage `expSearchPeriod`. Selecting a date opens that day.
 - `_incomeTagFilter` (`null` | `''` | `string`) — Income tab tag filter
 
 ### Color Picker Pattern

@@ -47,7 +47,7 @@ for(const width of [390,1440]) suite(width,'Первый запуск v1.112.0',
       eq(await p.evaluate(()=>document.activeElement.id),'qa-amount','переход к расходу');
       await p.type('#qa-amount','150,25');
       await p.type('#qa-comment','Кофе');
-      await click('#quick-entry button');
+      await click('#qa-save');
       eq(await progress(),'Первые шаги · 1 из 3','расход');
       await click('#template-hint button');
       eq(await p.evaluate(()=>DB.templates.length),0,'до подтверждения');
@@ -214,10 +214,9 @@ for(const width of [320,390,1440]) suite(width,'День и аналитика v
     near((await rect(p,'#quick-entry')).y,0,'ввод закреплён',1);
     await p.type('#qa-amount','12,34');
     await p.type('#qa-comment','Тест');
-    await p.click('#quick-entry button');
+    await p.click('#qa-save');
     eq(await p.evaluate(()=>{const e=DB.expenses.at(-1);return e.amount===12.34 && e.comment==='Тест' && e.catId===DB.catIds[0]}),true,'быстрый ввод');
-    await p.evaluate(()=>{showPage('settings');document.querySelector('#visibility-day-expanded').click();showPage('day')});
-    eq(await p.evaluate(()=>readScreens().expanded && !document.querySelector('#day-tools') && document.querySelectorAll('#template-chips button').length===5),true,'развёрнутый вид');
+    eq(await p.$$eval('#template-chips button',els=>els.length),5,'все шаблоны сразу');
   });
   check('Вкладки, ленивые графики, период и скрытые блоки',async p=>{
     const checks=await p.evaluate(()=>{
@@ -260,7 +259,7 @@ for(const width of [390,1440]) suite(width,'Настройка экранов',(
       ok.push(!readScreens().budget[1].on);
       localStorage.removeItem(screenStorage);
       uiSet('voidScreensMobile','{');
-      ok.push(readScreens().expanded,!readScreens().budget[3].on);
+      ok.push(!('expanded' in readScreens()),!readScreens().budget[3].on);
       return ok;
     });
     checks.forEach((v,i)=>eq(v,true,'миграция '+i));
@@ -289,7 +288,7 @@ for(const width of [390,1440]) suite(width,'Настройка экранов',(
       const before=JSON.stringify(buildPayload());
       for(const on of [false,true]){
         showPage('settings');settingsGo(stSections.indexOf(screenSection),-1);
-        for(const b of screenEditor.querySelectorAll('[role=switch]:not(#visibility-day-expanded)'))
+        for(const b of screenEditor.querySelectorAll('[role=switch]'))
           if(b.getAttribute('aria-checked')!==String(on)) b.click();
         for(const [page,selector] of Object.entries(primary)){
           showPage(page);showPage(page);
@@ -682,7 +681,7 @@ suite(390, 'локальная запись', () => {
       await other.goto(p.url());
       const add = amount => {
         document.querySelector('#qa-amount').value = amount;
-        document.querySelector('#qa-cat').value = '0';
+        document.querySelector('#qa-cat').value = DB.catIds[0];
         quickAddSave(document.createElement('button'));
       };
       await p.evaluate(add, '321.13');
@@ -708,7 +707,7 @@ suite(390, 'локальная запись', () => {
           set.call(this,k,v);
         };
         document.querySelector('#qa-amount').value = '123.45';
-        document.querySelector('#qa-cat').value = '0';
+        document.querySelector('#qa-cat').value = DB.catIds[0];
         quickAddSave(document.createElement('button'));
       } finally { Storage.prototype.setItem = set; }
       const result = [document.querySelector('#save-error').open, _safeToReload(),
@@ -1631,19 +1630,59 @@ suite(390, 'активы в другой валюте', () => {
   });
 });
 
-// Поиск по тратам переехал с «Дня» в «Аналитику» (v1.56.0): вкладка «День» —
-// про один день, поиск — по всей истории с ограничением периода. Вместе с ним
-// переехали чипы категорий: на «Дне» они были тем же поиском, только по категории.
-suite(390, 'поиск по тратам живёт в «Аналитике»', () => {
-  check('на «Дне» поля поиска и чипов категорий больше нет', async p => {
-    await p.evaluate(() => window.showPage('day', document.getElementById('nav-day')));
-    eq(await p.evaluate(() => !!document.getElementById('expense-search')), false, 'поле #expense-search на «Дне»');
-    eq(await p.evaluate(() => !!document.querySelector('#page-day #expense-cat-filter')), false, 'чипы #expense-cat-filter на «Дне»');
+for(const width of [320,1280]) suite(width,'Быстрый ввод v1.119.0',()=>{
+  check('Сетка, фокус, предпросмотр месяца и удалённая категория',async p=>{
+    const before=await p.evaluate(()=>{
+      showPage('day');
+      DB.limits[today().slice(0,7)]={cat0006:20.01};
+      return JSON.stringify(DB);
+    });
+    await p.click('#qa-cat');
+    await p.click('#quick-cat-grid button:nth-child(6)');
+    eq(await p.evaluate(()=>document.activeElement.id),'qa-amount','фокус суммы');
+    await p.type('#qa-amount','20,02');
+    eq(await p.$eval('#qa-limit',e=>e.textContent),'Остаток лимита 20,01₽ → -0,01₽','перерасход');
+    eq(await p.evaluate(()=>JSON.stringify(DB)),before,'без записи');
+    eq(await p.evaluate(()=>uiGet('quickCatId')),'cat0006','запомнен id');
+    const result=await p.evaluate(()=>{
+      DB.catIds.reverse(); DB.categories.reverse(); _reindexCats(); renderDay();
+      const cat=quickCategory();
+      DB.catIds.splice(cat,1); DB.categories.splice(cat,1); renderDay();
+      const count=DB.expenses.length;
+      document.getElementById('qa-save').click();
+      return cat===1 && quickCategory()===-1 && DB.expenses.length===count && document.getElementById('qa-limit').hidden;
+    });
+    eq(result,true,'перестановка и удаление без подмены');
+  });
+  check('Крупный шаблон в выбранную дату с отменой',async p=>{
+    await p.evaluate(()=>{
+      DB.templates=[{id:'large',name:'Покупка',cat:1,catId:DB.catIds[1],amount:99999.99}];
+      changeDay(-1);
+    });
+    await p.click('#template-chips button');
+    eq(await p.evaluate(()=>{const e=DB.expenses.at(-1);return e.amount===99999.99 && e.date===currentDay}),true,'одно нажатие');
+    await p.click('.toast-undo');
+    eq(await p.evaluate(()=>DB.expenses.at(-1)._deleted),true,'мягкая отмена');
+  });
+});
+
+suite(390, 'поиск по тратам на «Дне»', () => {
+  check('лупа открывает поиск только на «Дне»', async p => {
+    await p.evaluate(()=>showPage('day'));
+    eq(await isVisible(p,'#exp-search'),false,'поиск скрыт');
+    eq(await p.$('#page-stats #exp-search'),null,'убран из аналитики');
+    await p.click('#day-find');
+    eq(await isVisible(p,'#exp-search'),true,'поиск открыт');
+  });
+  check('сумма с пробелом и запятой вместе с категорией',async p=>{
+    await p.type('#exp-search','5 000,00');
+    await p.click('#expense-cat-filter button:first-child');
+    eq(await p.$eval('#exp-search-result',el=>el.textContent.includes('Ничего не найдено')),true,'другая категория');
+    await p.click('#expense-cat-filter button:nth-child(2)');
+    eq(await p.$eval('#exp-search-result',el=>el.textContent.includes('Ашан')),true,'совпадение');
+    await p.evaluate(()=>{_expCatFilter=null});
   });
   check('запрос находит записи и считает сумму', async p => {
-    await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
-    await p.evaluate(()=>setStatsTab('expenses'));
-    eq(await isVisible(p, '#exp-search'), true, 'поле поиска в «Аналитике»');
     await p.evaluate(() => { const i = document.getElementById('exp-search'); i.value = 'ашан'; i.dispatchEvent(new Event('input')); });
     const t = await p.evaluate(() => document.getElementById('exp-search-result').textContent);
     // Счётчик — из своего span: в textContent карточки он склеивается с суммой («Найдено: 1» + «5 000₽»)
@@ -1782,8 +1821,7 @@ const CHIP_GEOM = `(() => {
 
 suite(390, 'чипы категорий поиска — лента на мобиле', () => {
   check('все чипы в одну строку, лента скроллится вбок', async p => {
-    await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
-    await p.evaluate(()=>setStatsTab('expenses'));
+    await p.evaluate(()=>{showPage('day');toggleDaySearch()});
     const g = await p.evaluate(CHIP_GEOM);
     eq(g.chips, g.cats, 'число чипов');
     eq(g.rows, 1, 'строк чипов на мобиле');
@@ -1798,8 +1836,7 @@ suite(1280, 'чипы категорий поиска — переносятся
     const g = await p.evaluate(`(() => {
       window._chipBackup = { cats: DB.categories.slice(), ids: DB.catIds.slice() };
       for (let i = 0; i < 20; i++) { DB.categories.push('Категория ' + i); DB.catIds.push('chipTest' + i); }
-      window.showPage('stats', document.getElementById('nav-stats'));
-      setStatsTab('expenses');
+      showPage('day');toggleDaySearch();
       return ${CHIP_GEOM};
     })()`);
     await p.evaluate(() => {
@@ -1814,13 +1851,12 @@ suite(1280, 'чипы категорий поиска — переносятся
 });
 
 suite(1600, 'карточка поиска на десктопе в полуширине', () => {
-  check('поиск над структурой рядом с группами', async p => {
-    await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
-    await p.evaluate(()=>setStatsTab('expenses'));
-    const [search,pie,grouped]=await p.evaluate(()=>['cw-search','cw-pie','cw-grouped'].map(id=>document.getElementById(id).getBoundingClientRect().toJSON()));
-    near(search.width,pie.width,'ширина поиска',2);
-    near(search.y,grouped.y,'поиск и группы в одном ряду',2);
-    eq(pie.y>search.y && grouped.x>search.x,true,'структура под поиском, группы справа');
+  check('поиск в пределах колонки, закрытие возвращает ввод', async p => {
+    await p.evaluate(()=>showPage('day'));
+    await p.click('#day-find');
+    eq((await rect(p,'#day-search')).width<=760,true,'ширина поиска');
+    await p.click('#day-find');
+    eq(await isVisible(p,'#qa-save'),true,'быстрый ввод');
   });
 });
 
@@ -2132,7 +2168,7 @@ suite(390, 'остаток на сегодня', () => {
     });
     eq(await isVisible(p, '#day-envelope'), true, 'видимость блока');
     const g = await read(p);
-    eq(g.lbl, 'Остаток на сегодня', 'подпись');
+    eq(g.lbl, 'Доступно сегодня', 'подпись');
     eq(g.val, g.cap - g.spent, 'остаток = «из N» − «потрачено»');
   });
 
@@ -3162,11 +3198,11 @@ suite(390, 'свой период на чипах «…»', () => {
 
   check('поиск, глубина средней, накопления, доходность, лимиты', async p => {
     await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
-    await p.evaluate(()=>setStatsTab('expenses'));
+    await p.evaluate(()=>{showPage('day');toggleDaySearch()});
     await typeChip(p, 'esp-c', '9');
     eq(await p.evaluate(() => _expSearchPeriod()), 9, 'поиск по тратам: 9');
     eq(await txt(p, 'esp-c'), '9', 'подпись в поиске');
-    await p.evaluate(()=>setStatsTab('overview'));
+    await p.evaluate(()=>{toggleDaySearch();showPage('stats');setStatsTab('overview')});
     await p.$eval('#daily-fold',el=>el.open=true);
     await typeChip(p, 'dam-c', '40');
     eq(await p.evaluate(() => uiGet('dayAvgMonths')), '36', 'глубина средней обрезана до 36');
@@ -3521,9 +3557,8 @@ suite(390, 'демо-набор покрывает всё приложение',
   check('шаблоны быстрых трат нарисованы чипами', async p => {
     await p.evaluate(() => window.showPage('day', document.getElementById('nav-day')));
     const n = await p.evaluate(() => document.querySelectorAll('#template-chips > *').length);
-    eq(n, 4, 'три шаблона и Ещё');
-    await p.click('#template-chips button:last-child');
-    eq(await p.$$eval('#template-chips button:not([aria-expanded])',els=>els.length),5,'все шаблоны');
+    eq(n,5,'все шаблоны');
+    eq(await p.$$eval('#template-chips button',els=>new Set(els.map(e=>getComputedStyle(e).backgroundColor)).size>1),true,'разные цвета');
   });
 
   check('история — 14 месяцев, все периоды графиков наполнены', async p => {
@@ -4809,11 +4844,11 @@ suite(390, 'идеи v1.83.0', () => {
     const got = await p.evaluate(() => {
       showPage('day', document.getElementById('nav-day'));
       document.getElementById('qa-amount').value = '333';
-      document.getElementById('qa-cat').value = '2';
+      document.getElementById('qa-cat').value = DB.catIds[2];
       quickAddSave(document.body);
       const first = document.getElementById('toast').textContent;
       document.getElementById('qa-amount').value = '333';
-      document.getElementById('qa-cat').value = '2';
+      document.getElementById('qa-cat').value = DB.catIds[2];
       quickAddSave(document.body);
       const second = document.getElementById('toast').textContent;
       const n = DB.expenses.filter(e => !e._deleted && e.amount === 333).length;
@@ -5286,8 +5321,7 @@ suite(390, 'безопасность динамических аргументо
     const got = await p.evaluate(() => {
       const id = "x');window.__auditXss=1;//";
       DB.expenses.push({ id, date: today(), cat: 0, catId: DB.catIds[0], amount: 777.25, comment: 'review-xss', updatedAt: Date.now() });
-      showPage('stats', document.getElementById('nav-stats'));
-      setStatsTab('expenses');
+      showPage('day'); toggleDaySearch();
       const inp = document.getElementById('exp-search');
       inp.value = 'review-xss';
       renderExpenseSearch();
@@ -5880,16 +5914,16 @@ suite(1600, 'дизайн v1.86.0 — десктоп', () => {
       const box = document.querySelector('#cw-daycompare .chart-box').getBoundingClientRect();
       setStatsTab('expenses');
       const wk = document.querySelector('#cw-weekday .chart-box').getBoundingClientRect();
-      const search = document.getElementById('cw-search').getBoundingClientRect();
+      const pie = document.getElementById('cw-pie').getBoundingClientRect();
       const page = document.getElementById('page-stats').getBoundingClientRect();
       setStatsTab('overview');
       const toggles = [...document.querySelectorAll('#stats-summary .ss-toggle')].filter(t => t.offsetParent).length;
       const hidden = [...document.querySelectorAll('#stats-summary .ss-row.ss-more > *')].filter(e => !e.offsetParent).length;
-      return { boxH: box.height, boxW: box.width, wkH: wk.height, wkW: wk.width, searchW: search.width, pageW: page.width, toggles, hidden };
+      return { boxH: box.height, boxW: box.width, wkH: wk.height, wkW: wk.width, pieW: pie.width, pageW: page.width, toggles, hidden };
     });
     eq(got.boxH >= 200 && got.boxH <= 360, true, `«День за днём» ${Math.round(got.boxW)}×${Math.round(got.boxH)}`);
     eq(got.wkH===200 || Math.abs(got.wkW / got.wkH - 2.4) < 0.15 || got.wkH === 360, true, `дни недели ${Math.round(got.wkW)}×${Math.round(got.wkH)}`);
-    eq(got.searchW < got.pageW * 0.6, true, `поиск ${Math.round(got.searchW)} из ${Math.round(got.pageW)}`);
+    eq(got.pieW < got.pageW * 0.6, true, `структура ${Math.round(got.pieW)} из ${Math.round(got.pageW)}`);
     eq(got.toggles, 0, 'переключателей «ещё» на десктопе');
     eq(got.hidden, 0, 'скрытых строк сводки на десктопе');
   });
@@ -8067,7 +8101,7 @@ suite(390, 'цена покупки — экран', () => {
       showPage('day');
       currentDay = '2020-01-05'; renderDay();
       document.getElementById('qa-amount').value = '1 234,56';
-      document.getElementById('qa-cat').value = '1';
+      document.getElementById('qa-cat').value = DB.catIds[1];
       document.getElementById('qa-comment').value = 'Наушники';
       const originalForecast = _monthForecast, dates = [], count = DB.expenses.length;
       try {
@@ -8215,7 +8249,7 @@ suite(390, 'цена покупки — добавление расхода', ()
   check('кнопка заполняет обычную форму сегодняшней датой и разовостью, отмена нейтральна', async p => {
     const got = await p.evaluate(() => {
       showPage('day'); currentDay = '2020-01-05'; renderDay();
-      document.getElementById('qa-amount').value = '1 234,56'; document.getElementById('qa-cat').value = '1'; document.getElementById('qa-comment').value = 'Наушники';
+      document.getElementById('qa-amount').value = '1 234,56'; document.getElementById('qa-cat').value = DB.catIds[1]; document.getElementById('qa-comment').value = 'Наушники';
       openPurchasePrice(); setPurchasePriceKind('1');
       const count = DB.expenses.length, expectedCat = DB.catIds[1];
       document.getElementById('pp-add-btn').click();
