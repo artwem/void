@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.120.0">
+<link rel="stylesheet" href="css/app.css?v=1.121.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -262,7 +262,9 @@ if (navigator.serviceWorker) {
 <!-- PAGE: INCOME -->
 <div id="page-income" class="page">
   <div class="hdr">
-    <div class="hdr-row"><h1>Доходы</h1></div>
+    <div class="hdr-row"><h1>Доходы</h1>
+      <button type="button" class="cal-icon" id="income-find" aria-label="Поиск доходов" aria-controls="income-filters" aria-expanded="false" onclick="toggleIncomeSearch()"><svg class="st-icon" aria-hidden="true"><use href="#st-find"/></svg></button>
+    </div>
     <div class="month-nav">
       <button type="button" class="mn-btn" onclick="changeIncomeMonth(-1)" aria-label="Предыдущий месяц"><svg class="st-icon" aria-hidden="true"><use href="#st-back"/></svg></button>
       <label style="position:relative;flex:1;display:flex;align-items:center;justify-content:center;cursor:pointer" onclick="if(document.getElementById('income-month-inp').showPicker)event.preventDefault(),document.getElementById('income-month-inp').showPicker()">
@@ -277,13 +279,11 @@ if (navigator.serviceWorker) {
     <div class="s-card"><div class="s-lbl">Расходы</div><div class="s-val" id="income-expenses">0₽</div></div>
     <div class="s-card"><div class="s-lbl">Баланс</div><div class="s-val" id="income-balance">0₽</div></div>
   </div>
-  <div style="padding:8px 16px"><button class="btn" style="width:100%" onclick="openAddIncome()">+ Добавить доход</button></div>
-  <div style="padding:0 16px 8px">
-    <input id="income-search" type="search" placeholder="🔍 Поиск по доходам..." autocomplete="off"
-      style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:var(--r-sm);border:0.5px solid var(--border2);background:var(--card);color:var(--text);font-size:16px;font-family:inherit"
-      oninput="renderIncomeSearch(this.value)"/>
+  <div class="income-add"><button type="button" class="btn primary" onclick="startIncome()">+ Добавить доход</button></div>
+  <div id="income-filters" hidden onkeydown="if(event.key==='Escape') toggleIncomeSearch()">
+    <input id="income-search" type="search" aria-label="Поиск доходов за всё время" placeholder="Поиск за всё время" autocomplete="off" oninput="renderIncomeHistory()"/>
+    <div id="income-tag-filter"></div>
   </div>
-  <div id="income-tag-filter" style="padding:0 16px 8px;display:flex;flex-wrap:wrap;gap:6px"></div>
   <div class="settings-list" id="income-list"></div>
   <div class="page-end"></div>
 </div>
@@ -1033,7 +1033,7 @@ if (navigator.serviceWorker) {
   <div class="sheet">
     <button class="close-btn" onclick="closeModal('modal-income')"><svg class="ico"><use href="#i-close"/></svg></button>
     <h2 id="income-modal-title">Добавить доход</h2>
-    <div class="fgrp"><label class="flbl">Источник</label><input type="text" id="inc-source" placeholder="Зарплата, Аванс, Кешбек…"/></div>
+    <div class="fgrp"><label class="flbl">Источник</label><input type="text" id="inc-source" oninput="suggestIncomeTag(this.value)" placeholder="Зарплата, Аванс, Кешбек…"/></div>
     <div class="fgrp"><label class="flbl">Сумма, ₽</label><input type="text" id="inc-amount" placeholder="0" inputmode="decimal" oninput="formatMoneyInput(this)"/></div>
     <div class="fgrp"><label class="flbl">Дата</label><input type="date" id="inc-date"/></div>
     <div class="fgrp"><label class="flbl">Комментарий</label><input type="text" id="inc-comment" placeholder="Необязательно"/></div>
@@ -1860,7 +1860,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.120.0</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.121.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -6055,72 +6055,66 @@ function getIncomeTagColor(tagName){
   return (DB.incomeTagColors && DB.incomeTagColors[idx]) || INCOME_TAG_COLORS[idx % INCOME_TAG_COLORS.length];
 }
 
-function renderIncomeTagsInModal(){
-  const wrap = document.getElementById('inc-tag-chips');
-  if(!wrap) return;
-  wrap.innerHTML = '';
-  const tags = DB.incomeTags || [];
-  const noTag = document.createElement('span');
-  noTag.textContent = 'Без тега';
-  const noSel = !_selectedIncomeTag;
-  noTag.style.cssText = 'display:inline-flex;align-items:center;padding:4px 12px;border-radius:20px;font-size:13px;cursor:pointer;user-select:none;border:1.5px solid '+(noSel?'var(--accent)':'var(--border2)')+';color:'+(noSel?'var(--accent)':'var(--muted)');
-  noTag.onclick = () => { _selectedIncomeTag = null; renderIncomeTagsInModal(); };
-  wrap.appendChild(noTag);
-  tags.forEach(tag => {
-    const active = _selectedIncomeTag === tag;
-    const color = getIncomeTagColor(tag);
-    const chip = document.createElement('span');
-    chip.textContent = tag;
-    chip.style.cssText = 'display:inline-flex;align-items:center;padding:4px 12px;border-radius:20px;font-size:13px;cursor:pointer;user-select:none;border:1.5px solid '+(active?color:'var(--border2)')+';color:'+(active?color:'var(--text)')+';background:'+(active?color+'18':'transparent');
-    chip.onclick = () => { _selectedIncomeTag = tag; renderIncomeTagsInModal(); };
+let _incomeTagManual = false;
+function suggestIncomeTag(source){
+  if(editingIncomeId || _incomeTagManual) return;
+  const key = source.trim().toLowerCase();
+  let last;
+  for(const inc of DB.incomes){
+    if(!key || inc._deleted || (inc.source||'').trim().toLowerCase()!==key) continue;
+    if(!last || inc.date>last.date || (inc.date===last.date && (inc.updatedAt||0)>=(last.updatedAt||0))) last=inc;
+  }
+  const tag = DB.incomeTags.includes(last?.tag) ? last.tag : null;
+  if(tag===_selectedIncomeTag) return;
+  _selectedIncomeTag=tag;
+  renderIncomeTagsInModal();
+}
+
+function incomeTagButtons(id,selected,filter,choose){
+  const wrap=document.getElementById(id);
+  wrap.replaceChildren();
+  const tags=DB.incomeTags||[];
+  if(filter && !tags.length) return;
+  for(const tag of [...(filter?[null]:[]),'',...tags]){
+    const chip=document.createElement('button');
+    chip.type='button';
+    chip.textContent=tag===null?'Все':tag||'Без тега';
+    chip.setAttribute('aria-pressed',tag===selected);
+    if(tag) chip.style.setProperty('--tag-color',getIncomeTagColor(tag));
+    chip.onclick=()=>choose(tag);
     wrap.appendChild(chip);
+  }
+}
+
+function renderIncomeTagsInModal(){
+  incomeTagButtons('inc-tag-chips',_selectedIncomeTag||'',false,tag=>{
+    _incomeTagManual=true;
+    _selectedIncomeTag=tag||null;
+    renderIncomeTagsInModal();
   });
 }
 
-
-
 function renderIncomeTagChips(){
-  const wrap = document.getElementById('income-tag-filter');
-  if(!wrap) return;
-  const tags = DB.incomeTags || [];
-  if(!tags.length){ wrap.innerHTML = ''; return; }
-  wrap.innerHTML = '';
-  const allActive = !_incomeTagFilter;
-  const allChip = document.createElement('span');
-  allChip.textContent = 'Все';
-  allChip.style.cssText = 'display:inline-flex;align-items:center;padding:3px 10px;border-radius:20px;font-size:12px;cursor:pointer;user-select:none;border:1.5px solid '+(allActive?'var(--accent)':'var(--border2)')+';color:'+(allActive?'var(--accent)':'var(--muted)');
-  allChip.onclick = () => {
-    _incomeTagFilter = null;
+  incomeTagButtons('income-tag-filter',_incomeTagFilter,true,tag=>{
+    _incomeTagFilter=tag===_incomeTagFilter?null:tag;
     renderIncomeTagChips();
-    const srch = document.getElementById('income-search');
-    renderIncomeSearch(srch ? srch.value : '');
-  };
-  wrap.appendChild(allChip);
-  const noTagActive = _incomeTagFilter === '';
-  const noTagChip = document.createElement('span');
-  noTagChip.textContent = 'Без тега';
-  noTagChip.style.cssText = 'display:inline-flex;align-items:center;padding:3px 10px;border-radius:20px;font-size:12px;cursor:pointer;user-select:none;border:1.5px solid '+(noTagActive?'var(--text)':'var(--border2)')+';color:'+(noTagActive?'var(--text)':'var(--muted)');
-  noTagChip.onclick = () => {
-    _incomeTagFilter = noTagActive ? null : '';
-    renderIncomeTagChips();
-    const srch = document.getElementById('income-search');
-    renderIncomeSearch(srch ? srch.value : '');
-  };
-  wrap.appendChild(noTagChip);
-  tags.forEach(tag => {
-    const active = _incomeTagFilter === tag;
-    const color = getIncomeTagColor(tag);
-    const chip = document.createElement('span');
-    chip.textContent = tag;
-    chip.style.cssText = 'display:inline-flex;align-items:center;padding:3px 10px;border-radius:20px;font-size:12px;cursor:pointer;user-select:none;border:1.5px solid '+(active?color:'var(--border2)')+';color:'+(active?color:'var(--text)')+';background:'+(active?color+'18':'transparent');
-    chip.onclick = () => {
-      _incomeTagFilter = active ? null : tag;
-      renderIncomeTagChips();
-      const srch = document.getElementById('income-search');
-      renderIncomeSearch(srch ? srch.value : '');
-    };
-    wrap.appendChild(chip);
+    renderIncomeHistory();
   });
+}
+
+function toggleIncomeSearch(open=document.getElementById('income-filters').hidden){
+  document.getElementById('income-filters').hidden=!open;
+  const button=document.getElementById('income-find');
+  button.setAttribute('aria-expanded',open);
+  const input=document.getElementById('income-search');
+  if(open) input.focus();
+  else {
+    input.value='';
+    _incomeTagFilter=null;
+    renderIncomeTagChips();
+    renderIncomeHistory();
+    button.focus();
+  }
 }
 
 function startIncome(){
@@ -6149,98 +6143,42 @@ function renderIncome(){
   document.getElementById('income-total').innerHTML = fmtH(totalIncome);
   document.getElementById('income-expenses').innerHTML = fmtH(totalExpenses);
   const balEl = document.getElementById('income-balance');
-  balEl.innerHTML = fmtH(Math.abs(balance));
+  balEl.innerHTML = fmtH(balance);
   balEl.className = 's-val ' + (balance >= 0 ? 'ok' : 'over');
   _fitVals(document.getElementById('page-income'));
 
-  if(_incomeTagFilter !== null){
-    const srch = document.getElementById('income-search');
-    renderIncomeSearch(srch ? srch.value : '');
-    return;
-  }
-
-  const list = document.getElementById('income-list');
-  list.innerHTML = '';
-  if(!incomes.length){
-    list.innerHTML = '<div class="empty-day"><div style="font-size:28px">💰</div><p>Нет доходов за этот месяц</p></div>';
-    return;
-  }
-  // Sort by date then amount
-  const sorted = [...incomes].sort((a,b) => a.date.localeCompare(b.date) || b.amount - a.amount);
-  sorted.forEach(inc => {
-    const row = document.createElement('div');
-    row.className = 'setting-row';
-    row.style.cursor = 'pointer';
-    const tagColor = inc.tag ? getIncomeTagColor(inc.tag) : '';
-    const tagBadge = inc.tag ? `<span style="display:inline-block;font-size:10px;padding:1px 8px;border-radius:10px;background:${tagColor}18;color:${tagColor};border:1px solid ${tagColor}44;margin-top:3px">${esc(inc.tag)}</span>` : '';
-    row.innerHTML = `
-      <div style="flex:1;min-width:0">
-        <div style="font-size:14px;font-weight:500">${esc(inc.source)}</div>
-        <div style="font-size:11px;color:var(--muted)">${fmtDate(inc.date)}${inc.comment ? ' · '+esc(inc.comment) : ''}</div>
-        ${tagBadge}
-      </div>
-      <span style="font-size:15px;font-weight:600;flex-shrink:0">+${fmtH(inc.amount)}</span>
-      <button style="padding:4px 8px;background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;flex-shrink:0" onclick="editIncome(${jsArg(inc.id)},event)"><svg class="ico"><use href="#i-edit"/></svg></button>
-    `;
-    list.appendChild(row);
-  });
+  renderIncomeHistory(incomes);
 }
 
-function renderIncomeSearch(query){
-  const list = document.getElementById('income-list');
-  const q = (query||'').trim().toLowerCase();
-  if(!q && _incomeTagFilter === null){
-    renderIncome();
-    return;
+function renderIncomeHistory(monthRows){
+  const list=document.getElementById('income-list');
+  const q=document.getElementById('income-search').value.trim().toLowerCase();
+  const search=!!q || _incomeTagFilter!==null;
+  const {y,m}=currentIncomeMonth;
+  const key=monthKey(y,m);
+  const rows=search ? DB.incomes.filter(inc=>{
+    if(inc._deleted || (_incomeTagFilter!==null && (inc.tag||'')!==_incomeTagFilter)) return false;
+    return !q || [inc.source,inc.comment,inc.tag].some(v=>(v||'').toLowerCase().includes(q))
+      || String(inc.amount).includes(q.replace(',','.'));
+  }) : monthRows || DB.incomes.filter(i=>!i._deleted && i.date?.startsWith(key));
+  rows.sort((a,b)=>b.date.localeCompare(a.date) || b.amount-a.amount);
+  list.replaceChildren();
+  if(search){
+    list.innerHTML=rows.length
+      ? '<div class="income-found">Найдено за всё время: '+rows.length+'<strong>'+fmtH(rows.reduce((s,i)=>s+i.amount,0))+'</strong></div>'
+      : '<div class="empty-day">Ничего не найдено</div>';
   }
-  const all = (DB.incomes||[]).filter(inc => {
-    if(inc._deleted) return false;
-    if(_incomeTagFilter !== null){
-      if(_incomeTagFilter === '' ? !!inc.tag : inc.tag !== _incomeTagFilter) return false;
-    }
-    if(!q) return true;
-    const source = (inc.source||'').toLowerCase();
-    const comment = (inc.comment||'').toLowerCase();
-    const tag = (inc.tag||'').toLowerCase();
-    const amount = String(inc.amount);
-    return source.includes(q) || comment.includes(q) || tag.includes(q) || amount.includes(q);
-  });
-  all.sort((a,b) => b.date.localeCompare(a.date) || b.amount - a.amount);
-  list.innerHTML = '';
-  if(!all.length){
-    list.innerHTML = '<div class="empty-day"><div style="font-size:28px">🔍</div><p>Ничего не найдено</p><p>Другой запрос или тег</p></div>';
-    return;
-  }
-  // Итог по найденному
-  const totalBar = document.createElement('div');
-  totalBar.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:8px 0 4px;font-size:13px';
-  totalBar.innerHTML = `<span style="color:var(--muted)">Найдено: ${all.length}</span><span style="font-weight:700;color:var(--green)">+${fmtH(all.reduce((s,e)=>s+e.amount,0))}</span>`;
-  list.appendChild(totalBar);
-  let lastDate = null;
-  all.forEach(inc => {
-    if(inc.date !== lastDate){
-      lastDate = inc.date;
-      const sep = document.createElement('div');
-      sep.style.cssText = 'padding:6px 16px 2px;font-size:11px;color:var(--muted);font-weight:600';
-      sep.textContent = fmtDate(inc.date, {weekday:true});
-      list.appendChild(sep);
-    }
-    const row = document.createElement('div');
-    row.className = 'setting-row';
-    row.style.cursor = 'pointer';
-    const tagColor = inc.tag ? getIncomeTagColor(inc.tag) : '';
-    const tagBadge = inc.tag ? `<span style="display:inline-block;font-size:10px;padding:1px 8px;border-radius:10px;background:${tagColor}18;color:${tagColor};border:1px solid ${tagColor}44;margin-top:3px">${esc(inc.tag)}</span>` : '';
-    row.innerHTML = `
-      <div style="flex:1;min-width:0">
-        <div style="font-size:14px;font-weight:500">${esc(inc.source)}</div>
-        <div style="font-size:11px;color:var(--muted)">${fmtDate(inc.date)}${inc.comment ? ' · '+esc(inc.comment) : ''}</div>
-        ${tagBadge}
-      </div>
-      <span style="font-size:15px;font-weight:600;flex-shrink:0">+${fmtH(inc.amount)}</span>
-      <button style="padding:4px 8px;background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;flex-shrink:0" onclick="editIncome(${jsArg(inc.id)},event)"><svg class="ico"><use href="#i-edit"/></svg></button>
-    `;
+  for(const inc of rows){
+    const row=document.createElement('button');
+    row.type='button';
+    row.className='setting-row income-row';
+    row.onclick=()=>editIncome(inc.id);
+    row.innerHTML=`<span class="income-info"><span>${esc(inc.source)}</span>
+      <small>${fmtDate(inc.date)}${inc.tag?' · <b>'+esc(inc.tag)+'</b>':''}${inc.comment?' · '+esc(inc.comment):''}</small></span>
+      <strong>+${fmtH(inc.amount)}</strong>${ICO.edit}`;
+    if(inc.tag) row.querySelector('b').style.color=getIncomeTagColor(inc.tag);
     list.appendChild(row);
-  });
+  }
 }
 
 function onIncomeMonthChange(val){
@@ -6285,10 +6223,12 @@ function openAddIncome(prefill = null){
   _calendarFactContext = null;
   editingIncomeId = null;
   const data = prefill || {};
+  _incomeTagManual = data.tag != null;
   _selectedIncomeTag = data.tag || null;
   document.getElementById('income-modal-title').textContent = 'Добавить доход';
   document.getElementById('inc-delete-btn').style.display = 'none';
   document.getElementById('inc-source').value = data.source || '';
+  if(data.source) suggestIncomeTag(data.source);
   setMoneyInput('inc-amount', data.amount == null ? '' : data.amount);
   document.getElementById('inc-date').value = data.date || today();
   document.getElementById('inc-comment').value = data.comment || '';

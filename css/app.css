@@ -1024,6 +1024,22 @@ body.privacy-mode .prv *{color:transparent!important}
 #day-envelope{flex:1.35}
 #day-envelope .day-env-val{font-size:clamp(22px,6.3vw,27px)}
 #day-envelope[hidden]+.bh-cell{border:0}
+#page-income:has(#income-filters:not([hidden]))>.page-prompt{display:none}
+#income-find{order:1}
+#income-find[aria-expanded=true]{color:var(--blue);background:var(--bg);border-radius:50%}
+.income-add{display:flex;margin:0 16px 12px}
+#income-filters{margin:0 16px 12px}
+#income-search{width:100%;padding:9px 12px;border-radius:var(--r-sm);border:0.5px solid var(--border2);background:var(--card);color:var(--text);font:inherit;font-size:16px}
+#income-tag-filter:not(:empty){display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+:is(#income-tag-filter,#inc-tag-chips) button{font:inherit;font-size:13px;border-radius:20px;padding:6px 11px;background:none;border:1px solid var(--border2);color:var(--text);cursor:pointer;overflow-wrap:anywhere}
+:is(#income-tag-filter,#inc-tag-chips) button[aria-pressed=true]{color:var(--tag-color,var(--accent));border-color:currentColor;background:color-mix(in srgb,currentColor 9%,transparent)}
+.income-found{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:13px;padding:10px 12px;border-bottom:0.5px solid var(--border)}
+#income-list .income-row{font:inherit;font-size:14px;color:var(--text);padding:8px 12px;gap:8px;text-align:left}
+.income-info{flex:1;min-width:0;font-weight:500}
+.income-info>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.income-info small{color:var(--muted);font-size:11px;margin-top:2px;font-weight:400}
+.income-info b,.income-row strong{font-weight:600}
+.income-row .ico{color:var(--muted);flex:none;font-size:14px}
 #day-find{order:1}
 #day-find[aria-expanded=true]{color:var(--blue);background:var(--bg);border-radius:50%}
 #day-search{max-width:760px;margin:12px auto;padding:0 16px}
@@ -1155,10 +1171,10 @@ body.privacy-mode .prv *{color:transparent!important}
 .guide-empty small{max-width:310px;margin:auto}
 .guide-empty .guide-link{margin:8px 8px 0}
 #modal-transfer .purchase-action{width:100%;color:var(--blue)}
-#page-income:has(.page-prompt:not([hidden]))>:is(.summary-grid+div,#income-list:has(.empty-day)),
+#page-income:has(.page-prompt:not([hidden]))>.income-add,
 #page-income:has(.page-prompt:not([hidden]))>.summary-grid:has(#income-expenses[data-zero]),
 #page-stats:has(.page-prompt:not([hidden])) #stats-period,
-#page-income.no-income :is(#income-tag-filter,div:has(>#income-search)),
+#page-income.no-income :is(#income-find,#income-filters),
 #page-budget.no-budget :is(#budget-summary,#limits-head,#cat-list),
 #page-calendar.no-plans :is(#calendar-forecast,.calendar-summary,.cal-modes,.cal-tools>:not(:first-child),.cal-plot),
 #page-assets.no-assets>.total-bar,#page-assets.no-charts #assets-charts,

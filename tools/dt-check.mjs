@@ -1175,6 +1175,60 @@ for(const width of [320,390,1440]) suite(width,'Управление сцена�
   });
 });
 
+for(const width of [320,1280]) suite(width,'Доходы v1.121.0',()=>{
+  check('поиск за всё время, фильтр, возврат к месяцу и правка строки',async p=>{
+    const checks=await p.evaluate(()=>{
+      DB.incomeTags=['Работа','Премия'];
+      DB.incomes=[
+        {id:'old',source:'Фирма',amount:10.15,date:'2025-11-01',tag:'Работа',comment:'Бонус'},
+        {id:'now',source:'Фирма',amount:20,date:'2025-12-01',tag:'Премия',invId:'missing'},
+        {id:'other',source:'Возврат',amount:5,date:'2025-12-02'},
+        {id:'gone',source:'Фирма',date:'2025-12-03',tag:'Работа',_deleted:true,amount:0}
+      ];
+      DB.expenses=[{date:'2025-12-01',amount:30.15,cat:0}];
+      showPage('income');
+      onIncomeMonthChange('2025-12');
+      const q=s=>document.querySelector(s), rows=()=>document.querySelectorAll('#income-list button').length;
+      const result=[q('#income-filters').hidden,rows()===2,q('#income-balance').textContent===fmt(-5.15),
+        q('.income-row').offsetHeight<=56,document.documentElement.scrollWidth<=innerWidth];
+      q('#income-find').click();
+      q('#income-search').value='бонус';
+      q('#income-search').dispatchEvent(new Event('input'));
+      renderIncome();
+      result.push(rows()===1,q('.income-found strong').textContent===fmt(10.15));
+      q('#income-tag-filter button:last-child').click();
+      result.push(rows()===0);
+      q('#income-find').click();
+      result.push(rows()===2,q('#income-filters').hidden);
+      q('#income-list button:last-child').click();
+      q('#inc-source').value='Возврат';
+      q('#inc-source').dispatchEvent(new Event('input'));
+      saveIncome();
+      result.push(DB.incomes[1].tag==='Премия',DB.incomes[1].invId==='missing');
+      return result;
+    });
+    eq(checks.every(Boolean),true,JSON.stringify(checks));
+  });
+  check('автотег учитывает дату, удаление и ручной выбор',async p=>{
+    const checks=await p.evaluate(()=>{
+      const input=document.getElementById('inc-source');
+      const type=value=>{input.value=value;input.dispatchEvent(new Event('input'));return _selectedIncomeTag};
+      document.querySelector('.income-add button').click();
+      const result=[document.getElementById('inc-date').value==='2025-12-01',
+        type('  ФИРМА ')==='Работа',type('Возврат')===null,type('Фирма')==='Работа'];
+      document.querySelector('#inc-tag-chips button:last-child').click();
+      result.push(type('Фирма ')==='Премия');
+      document.querySelector('#inc-tag-chips button').click();
+      result.push(type('Фирма')===null);
+      closeModal('modal-income');
+      openAddIncome({source:'Возврат',tag:'Работа'});
+      result.push(type('Возврат')==='Работа');
+      return result;
+    });
+    eq(checks.every(Boolean),true,JSON.stringify(checks));
+  });
+});
+
 for(const width of [320,1280]) suite(width,'Бюджет v1.120.0',()=>{
   check('порядок групп, итоги, перерасход до копейки и смена цвета',async p=>{
     const checks=await p.evaluate(()=>{

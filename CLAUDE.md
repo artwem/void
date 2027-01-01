@@ -162,7 +162,7 @@ Each tab has a `render*()` function called after any data change:
 | (nav) | `═══ nav.js ═══` | Tab switching, month/day navigation, sync widget header |
 | Budget | `═══ budget.js ═══` | Categories grouped by color, limits editor (⌀-hints), progress bars |
 | Day | `═══ day.js ═══` | Daily expense list, quick add, all template buttons, expense search under the magnifier |
-| Income | `═══ income.js ═══` | Income sources, monthly balance, tag filter |
+| Income | `═══ income.js ═══` | Monthly income, expenses and signed balance. All-time search and tag filter under the magnifier. Since v1.121.0 new entries suggest the latest live source tag until manual selection. Preserve calendar tags, edits and explicit investment links |
 | Аналитика | `═══ stats.js ═══` | Chart.js graphs, «День за днём», renderExpenseSearch for Day, annual report page |
 | Assets | `═══ assets.js ═══` | Bank accounts, credit cards, savings chart, history, deposits, investments |
 | Forecast | `═══ calc.js ═══` | Compound interest / savings forecast calculator |
