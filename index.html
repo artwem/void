@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.116.0">
+<link rel="stylesheet" href="css/app.css?v=1.117.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -279,13 +279,6 @@ if (navigator.serviceWorker) {
   </div>
   <div class="page-end"></div>
 </div>
-<dialog id="sc-preview" aria-label="Предпросмотр аналитики" oncancel="event.preventDefault();screenView(false)">
-  <div class="sc-top">
-    <button type="button" class="sc-return" onclick="screenView(false)">‹ К настройке</button>
-    <b>Просмотр</b>
-    <button type="button" class="sc-done" onclick="saveScreens()">Готово</button>
-  </div>
-</dialog>
 <div id="page-stats" class="page">
   <div class="hdr hdr-row"><h1>Аналитика</h1><button type="button" class="cal-icon quick-theme" aria-label="Сменить тему" onclick="settingsTheme();renderCurrentPage()"><svg class="st-icon" aria-hidden="true"><use href="#st-moon"/></svg></button><button type="button" class="cal-icon app-gear" onclick="showPage('settings',document.getElementById('nav-settings'))" aria-label="Настройки"><svg class="ico"><use href="#i-gear"/></svg></button></div>
   <div id="stats-controls">
@@ -757,9 +750,9 @@ if (navigator.serviceWorker) {
           </button>
         </div>
       </section>
-      <section id="st-screens" data-group="1" data-icon="layout" data-keys="экраны экранов переставить скрыть показать расположение виджеты блоки карточки" hidden>
-        <h2 hidden>Настройка экранов</h2>
-        <p hidden>Видимость и порядок блоков</p>
+      <section id="st-screens" data-group="1" data-icon="layout" data-keys="экраны экранов видимость скрыть показать виджеты блоки карточки" hidden>
+        <h2>Настройка экранов</h2>
+        <p class="st-note">Видимость блоков сохраняется на этом устройстве для любой ширины экрана.</p>
         <div id="screen-editor"></div>
       </section>
       <section data-group="2" data-icon="bell" data-keys="push пуш порог" hidden>
@@ -1833,7 +1826,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.116.0</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.117.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -2794,7 +2787,6 @@ let _calcBack = 'assets';
 function openInCalc(p){ _calcPrefill = p || null; showPage('calc'); }
 
 function showPage(name,btn){
-  closeStatsPreview();
   const navs = Array.from(document.querySelectorAll('.nav-btn'));
   const prevIdx = navs.findIndex(b => b.classList.contains('active'));
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active','slide-l','slide-r'));
@@ -3248,7 +3240,6 @@ function renderKinds(){
 }
 
 function renderBudget(){
-  resetScreen('budget');
   const {y,m} = currentMonth;
   document.getElementById('month-label').textContent = MONTHS_RU[m]+' '+y;
   syncBudgetMonthInput();
@@ -3418,7 +3409,7 @@ function renderBudget(){
       progressBar.style.display = 'none';
     }
   }
-  arrangeScreen('budget');
+  applyVisibility('budget');
 }
 
 function makeCatRow(i, spent, lim, totalLimit, inGroup){
@@ -4223,7 +4214,7 @@ function _renderCalOverview(fc,month){
     <span class="s-lbl">${title}</span><span class="s-val">${n==null?'—':fmtH(n)}</span></button>`;
   const late = fc.overdue.length;
   document.getElementById('cal-overview').innerHTML = `
-    <div class="summary-grid cal-tiles">
+    <div id="calendar-forecast"><div class="summary-grid cal-tiles">
       ${tile(fc.balance.b?.approximate && !fc.balance.fix?'Сейчас ≈':'Сейчас',fc.balance.cash,'openCalSettings(true)')}
       ${tile(last && last.date===fc.end && _calAddDays(last.date,1).startsWith(month)?'На '+fmtDate(last.date):'Конец месяца',last?.close,jump(last),last?.risk)}
       ${tile(min?'Мин. · '+fmtDate(min.date).split(' ').slice(0,2).join(' '):'Минимум',min?.close,jump(min),min?.risk)}
@@ -4233,17 +4224,16 @@ function _renderCalOverview(fc,month){
     ${fc.balance.cash==null?'<button type="button" class="cal-warning" onclick="openCalSettings(true)">Укажите остаток для прогноза ›</button>':''}
     ${bad?`<button type="button" class="cal-warning ${bad.risk}" onclick="${jump(bad)}">${fmtDate(bad.date)} · ${bad.close<0?'Отрицательный остаток':bad.short?'Может не хватить до поступлений':'Ниже подушки'} ›</button>`:''}
     ${late?`<label class="cal-check"><input type="checkbox" ${_calLate?'checked':''} onchange="_calLate=this.checked;renderCalendar()">Учесть сегодня просроченные планы (${late})</label>`:''}
-    ${customScreen('calendar')?'<div id="calendar-tools">':''}<div class="spec-seg cal-modes">${['По планам','С повседневными'].map((t,i)=>`<button type="button" aria-pressed="${fc.daily===!!i}" class="${fc.daily===!!i?'on':''}" onclick="uiSet('calDaily',${i});renderCalendar()">${t}</button>`).join('')}</div>
+    </div><div id="calendar-tools"><div class="spec-seg cal-modes">${['По планам','С повседневными'].map((t,i)=>`<button type="button" aria-pressed="${fc.daily===!!i}" class="${fc.daily===!!i?'on':''}" onclick="uiSet('calDaily',${i});renderCalendar()">${t}</button>`).join('')}</div>
     <div class="cal-tools">
       <button type="button" onclick="showPage('whatif')">Что если? ›</button>
       <button type="button" onclick="openCalSettings()">${uiGet('calRate','')===''?'Авто':'Вручную'} · ${fmtH(fc.rate(month))}/день</button>
       ${last?`<button type="button" aria-expanded="${_calGraphOpen}" onclick="_calGraphOpen=!_calGraphOpen;renderCalendar()">График ${_calGraphOpen?'⌃':'⌄'}</button>`:`<span>Прогноз до ${fmtDate(fc.end)}</span>`}
     </div>
-    ${last && _calGraphOpen?_calGraph(rows,fc.cushion):''}${customScreen('calendar')?'</div>':''}`;
+    ${last && _calGraphOpen?_calGraph(rows,fc.cushion):''}</div>`;
 }
 
 function renderCalendar(){
-  resetScreen('calendar');
   // Этот рендер уже обновляет индикатор. Повторный заменил бы кнопку под фокусом.
   clearTimeout(_calTimer);
   if(!_calendarView) _calendarView = {y:currentMonth.y,m:currentMonth.m};
@@ -4296,11 +4286,13 @@ function renderCalendar(){
   document.getElementById('cal-detail').innerHTML = _calDetail(row,fc);
   const selectedEvents = [...(byDate[_calendarSelectedDate] || []),...(row?.inside.filter(e=>e.late)||[])];
   document.getElementById('calendar-day-list').innerHTML = selectedEvents.length ? selectedEvents.map(event => {
+    const repeat=event.planId && _calendarPlan(event.planId)?.repeat;
+    const group=event.type==='expense' && (event.system || (repeat && repeat!=='none'))?'repeats':'events';
     const ci = (DB.catIds||[]).indexOf(event.catId);
     const source = event.late ? 'Просрочено · '+fmtDate(event.date) : event.duplicate ? 'Возможный дубль' :
       event.matched ? 'Совпадает с операцией' : event.kind==='fact' ? 'Внесено заранее' : event.system ? ({split:'Сплит',grace:'Грейс',deposit:'Вклад'}[event.kind] || 'Системное событие') :
       event.confirmed ? 'Внесено' : event.type === 'expense' ? (DB.categories[ci] || 'Без категории') : (event.tag || 'План');
-    return '<button type="button" class="calendar-event' + (event.duplicate ? ' duplicate' : '') + '" data-kind="' + esc(event.kind || 'plan') + '" data-event-key="' + esc(event.key) + '"' +
+    return '<button type="button" data-event-group="' + group + '" class="calendar-event' + (event.duplicate ? ' duplicate' : '') + '" data-kind="' + esc(event.kind || 'plan') + '" data-event-key="' + esc(event.key) + '"' +
       ' onclick="' + _calendarEventAction(event) + '">' +
       '<span class="calendar-event-mark" style="--event-color:' + esc(_calendarEventColor(event)) + '">' +
       (event.system ? '<svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg>' : '') + '</span>' +
@@ -4308,18 +4300,7 @@ function renderCalendar(){
       '<span class="calendar-event-source">' + esc(source + (_isOneoff(event)?' · Разовая':'')) + '</span></span>' +
       '<span class="calendar-event-amount">' + fmtH(event.confirmed ? _calendarFact(event).amount : event.amount) + '</span></button>';
   }).join('') : '<div class="calendar-empty-day">Нет событий</div>';
-  if(customScreen('calendar')){
-    const list=document.getElementById('calendar-day-list');
-    const repeats=document.createElement('div');
-    repeats.id='calendar-repeats';
-    repeats.className='calendar-day-list';
-    list.after(repeats);
-    [...list.querySelectorAll('.calendar-event')].forEach((el,i)=>{
-      const event=selectedEvents[i], repeat=event.planId && _calendarPlan(event.planId)?.repeat;
-      if(event.type==='expense' && (event.system || (repeat && repeat!=='none'))) repeats.append(el);
-    });
-    arrangeScreen('calendar');
-  }
+  applyVisibility('calendar');
   _fitVals(document.getElementById('page-calendar'));
 }
 
@@ -5654,7 +5635,7 @@ function renderDayGuide(entries){
 }
 
 function renderDay(){
-  arrangeScreen('day');
+  applyVisibility('day');
   renderQuickAdd();
   // Шапку обновляем всегда — иначе при активном фильтре висит итог чужого дня
   const calInp = document.getElementById('day-cal-input');
@@ -7563,11 +7544,6 @@ const statsSections={
 let statsTab=uiGet('statsTab','overview');
 if(!Object.hasOwn(statsSections,statsTab)) statsTab='overview';
 function setStatsTab(tab){
-  if(statsPreview.open){
-    screenStatsTab=tab;
-    renderStatsPreview();
-    return;
-  }
   statsTab=tab;
   uiSet('statsTab',tab);
   renderStats();
@@ -7578,21 +7554,18 @@ function layoutStats(tab,rows){
   const panels=document.getElementById('stats-panels'), columns=statsSections[tab];
   const ids=columns.flat();
   const signature=tab+JSON.stringify(rows);
-  const order=rows.map(r=>r.id).filter(id=>ids.includes(id));
   const visible=new Set(rows.filter(r=>r.on && ids.includes(r.id)).map(r=>r.id));
   if(panels.dataset.layout===signature) return visible;
   panels.dataset.layout=signature;
-  const custom=order.join()!==ids.join();
   const containers=columns.map(()=>document.createElement('div'));
-  panels.classList.toggle('ordered',custom);
-  const nodes=new Map(rows.map(({id})=>[id,document.querySelector(screenCatalog.stats.blocks[id][2])]));
-  panels.replaceChildren(...(custom?[]:containers));
-  for(const id of order){
+  const nodes=new Map(rows.map(({id})=>[id,document.querySelector(screenCatalog.stats.blocks[id][1])]));
+  panels.replaceChildren(...containers);
+  for(const id of ids){
     const node=nodes.get(id);
     node.hidden=!visible.has(id);
-    (custom?panels:containers[columns[0].includes(id)?0:1]).append(node);
+    containers[columns[0].includes(id)?0:1].append(node);
   }
-  for(const [id,node] of nodes) if(!order.includes(id)){
+  for(const [id,node] of nodes) if(!ids.includes(id)){
     node.hidden=true;
     panels.append(node);
   }
@@ -7668,8 +7641,8 @@ function statShares(title,items,label,limit=Infinity){
   return '<b>'+title+'</b>'+(rows.slice(0,limit).join('')||'<p>Нет операций за период</p>')+more;
 }
 function renderStats(){
-  const tab=statsPreview.open?screenStatsTab:statsTab;
-  const visible=layoutStats(tab,statsPreview.open?draftScreens().stats:screenSaved.stats);
+  const tab=statsTab;
+  const visible=layoutStats(tab,screenSaved.stats);
   const expense=DB.expenses.some(e=>!e._deleted), income=DB.incomes.some(i=>!i._deleted);
   const empty=tab==='income'?!income:tab==='expenses'?!expense:!expense && !income;
   const prompts={
@@ -8820,7 +8793,6 @@ function _renderFxTotal(totalRub){
 }
 
 function renderAssets(){
-  resetScreen('assets');
   const allBanks = getAllBanks();
   const noAssets=!['assets','deposits','investments','credits'].some(key=>DB[key]?.some(x=>!x._deleted));
   const assetsPage=document.getElementById('page-assets');
@@ -9007,7 +8979,7 @@ function renderAssets(){
     tglRow.addEventListener('click', ()=>{ _showZeroBanks = !_showZeroBanks; uiSet('showZeroBanks', _showZeroBanks?'1':'0'); renderAssets(); });
     list.appendChild(tglRow);
   }
-  arrangeScreen('assets');
+  applyVisibility('assets');
   // Chart — общие серии (carry-forward, вклады до дня закрытия)
   const {dates: allDates, bankSeries: rawBankSeries, depSeries: rawDepSeries, invSeries: rawInvSeries} = _buildAssetSeries();
   // Тумблер «снимки / месяц / год» — влияет только на график, история ниже
@@ -11139,320 +11111,110 @@ let stActive=stPage.querySelector('#sync-guide').closest('section'), stScroll=0,
 
 // Настройка экранов. Ключи блоков стабильны, позиции и подписи могут меняться.
 const screenCatalog={
-  day:{name:'День',key:'Расходы за день · 1 460 ₽',action:'Добавить расход',anchor:'#quick-entry',blocks:{
-    templates:['Шаблоны','Кофе 180 ₽ · Метро 65 ₽','#day-templates']
+  day:{name:'День',blocks:{
+    templates:['Шаблоны','#day-templates']
   }},
-  budget:{name:'Бюджет',key:'Остаток на месяц · 21 460 ₽',action:'Изменить лимиты',anchor:'#budget-progress-bar',blocks:{
-    envelope:['Дневной конверт','На сегодня доступно 2 380 ₽','#budget-envelope'],
-    forecast:['Прогноз','К концу месяца останется 13 200 ₽','#budget-forecast'],
-    reserve:['Обязательные','Осталось оплатить 5 000 ₽','#budget-obl-row'],
-    purchase:['Цена покупки','Оценить влияние на бюджет','#open-purchase-price-budget'],
-    limits:['Лимиты','Продукты · 18 540 из 25 000 ₽','#limits-head,#cat-list',74]
+  budget:{name:'Бюджет',blocks:{
+    envelope:['Дневной конверт','#budget-envelope'],
+    forecast:['Прогноз','#budget-forecast'],
+    reserve:['Обязательные','#budget-obl-row'],
+    purchase:['Цена покупки','#open-purchase-price-budget'],
+    limits:['Лимиты','#limits-head .sec-title,#cat-list']
   }},
   stats:{name:'Аналитика',blocks:{
-    summary:['Финансовая сводка','','#cw-summary'],
-    daily:['День за днём','','#cw-daycompare'],
-    forecast:['Прогноз расходов','','#cw-forecast'],
-    cushion:['Финансовая подушка','','#cw-cushion'],
-    search:['Поиск по тратам','','#cw-search'],
-    pie:['Структура','','#cw-pie'],
-    categories:['По категориям','','#cw-categories'],
-    groups:['По группам и график расходов','','#cw-grouped'],
-    weekday:['Дни недели','','#cw-weekday'],
-    trend:['Динамика доходов','','#cw-income'],
-    sources:['Источники','','#cw-sources'],
-    tags:['Доходы по тегам','','#income-tags-chart-wrap']
+    summary:['Финансовая сводка','#cw-summary'],
+    daily:['День за днём','#cw-daycompare'],
+    forecast:['Прогноз расходов','#cw-forecast'],
+    cushion:['Финансовая подушка','#cw-cushion'],
+    search:['Поиск по тратам','#cw-search'],
+    pie:['Структура','#cw-pie'],
+    categories:['По категориям','#cw-categories'],
+    groups:['По группам и график расходов','#cw-grouped'],
+    weekday:['Дни недели','#cw-weekday'],
+    trend:['Динамика доходов','#cw-income'],
+    sources:['Источники','#cw-sources'],
+    tags:['Доходы по тегам','#income-tags-chart-wrap']
   }},
-  assets:{name:'Накопления',key:'Всего активов · 246 000 ₽',action:'Внести снимок',anchor:'#total-fx',blocks:{
-    charts:['Динамика накоплений','За полгода +42 000 ₽','#assets-charts','line'],
-    accounts:['Счета','На двух счетах 56 000 ₽','#accounts-head,#assets-list'],
-    credits:['Кредиты','Остаток долга 30 000 ₽','#credits-sec-hdr,#credits-list'],
-    deposits:['Вклады','До 15 марта · 150 000 ₽','#deposits-link'],
-    investments:['Инвестиции','Брокерский счёт · 70 000 ₽','#investments-link']
+  assets:{name:'Накопления',blocks:{
+    charts:['Динамика накоплений','#assets-charts'],
+    accounts:['Счета','#assets-list > :not([data-asset-group])'],
+    credits:['Кредиты','#credits-sec-hdr,#credits-list'],
+    deposits:['Вклады','#deposits-link,[data-asset-group="deposits"]'],
+    investments:['Инвестиции','#investments-link,[data-asset-group="investments"]']
   }},
-  calendar:{name:'Планы',key:'Выбранный день · 28 декабря',action:'Добавить план',anchor:'.calendar-layout',blocks:{
-    forecast:['Прогноз','На 31 декабря · 13 200 ₽','#cal-overview'],
-    tools:['Инструменты прогноза','Что если? · График · Режим расчёта','#calendar-tools'],
-    totals:['Итоги месяца','Поступления 95 000 ₽ · Платежи 62 000 ₽','.calendar-summary'],
-    events:['События','28 декабря · Интернет 700 ₽','#calendar-day-list'],
-    repeats:['Повторяющиеся платежи','29 декабря · Кредит 5 500 ₽','#calendar-repeats']
+  calendar:{name:'Планы',blocks:{
+    forecast:['Прогноз','#calendar-forecast'],
+    tools:['Инструменты прогноза','#calendar-tools'],
+    totals:['Итоги месяца','.calendar-summary'],
+    events:['Остальные события','[data-event-group="events"],.calendar-empty-day'],
+    repeats:['Повторяющиеся платежи','[data-event-group="repeats"]']
   }}
 };
 const screenSection=document.getElementById('st-screens'), screenEditor=document.getElementById('screen-editor');
-const screenStorage=()=>stWide.matches?'voidScreensDesktop':'voidScreensMobile';
-function screenDefaults(page){
-  return Object.keys(screenCatalog[page].blocks).map(id=>({id,on:true}));
-}
+const screenStorage='voidScreenVisibility';
 function readScreens(){
-  let saved;
-  try{ saved=JSON.parse(uiGet(screenStorage(),'{}')); }catch(_){}
-  const result={expanded:saved?.expanded===true};
-  for(const page of Object.keys(screenCatalog)){
-    const remaining=new Set(Object.keys(screenCatalog[page].blocks)), rows=[];
-    if(Array.isArray(saved?.[page])) for(const row of saved[page]){
-      const id=page==='stats' && row?.id==='accuracy'?'forecast':row?.id;
-      if(remaining.delete(id)) rows.push({id,on:row.on!==false});
-    }
-    result[page]=rows.concat([...remaining].map(id=>({id,on:true})));
+  function read(key){
+    try{
+      const data=JSON.parse(uiGet(key,'null'));
+      if(data && typeof data==='object' && !Array.isArray(data)) return data;
+    }catch(_){}
   }
-  return result;
-}
-let screenSaved=readScreens(), screenDraft={}, screenPage='day', screenPreview=false;
-function customScreen(page){
-  const keys=Object.keys(screenCatalog[page].blocks);
-  return screenSaved[page].some((r,i)=>!r.on || r.id!==keys[i]);
-}
-
-// Переносим сами узлы с обработчиками. Закладки возвращают исходную вложенность
-// перед перерисовкой динамических блоков и при смене ширины.
-const screenLayouts=new Map();
-function resetScreen(page){
-  const layout=screenLayouts.get(page);
-  if(!layout) return;
-  for(const [marker,node] of layout.places) marker.replaceWith(node);
-  layout.grid.remove();
-  layout.root.classList.remove('screen-custom');
-  layout.root.querySelector('#calendar-repeats')?.remove();
-  screenLayouts.delete(page);
-}
-function arrangeScreen(page){
-  if(!customScreen(page) || screenLayouts.has(page)) return;
-  const root=document.getElementById('page-'+page), {anchor,blocks}=screenCatalog[page];
-  const grid=document.createElement('div'), places=[];
-  screenLayouts.set(page,{root,grid,places});
-  grid.className='screen-grid';
-  root.classList.add('screen-custom');
-  root.querySelector(anchor).after(grid);
-  function transfer(node,into){
-    const marker=document.createComment('block');
-    node.before(marker);
-    places.push([marker,node]);
-    into.append(node);
-  }
-  for(const {id,on} of screenSaved[page]){
-    const [title,,selector]=blocks[id], nodes=[...root.querySelectorAll(selector)];
-    if(!nodes.length) continue;
-    const block=document.createElement('div');
-    block.dataset.block=id;
-    block.hidden=!on;
-    grid.append(block);
-    for(const node of nodes){
-      if(!on && node.id==='accounts-head'){
-        transfer(node,grid);
-        grid.prepend(node);
-      }else transfer(node,block);
-    }
-    if(page==='assets' && ['deposits','investments'].includes(id)){
-      const rows=root.querySelectorAll('[data-asset-group="'+id+'"]');
-      if(rows.length){
-        const list=document.createElement('div');
-        list.className='settings-list';
-        block.append(list);
-        for(const row of rows) transfer(row,list);
+  const saved=read(screenStorage);
+  // Приоритет мобильной настройки только для явно заданных блоков.
+  const sources=saved?[saved]:[read('voidScreensMobile'),read('voidScreensDesktop')].filter(Boolean);
+  const result={expanded:sources.find(s=>typeof s.expanded==='boolean')?.expanded===true};
+  for(const [page,{blocks}] of Object.entries(screenCatalog)){
+    const flags=new Map();
+    for(const source of sources){
+      if(!Array.isArray(source[page])) continue;
+      for(const row of source[page]){
+        const id=page==='stats' && row?.id==='accuracy'?'forecast':row?.id;
+        if(typeof row?.on==='boolean' && !flags.has(id)) flags.set(id,row.on);
       }
     }
-    if(page==='calendar' && ['events','repeats'].includes(id)){
-      if(!nodes[0].children.length) block.hidden=true;
-      else block.insertAdjacentHTML('afterbegin','<div class="chart-title">'+title+'</div>');
+    result[page]=Object.keys(blocks).map(id=>({id,on:flags.get(id)??true}));
+  }
+  if(!saved && sources.length) uiSet(screenStorage,JSON.stringify(result));
+  return result;
+}
+const screenSaved=readScreens();
+function applyVisibility(page){
+  const root=document.getElementById('page-'+page);
+  for(const {id,on} of screenSaved[page]){
+    for(const node of root.querySelectorAll(screenCatalog[page].blocks[id][1]))
+      node.classList.toggle('block-off',!on);
+  }
+  if(page==='budget'){
+    const metrics=root.querySelector('#budget-days-row');
+    metrics.hidden=!metrics.querySelector('.bh-cell:not(.block-off)');
+  }
+}
+function toggleBlock(button,page,id){
+  const item=id==='expanded'?screenSaved:screenSaved[page].find(r=>r.id===id);
+  const key=id==='expanded'?'expanded':'on';
+  item[key]=!item[key];
+  const json=JSON.stringify(screenSaved);
+  uiSet(screenStorage,json);
+  if(uiGet(screenStorage)!==json){
+    item[key]=!item[key];
+    return toast('Не удалось сохранить настройки');
+  }
+  button.setAttribute('aria-checked',item[key]);
+  button.querySelector('.sw-track').classList.toggle('on',item[key]);
+}
+function renderScreenSettings(){
+  screenEditor.innerHTML=Object.entries(screenCatalog).map(([page,{name,blocks}])=>{
+    function toggle(id,label,on){
+      return `<button type="button" class="setting-row" role="switch" aria-checked="${on}" data-keys="${name}"
+        id="visibility-${page}-${id}" onclick="toggleBlock(this,'${page}','${id}')">
+        <span class="setting-label">${esc(label)}</span><span class="sw-track${on?' on':''}"><span class="sw-thumb"></span></span></button>`;
     }
-    if(!on && id==='limits') grid.insertAdjacentHTML('afterbegin','<button type="button" class="btn" onclick="openLimitEditor()">Изменить лимиты</button>');
-  }
+    return `<h3 class="st-cap">${name}</h3><div class="settings-list" role="group" aria-label="${name}">
+      ${screenSaved[page].map(({id,on})=>toggle(id,blocks[id][0],on)).join('')}
+      ${page==='day'?toggle('expanded','Показывать все шаблоны',screenSaved.expanded):''}</div>`;
+  }).join('');
 }
-stWide.addEventListener('change',()=>{
-  for(const page of screenLayouts.keys()) resetScreen(page);
-  screenSaved=readScreens();
-  if(currentPage==='settings' && stActive===screenSection) renderScreenEditor();
-  const render={day:renderDay,budget:renderBudget,stats:renderStats,assets:renderAssets,calendar:renderCalendar};
-  render[currentPage]?.();
-});
-const statsPreview=document.getElementById('sc-preview');
-let screenStatsTab=statsTab;
-function startScreenEditor(index){
-  screenStatsTab=statsTab;
-  screenDraft={};
-  screenPage=Object.keys(screenCatalog)[index] || 'day';
-  screenView(false);
-}
-function draftScreens(){
-  return screenDraft[screenStorage()]??=readScreens();
-}
-function screenRows(){
-  const draft=draftScreens();
-  if(screenPage!=='stats') return draft[screenPage];
-  const ids=statsSections[screenStatsTab].flat();
-  return draft.stats.filter(r=>ids.includes(r.id));
-}
-// Показываем саму страницу с её графиками, сохраняя единственный набор DOM-id.
-function renderStatsPreview(){
-  const page=document.getElementById('page-stats');
-  if(!statsPreview.open){
-    statsPreview.append(page);
-    page.querySelector('.hdr-row').append(document.getElementById('sync-widget'));
-    page.classList.add('active');
-    statsPreview.showModal();
-  }
-  renderStats();
-  for(const node of page.querySelectorAll(':scope > :not(#stats-controls),#stats-period,#stats-tabs button:last-child')) node.inert=true;
-  _fitVals(page);
-  statsPreview.scrollTop=0;
-}
-function closeStatsPreview(){
-  if(!statsPreview.open) return;
-  const page=document.getElementById('page-stats');
-  statsPreview.close();
-  document.getElementById('fab').before(document.getElementById('sync-widget'));
-  page.classList.remove('active');
-  for(const node of page.querySelectorAll(':scope > [inert],#stats-period,#stats-tabs button:last-child')) node.inert=false;
-  statsPreview.after(page);
-  screenPreview=false;
-}
-function screenView(preview){
-  if(!preview) closeStatsPreview();
-  screenPreview=preview;
-  renderScreenEditor();
-  window.scrollTo(0,0);
-}
-function screenTile([name,desc,,graph]){
-  let plot='';
-  if(graph==='bars') plot='<div class="sc-bars">'+[35,63,44,21,80,54,30,57,79,40,65,98,27,51].map(h=>'<i style="height:'+h+'%"></i>').join('')+'</div>';
-  else if(graph==='line') plot='<svg class="sc-line" viewBox="0 0 300 65" preserveAspectRatio="none"><path d="M0 58L60 43 120 48 180 24 240 30 300 4" stroke="var(--green)" stroke-width="3" fill="none"/></svg>';
-  else if(graph) plot='<div class="sc-meter"><i style="width:'+graph+'%"></i></div>';
-  return '<div class="sc-tile"><b>'+name+'</b><small class="prv">'+desc+'</small>'+plot+'</div>';
-}
-function renderScreenEditor(){
-  const {name,blocks,key,action}=screenCatalog[screenPage], rows=screenRows(), visible=rows.filter(r=>r.on);
-  const icon=id=>'<svg class="st-icon" aria-hidden="true"><use href="#st-'+id+'"/></svg>';
-  const head=`<div class="sc-top"><button type="button" class="dt-hide" aria-label="Назад" onclick="${screenPreview?'screenView(false)':'settingsBack()'}">${icon('back')}</button>
-    <h2>${screenPreview?name:'Настройка экранов'}</h2><button type="button" class="sc-done" onclick="saveScreens()">Готово</button></div>`;
-  if(screenPreview && screenPage==='stats') return renderStatsPreview();
-  const stats=screenPage==='stats';
-  const tabs=stats?Object.keys(statsSections).map((tab,i)=>
-    `<button type="button" aria-pressed="${tab===screenStatsTab}" onclick="screenStatsTab='${tab}';renderScreenEditor()">${document.querySelectorAll('#stats-tabs button')[i].textContent}</button>`
-  ).join(''):'';
-  if(screenPreview){
-    screenEditor.innerHTML=head+`<button type="button" class="sc-return" onclick="screenView(false)">Вернуться к настройке</button>
-      <div class="sc-sample"><small>Пример экрана</small><div class="sc-tile"><strong class="prv">${key}</strong><b>${action}</b></div>
-      ${visible.map(r=>screenTile(blocks[r.id])).join('')}</div>`;
-    return;
-  }
-  screenEditor.innerHTML=head+`<div class="sc-controls">
-    <select aria-label="Экран" onchange="screenPage=this.value;renderScreenEditor()">${Object.entries(screenCatalog).map(([id,s])=>'<option value="'+id+'" '+(id===screenPage?'selected':'')+'>'+s.name+'</option>').join('')}</select>
-    <button type="button" onclick="screenView(true)">${icon('eye')} Посмотреть</button></div>
-    ${stats?`<div class="seg sc-tabs" role="group" aria-label="Вкладка аналитики">${tabs}</div>
-      <p class="st-note">Порядок и видимость блоков меняются только на выбранной вкладке. «Отчёты» открывают отдельный экран.</p>`:''}
-    ${screenPage==='day'?`<label class="sc-label">Показывать все шаблоны<input type="checkbox" id="day-expanded" ${screenDraft[screenStorage()].expanded?'checked':''} onchange="screenDraft[screenStorage()].expanded=this.checked"></label>`:''}
-    <div class="sc-label">${stWide.matches?'Компьютер':'Телефон'}<span aria-live="polite">Видно ${visible.length} из ${rows.length}</span></div>
-    <div class="sc-cards">${rows.map(({id,on},i)=>{
-      const block=blocks[id];
-      return `<div class="sc-unit">
-        <button type="button" class="sc-handle" aria-label="Переместить ${block[0]}" aria-expanded="false" title="Перетащите или нажмите для перемещения" onpointerdown="screenGrab(event,${i})" onclick="screenSteps(this,${i})" onkeydown="screenStep(event,${i})">
-          <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">${[4,10,16].map(y=>'<circle cx="7" cy="'+y+'" r="1.55"/><circle cx="13" cy="'+y+'" r="1.55"/>').join('')}</svg></button>
-        ${on && !stats?screenTile(block):'<span>'+block[0]+'</span>'}
-        <button type="button" role="switch" aria-label="${block[0]}" aria-checked="${on}" onclick="screenToggle(${i})"><i></i></button></div>`;
-    }).join('')}</div>
-    <p class="st-note">Перетащите блок за точки или нажмите на них. ${stats?'«Посмотреть» откроет Аналитику с вашими данными.':'Основные суммы и действия всегда видны. Карточки показывают примеры.'} Настройки сохраняются только в этом браузере, отдельно для телефона и компьютера.</p>
-    <button type="button" class="sc-return" onclick="restoreScreen()">Восстановить стандартный вид${stats?" вкладки":""}</button>`;
-}
-function screenToggle(i){
-  const row=screenRows()[i];
-  row.on=!row.on;
-  renderScreenEditor();
-  screenEditor.querySelectorAll('[role=switch]')[i].focus({preventScroll:true});
-}
-// В старом плоском списке вкладки могли чередоваться. Заменяем только их собственные позиции.
-function replaceStatsRows(rows){
-  const draft=draftScreens(), ids=statsSections[screenStatsTab].flat();
-  let i=0;
-  draft.stats=draft.stats.map(row=>ids.includes(row.id)?rows[i++]:row);
-}
-function screenMove(i,j){
-  const rows=screenRows();
-  if(j<0 || j>=rows.length || i===j) return;
-  rows.splice(j,0,rows.splice(i,1)[0]);
-  if(screenPage==='stats') replaceStatsRows(rows);
-  renderScreenEditor();
-  screenEditor.querySelectorAll('.sc-handle')[j].focus();
-}
-function screenStep(e,i){
-  if(e.key!=='ArrowUp' && e.key!=='ArrowDown') return;
-  e.preventDefault();
-  screenMove(i,i+(e.key==='ArrowUp'?-1:1));
-}
-function screenSteps(button,i){
-  const open=button.getAttribute('aria-expanded')==='true';
-  screenEditor.querySelector('.sc-steps')?.remove();
-  screenEditor.querySelector('[aria-expanded=true]')?.setAttribute('aria-expanded','false');
-  if(open) return;
-  button.setAttribute('aria-expanded','true');
-  button.parentNode.insertAdjacentHTML('beforeend',`<div class="sc-steps">
-    <button type="button" ${!i?'disabled':''} onclick="screenMove(${i},${i-1})">↑ Выше</button>
-    <button type="button" ${i===screenRows().length-1?'disabled':''} onclick="screenMove(${i},${i+1})">↓ Ниже</button></div>`);
-}
-function screenGrab(e,i){
-  if(e.button!==0 || !e.isPrimary) return;
-  const handle=e.currentTarget, unit=handle.parentNode, cards=[...unit.parentNode.children];
-  const y=e.clientY, start=scrollY;
-  let j=i, pointer=y, frame=0;
-  handle.setPointerCapture(e.pointerId);
-  function drag(){
-    if(!unit.isConnected) return;
-    const edge=innerHeight-(stWide.matches?48:112);
-    if(pointer<60 || pointer>edge) window.scrollBy(0,pointer<60?-9:9);
-    unit.style.transform='translateY('+(pointer-y+scrollY-start)+'px)';
-    cards[j].style.boxShadow='';
-    j=i;
-    cards.forEach((card,k)=>{
-      if(k===i) return;
-      const r=card.getBoundingClientRect();
-      if(k<i && pointer<r.bottom) j=Math.min(j,k);
-      if(k>i && pointer>r.top) j=k;
-    });
-    if(i!==j) cards[j].style.boxShadow='inset 0 '+(j<i?3:-3)+'px var(--green)';
-    frame=requestAnimationFrame(drag);
-  }
-  handle.onpointermove=v=>{
-    pointer=v.clientY;
-    if(frame || Math.abs(pointer-y)<5) return;
-    unit.classList.add('sc-moving');
-    drag();
-  };
-  handle.onpointerup=handle.onpointercancel=handle.onlostpointercapture=v=>{
-    handle.onpointermove=handle.onpointerup=handle.onpointercancel=handle.onlostpointercapture=null;
-    if(!frame) return;
-    cancelAnimationFrame(frame);
-    unit.style.transform='';
-    unit.classList.remove('sc-moving');
-    cards[j].style.boxShadow='';
-    if(v.type==='pointerup' && i!==j){
-      handle.addEventListener('click',ev=>ev.stopImmediatePropagation(),{capture:true,once:true});
-      screenMove(i,j);
-    }
-  };
-}
-function restoreScreen(){
-  if(screenPage==='day') screenDraft[screenStorage()].expanded=false;
-  if(screenPage==='stats') replaceStatsRows(statsSections[screenStatsTab].flat().map(id=>({id,on:true})));
-  else screenDraft[screenStorage()][screenPage]=screenDefaults(screenPage);
-  screenView(false);
-  toast('Стандартный вид восстановлен · Нажмите «Готово»');
-}
-function saveScreens(){
-  for(const [key,value] of Object.entries(screenDraft)){
-    const json=JSON.stringify(value);
-    uiSet(key,json);
-    if(uiGet(key,'')!==json) return toast('Не удалось сохранить настройки');
-  }
-  for(const page of screenLayouts.keys()) resetScreen(page);
-  screenSaved=readScreens();
-  closeStatsPreview();
-  if(screenPage==='stats'){
-    statsTab=screenStatsTab;
-    uiSet('statsTab',statsTab);
-  }
-  screenDraft={};
-  showPage(screenPage,document.getElementById('nav-'+screenPage));
-  toast('Настройки экранов сохранены');
-}
+renderScreenSettings();
 
 function settingsTheme(){
   const dark=Object.keys(THEME_PALETTES.dark).some(name=>document.documentElement.classList.contains(name));
@@ -11511,15 +11273,10 @@ function settingsMenu(){
     }
     if(match([stGroups[group],name,desc,keys].join(' '))) entry(name,desc);
     if(!term) return;
-    if(section===screenSection){
-      Object.values(screenCatalog).forEach(({name,blocks},n)=>{
-        if(match([name,...Object.values(blocks).map(b=>b[0])].join(' '))) entry(name,'Настройка экранов',n);
-      });
-    }
     settingsRows(section).forEach((row,x)=>{
       if(row.style.display==='none'||row.hasAttribute('data-skip')) return;
       const label=row.querySelector('.setting-label').textContent;
-      if(label!==name && match(label+' '+(row.dataset.keys||''))) entry(label,name,x);
+      if(label!==name && match(label+' '+(row.dataset.keys||''))) entry(label,section===screenSection?row.dataset.keys:name,x);
     });
   });
   document.getElementById('st-items').innerHTML=groups.map((rows,i)=>!rows?'':
@@ -11539,10 +11296,6 @@ function settingsGo(i,x){
   stPage.querySelector('.st-hit')?.classList.remove('st-hit');
   for(const section of stSections) section.hidden=section!==stActive;
   settingsMenu();
-  if(stActive===screenSection){
-    startScreenEditor(x);
-    return;
-  }
   const target=settingsRows(stActive)[x] || [...stActive.querySelectorAll('.settings-list')].find(el=>el.offsetWidth);
   if(stQuery.value.trim()) target.classList.add('st-hit');
   if(target.tagName==='DETAILS') target.open=true;
@@ -11550,11 +11303,6 @@ function settingsGo(i,x){
   if(target.getBoundingClientRect().bottom>innerHeight-90) target.scrollIntoView({block:'center'});
 }
 function settingsHome(){
-  closeStatsPreview();
-  if(stActive===screenSection){
-    stActive=stSections.find(s=>s.dataset.icon==='sync');
-    for(const section of stSections) section.hidden=section!==stActive;
-  }
   stPage.classList.remove('st-open');
   stPage.querySelector('.st-hit')?.classList.remove('st-hit');
   window.scrollTo(0,stScroll);

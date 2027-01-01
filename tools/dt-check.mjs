@@ -216,7 +216,7 @@ for(const width of [320,390,1440]) suite(width,'День и аналитика v
     await p.type('#qa-comment','Тест');
     await p.click('#quick-entry button');
     eq(await p.evaluate(()=>{const e=DB.expenses.at(-1);return e.amount===12.34 && e.comment==='Тест' && e.catId===DB.catIds[0]}),true,'быстрый ввод');
-    await p.evaluate(()=>{showPage('settings');startScreenEditor(0);document.querySelector('#day-expanded').click();saveScreens()});
+    await p.evaluate(()=>{showPage('settings');document.querySelector('#visibility-day-expanded').click();showPage('day')});
     eq(await p.evaluate(()=>readScreens().expanded && !document.querySelector('#day-tools') && document.querySelectorAll('#template-chips button').length===5),true,'развёрнутый вид');
   });
   check('Вкладки, ленивые графики, период и скрытые блоки',async p=>{
@@ -231,9 +231,9 @@ for(const width of [320,390,1440]) suite(width,'День и аналитика v
       out.push(!!charts.incomeTags && document.querySelectorAll('#income-trend i').length===36 && !document.querySelector('#income-trend').innerHTML.includes('undefined'));
       showPage('day');showPage('stats');
       out.push(uiGet('statsTab')==='income' && uiGet('statsPeriod')==='36' && !('statsTab' in buildPayload()));
-      screenSaved.stats.reverse().find(r=>r.id==='tags').on=false;
+      screenSaved.stats.find(r=>r.id==='tags').on=false;
       renderStats();
-      out.push(document.querySelector('#income-tags-chart-wrap').hidden && document.querySelector('#stats-panels>:not([hidden])').id==='cw-sources');
+      out.push(document.querySelector('#income-tags-chart-wrap').hidden && document.querySelector('#cw-sources').offsetWidth>0);
       document.querySelector('#stats-tabs button:last-child').click();
       out.push(currentPage==='report' && uiGet('statsTab')==='income');
       return out;
@@ -243,124 +243,69 @@ for(const width of [320,390,1440]) suite(width,'День и аналитика v
 },{demo:true});
 
 for(const width of [390,1440]) suite(width,'Настройка экранов',()=>{
-  check('Поиск, черновик, перенос мышью и кнопками, просмотр и сохранение',async p=>{
+  check('Миграция по блокам, приоритет телефона и фиксированный порядок',async p=>{
+    const seed=await p.evaluateOnNewDocument(()=>{
+      localStorage.setItem('voidScreensMobile',JSON.stringify({expanded:false,budget:[{id:'purchase',on:true},{id:'forecast',on:false}]}));
+      localStorage.setItem('voidScreensDesktop',JSON.stringify({expanded:true,budget:[{id:'forecast',on:true},{id:'purchase',on:false},{id:'limits',on:false}],stats:[{id:'accuracy',on:false}]}));
+    });
+    await p.reload({waitUntil:'domcontentloaded'});
+    await p.removeScriptToEvaluateOnNewDocument(seed.identifier);
+    const checks=await p.evaluate(()=>{
+      showPage('budget');
+      const saved=JSON.parse(uiGet(screenStorage));
+      const ok=[!saved.expanded,saved.budget.map(r=>r.id+(r.on?'':'-')).join()==='envelope,forecast-,reserve,purchase,limits-',
+        !saved.stats.find(r=>r.id==='forecast').on,!!document.querySelector('#open-purchase-price-budget').offsetWidth,
+        !document.querySelector('#cat-list').offsetWidth,!!document.querySelector('#limits-head .sec-action').offsetWidth];
+      uiSet('voidScreensMobile','{}');
+      ok.push(!readScreens().budget[1].on);
+      localStorage.removeItem(screenStorage);
+      uiSet('voidScreensMobile','{');
+      ok.push(readScreens().expanded,!readScreens().budget[3].on);
+      return ok;
+    });
+    checks.forEach((v,i)=>eq(v,true,'миграция '+i));
+  });
+  check('Поиск, немедленное сохранение и смена ширины',async p=>{
     await p.evaluate(()=>{
       showPage('settings');
       stQuery.value='день шаблоны';
       settingsMenu();
       document.querySelector('#st-items button').click();
     });
-    eq(await p.$eval('#screen-editor select',e=>e.value),'day','поиск по карточке');
-    await p.select('#screen-editor select','budget');
-    const handles='.sc-handle';
-    await p.click(handles);
-    await p.click('.sc-steps button:last-child');
-    eq(await p.evaluate(()=>screenRows()[0].id),'forecast','перенос кнопкой');
-    const [a,b]=await p.$$eval(handles,els=>els.slice(0,2).map(el=>{
-      const r=el.getBoundingClientRect();
-      return [r.left+20,r.top+20];
-    }));
-    await p.mouse.move(...b);
-    await p.mouse.down();
-    await p.mouse.move(...a,{steps:10});
-    await p.mouse.up();
-    eq(await p.evaluate(()=>screenRows()[0].id),'envelope','перетаскивание');
-    await p.select('#screen-editor select','day');
-    await p.click('.sc-unit:last-child [role=switch]');
-    await p.click('.sc-controls button');
-    eq(await p.$$eval('.sc-sample .sc-tile',els=>els.length),1,'пример без скрытой карточки');
-    eq(await p.evaluate(()=>localStorage.getItem(screenStorage())),null,'просмотр не сохраняет');
-    await p.click('#screen-editor .sc-return');
-    await p.click('#screen-editor .sc-done');
-    eq(await isVisible(p,'#day-templates'),false,'скрыто на Дне');
-    eq(await isVisible(p,'#quick-entry'),true,'остальные действия доступны');
-    eq(await p.evaluate(()=>readScreens().day[0].on),false,'настройка сохранена');
-    await p.setViewport({width:width===390?1440:390,height:900});
-    await p.waitForSelector('#day-templates',{visible:true,timeout:2000});
-    await p.setViewport({width,height:900});
-    await p.waitForSelector('#day-templates',{hidden:true,timeout:2000});
+    const target='#visibility-day-templates';
+    eq(await p.$eval(target,e=>e.classList.contains('st-hit')),true,'поиск');
+    await p.click(target);
+    eq(await p.evaluate(()=>readScreens().day[0].on),false,'сохранено');
+    await p.setViewport({width:width===390?1440:390,height:850});
+    eq(await p.$eval(target,e=>e.getAttribute('aria-checked')),'false','единая настройка');
+    await p.evaluate(()=>showPage('day'));
+    eq(await p.$eval('#day-templates',e=>e.offsetWidth),0,'скрыто');
+    await p.setViewport({width,height:850});
   });
-  check('Аналитика: старый порядок, отдельные вкладки и совпадение просмотра с экраном',async p=>{
-    const before=await p.evaluate(()=>{
-      const saved=readScreens();
-      saved.stats=['pie','summary','sources','search','trend'].map(id=>({id,on:id!=='sources'}));
-      uiSet(screenStorage(),JSON.stringify(saved));
-      screenSaved=readScreens();
-      showPage('settings');
-      settingsGo(stSections.indexOf(screenSection),2);
-      return uiGet(screenStorage());
-    });
-    const ids=()=>p.evaluate(()=>screenRows().map(r=>r.id+(r.on?'':'-')).join());
-    eq(await p.$$eval('.sc-tabs button',bs=>bs.map(b=>b.textContent).join()),'Обзор,Расходы,Доходы','вкладки');
-    await p.click('.sc-tabs button:nth-child(2)');
-    eq(await ids(),'pie,search,categories,groups,weekday','старый порядок');
-    await p.click('.sc-handle');
-    await p.click('.sc-steps button:last-child');
-    await p.click('.sc-unit:first-child [role=switch]');
-    eq(await ids(),'search-,pie,categories,groups,weekday','перестановка');
-    await p.click('.sc-tabs button:last-child');
-    eq(await ids(),'sources-,trend,tags','старое скрытие');
-    await p.click('#screen-editor .sc-return');
-    eq(await ids(),'trend,sources,tags','сброс вкладки');
-    await p.click('.sc-controls button');
-    await p.click('#stats-tabs button:nth-child(2)');
-    await p.click('#sc-preview .sc-return');
-    eq(await ids(),'search-,pie,categories,groups,weekday','возврат в выбранную вкладку');
-    await p.evaluate(()=>{screenRows().forEach(r=>r.on=false);screenView(true)});
-    eq(await isVisible(p,'#stats-empty'),true,'все блоки скрыты');
-    await p.keyboard.press('Escape');
-    await p.evaluate(()=>{screenRows().forEach(r=>r.on=r.id!=='search');screenMove(1,2);screenView(true)});
-    const snapshot=()=>p.evaluate(()=>{
-      const panels=document.getElementById('stats-panels'), base=panels.getBoundingClientRect();
-      return JSON.stringify([...panels.querySelectorAll('[id]')].filter(n=>n.offsetWidth && (n.classList.contains('chart-wrap'))).map(n=>{
-        const r=n.getBoundingClientRect();
-        return [n.id,n.innerText,Math.round(r.x-base.x),Math.round(r.y-base.y),n.offsetWidth,n.offsetHeight];
-      }));
-    });
-    const samples=[];
-    for(let i=1;i<=3;i++){
-      await p.click('#stats-tabs button:nth-child('+i+')');
-      samples.push(await snapshot());
-    }
-    eq(JSON.parse(samples[1]).map(r=>r[0]).join(),'cw-categories,cw-pie,cw-grouped,cw-weekday','состав расходов');
-    eq(await p.evaluate(()=>uiGet(screenStorage())),before,'просмотр не сохраняет');
-    eq(await p.evaluate(()=>statsTab),'overview','исходная вкладка');
-    await p.click('#sc-preview .sc-done');
-    eq(await p.evaluate(()=>statsTab),'income','открыта последняя вкладка');
-    for(let i=1;i<=3;i++){
-      await p.click('#stats-tabs button:nth-child('+i+')');
-      eq((await snapshot())===samples[i-1],true,'содержимое и геометрия вкладки '+i);
-    }
-    await p.evaluate(()=>setStatsTab('overview'));
-  });
-  check('Пять экранов, повторная отрисовка, закреплённые действия и сброс',async p=>{
+  check('Скрытие и возврат всех групп без изменения данных',async p=>{
     const checks=await p.evaluate(()=>{
       const primary={day:'#day-total',budget:'#sum-spent',calendar:'.calendar-add-btn',assets:'#accounts-head',stats:'#sp-6'};
       const results=[];
-      const open=()=>{showPage('settings');settingsGo(stSections.indexOf(screenSection),-1)};
       const before=JSON.stringify(buildPayload());
-      open();
-      for(const page of Object.keys(primary)){
-        screenPage=page;
-        screenRows().reverse().forEach(r=>r.on=false);
-      }
-      saveScreens();
-      for(const [page,selector] of Object.entries(primary)){
-        showPage(page); showPage(page);
-        const root=document.getElementById('page-'+page);
-        results.push([page,!!root.querySelector(selector)?.offsetWidth && !root.querySelector('[data-block]:not([hidden])')]);
+      for(const on of [false,true]){
+        showPage('settings');settingsGo(stSections.indexOf(screenSection),-1);
+        for(const b of screenEditor.querySelectorAll('[role=switch]:not(#visibility-day-expanded)'))
+          if(b.getAttribute('aria-checked')!==String(on)) b.click();
+        for(const [page,selector] of Object.entries(primary)){
+          showPage(page);showPage(page);
+          const root=document.getElementById('page-'+page);
+          results.push([page,!!root.querySelector(selector)?.offsetWidth && root.scrollWidth<=root.clientWidth+1]);
+          if(page==='stats'){
+            for(const tab of Object.keys(statsSections)){
+              setStatsTab(tab);
+              results.push([tab,document.querySelector('#stats-empty').hidden===on]);
+            }
+          }else for(const [id,[,sel]] of Object.entries(screenCatalog[page].blocks)){
+            results.push([page+' '+id,[...root.querySelectorAll(sel)].every(el=>el.classList.contains('block-off')!==on && (on || !el.offsetWidth))]);
+          }
+        }
       }
       results.push(['без синхронизации',before===JSON.stringify(buildPayload())]);
-      open();
-      for(const page of Object.keys(primary)){
-        screenPage=page;
-        restoreScreen();
-      }
-      saveScreens();
-      for(const [page,selector] of Object.entries(primary)){
-        showPage(page);
-        results.push(['сброс '+page,!document.querySelector('.page.active .screen-grid') && !!document.querySelector(selector)?.offsetWidth]);
-      }
       return results;
     });
     for(const [name,ok] of checks) eq(ok,true,name);
@@ -389,8 +334,8 @@ for(const width of [390,1440]) suite(width,'Прогноз расходов',()=
         !document.querySelector('.fc-link,#fc-chart,#fc-card'),!document.body.textContent.includes('Средняя ошибка'));
       saveLocal(); saveDB(); document.dispatchEvent(new Event('visibilitychange'));
       ok.push(localStorage.getItem(k)===v,!JSON.stringify(buildPayload()).includes(k));
-      uiSet(screenStorage(),JSON.stringify({stats:[{id:'accuracy',on:false}]}));
-      const first=readScreens().stats[0];
+      uiSet('voidScreensMobile',JSON.stringify({stats:[{id:'accuracy',on:false}]}));
+      const first=readScreens().stats.find(r=>r.id==='forecast');
       ok.push(first.id==='forecast' && !first.on);
       DB.expenses=[]; renderStats();
       ok.push(card.textContent.includes('Недостаточно данных'));
@@ -409,7 +354,7 @@ for(const width of [390,1440]) suite(width,'Удаление наблюдени�
     await p.removeScriptToEvaluateOnNewDocument(seed.identifier);
     const checks=await p.evaluate((k,v)=>{
       const ok=[localStorage.getItem(k)===v,typeof financialInsights==='undefined'];
-      uiSet(screenStorage(),JSON.stringify({day:[{id:'insights',on:true},{id:'templates',on:false}],stats:[{id:'insights',on:false}]}));
+      uiSet('voidScreensMobile',JSON.stringify({day:[{id:'insights',on:true},{id:'templates',on:false}],stats:[{id:'insights',on:false}]}));
       const saved=readScreens();
       ok.push(saved.day.length===1 && saved.day[0].id==='templates' && !saved.day[0].on,
         !saved.stats.some(r=>r.id==='insights'));
