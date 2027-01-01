@@ -344,7 +344,7 @@ Cache-first for assets, network-first for HTML. The `V` constant controls cache 
 ### Средний расход без разовых (v1.87.0)
 
 «⌀ расход в месяц» отвечает на «сколько уходит в обычный месяц», поэтому разовые (`_isOneoff`)
-из него вынуты в трёх местах: строка `#inc-exp-avg` на «Накоплениях» (столбцы графика полные;
+из него вынуты в трёх местах: строка `#inc-exp-avg` в «Активах» (столбцы графика полные;
 подпись «без разовых», если в завершённых месяцах они были), подушка (`_expTotalsByMonth`) и
 подсказки «⌀ подставить» в редакторе лимитов. «Расходы по группам» получили тогл
 `#grouped-oneoff-toggle` «Все / Без разовых» (`setGroupedOneoff`, `uiGet('groupedInclOneoff')`,
@@ -391,9 +391,10 @@ Cache-first for assets, network-first for HTML. The `V` constant controls cache 
 - `depYieldPeriod` (`'12'`|свой `'N'` 1..240|`'year'`|`'all'`, default `'year'`) — период карточки «Доходность» на странице вкладов
 - `reportYear` — выбранный год годового отчёта (`'2026'` … | `'all'`); при рендере значение
   селекта побеждает сохранённое, сохранённое подхватывается только на первой отрисовке
-- `showZeroBanks` (`'0'`|`'1'`) — раскрыт ли список нулевых счетов на «Накоплениях» (`_showZeroBanks`)
+- `assetPeriod` (`month` по умолчанию, `prev`, `year`) — период сравнения активов по реальным снимкам, независимо от графика
+- `showZeroBanks` (`'0'`|`'1'`) — раскрыт ли список нулевых счетов в «Активах» (`_showZeroBanks`)
 - `assetsChartParts` (`'banks,deps,inv'`), `assetsChartScale` (`'raw'`|`'month'`|`'year'`),
-  `assetsFxCur` — чипы и шкала графика «Рост накоплений», валюта итога. Читаются напрямую через
+  `assetsFxCur` — чипы и шкала графика «Рост активов», валюта итога. Читаются напрямую через
   `localStorage` со своими миграциями (см. `_assetsChartParts`), а не через `uiGet`
 - `limitAvgMonths` (`3`|`6`|`12`|свой 1..36, default 3) — depth of «⌀ подставить» hints in the limit editor (`setLimitAvgMonths`); header shows the sum of suggested averages + «подставить все» (`applyAllLimitAvgs`). **Единственный оставшийся на `sessionStorage`** — это «Бюджет», а не «Аналитика»/«Накопления»
 

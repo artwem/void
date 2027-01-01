@@ -378,7 +378,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--text)}
 
 /* ASSETS */
 .asset-row{background:var(--card);border-radius:var(--r);padding:10px 14px;border:0.5px solid var(--border);display:flex;justify-content:space-between;align-items:center}
-/* Внутри .settings-list (счета на «Накоплениях») — плоская строка, см. .entry-list */
+/* Внутри .settings-list (счета в «Активах») — плоская строка, см. .entry-list */
 .settings-list>.asset-row{border:none;border-radius:0;background:none}
 .settings-list>.asset-row+.asset-row{border-top:0.5px solid var(--border)}
 .asset-name{font-size:14px;font-weight:500}
@@ -748,21 +748,13 @@ body.privacy-mode .prv *{color:transparent!important}
      480–864 px: на узких колонках из-за этого холст выходил за карточку. */
   #page-stats .chart-box,#page-assets .chart-box,#page-calc .chart-box{width:100%;height:auto;aspect-ratio:2.4;min-height:200px;max-height:360px;overflow:hidden}
 
-  /* АКТИВЫ: слева то, что правят, справа то, на что смотрят.
-     В разметке первыми идут #assets-charts (v1.86.2 — вернули как было:
-     на телефоне сначала графики, потом снимок счетов и история; порядок
-     «счета первыми» из v1.86.0 не прижился); колонки назначает грид,
-     а он порядку DOM не подчиняется.
-     Ряды заданы явно: при автоматическом размещении курсор не возвращается
-     назад, и вторая колонка уехала бы на строку ниже первой. */
-  #page-assets.active{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start}
-  #page-assets > .hdr{grid-column:1 / -1; grid-row:1}
-  #page-assets > .total-bar{grid-column:1 / -1; grid-row:2}
-  #page-assets > #total-with-deps{grid-column:1 / -1; grid-row:3}
-  #page-assets > #total-fx{grid-column:1 / -1; grid-row:4}
-  #assets-lists{grid-column:1; grid-row:5}
-  #assets-charts{grid-column:2; grid-row:5}
-  #page-assets > .page-end{grid-column:1 / -1; grid-row:6}
+  /* Активы: сводка и график рядом со списками. */
+  #page-assets.active{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;grid-template-rows:auto auto auto 1fr}
+  #page-assets>.hdr,#page-assets>.page-end{grid-column:1/-1}
+  #page-assets>.page-end{grid-row:5}
+  #asset-summary{grid-column:1;grid-row:3}
+  #assets-charts{grid-column:1;grid-row:4}
+  #assets-lists{grid-column:2;grid-row:3/5}
 
   /* ГОДОВОЙ ОТЧЁТ: свой вход в сайдбаре — значит дублирующие входы
      (кнопка в карточке Аналитики, «‹» в шапке отчёта) на десктопе лишние. */
@@ -1163,7 +1155,7 @@ body.privacy-mode .prv *{color:transparent!important}
 #page-income.no-income :is(#income-find,#income-filters),
 #page-budget.no-budget :is(#budget-summary,#limits-head,#cat-list),
 #page-calendar.no-plans :is(#calendar-forecast,.calendar-summary,.cal-modes,.cal-tools>:not(:first-child),.cal-plot),
-#page-assets.no-assets>.total-bar,#page-assets.no-charts #assets-charts,
+#page-assets.no-assets>#asset-summary,#page-assets.no-charts #assets-charts,
 #page-assets:has(.page-prompt:not([hidden])) :is(#accounts-head,#assets-list){display:none}
 @media(min-width:1000px){
   .day-columns :is(#day-welcome,#first-steps,#template-hint,#storage-hint){margin-inline:0}
@@ -1175,6 +1167,7 @@ body.privacy-mode .prv *{color:transparent!important}
   .guide-row{padding:16px}
   .guide-empty{padding:32px}
   #page-assets>.page-prompt{grid-row:2}
+  #page-assets.no-assets #assets-lists{grid-column:1/-1;width:min(100%,520px);justify-self:center}
 }
 
 @media(max-width:360px){
@@ -1197,3 +1190,18 @@ html:is(.dark,.forest,.ocean,.gruvbox,.dracula,.solarized,.neon){--guide-accent:
 @media(max-width:360px){
   #stats-panels .ss-cols{grid-template-columns:8px minmax(0,1fr) 32px auto 36px;column-gap:5px}
 }
+
+#asset-summary{margin:4px 16px 12px;padding:12px;background:var(--card);border:1px solid var(--border);border-radius:var(--r);display:grid;gap:10px;font-size:12px;color:var(--muted)}
+.asset-head,#asset-change,#total-with-deps{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+#total-val{background:none;border:0;color:var(--text);padding:0;cursor:pointer;text-decoration:underline dotted var(--muted) 1px;text-underline-offset:4px}
+#total-with-deps strong{display:block;color:var(--text);font-size:13px;margin-top:3px}
+#asset-period button{padding:7px 3px}
+#asset-change strong{font-size:14px}
+#assets-lists .sec-action{border:none;background:none;font-family:inherit}
+#asset-deposits,#asset-investments,#assets-history-wrap{margin:10px 16px}
+#assets-lists .settings-list:empty,#credits-list:empty{display:none}
+#assets-lists :is(#asset-deposit-list,#asset-invest-list){margin:4px 0 0}
+#credit-actions{justify-content:flex-end;gap:12px;margin-top:12px}
+#credits-sec-hdr{margin-right:auto}
+#credits-list{padding:0 16px;display:grid;gap:5px}
+#assets-history-wrap summary{cursor:pointer;padding:10px 0;font-size:14px;font-weight:600}

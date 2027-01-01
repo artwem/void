@@ -864,7 +864,7 @@ suite(390, 'высоты графиков на мобиле не изменил�
       const h = id => getComputedStyle(document.getElementById(id).parentElement).height;
       return { grow: h('chartAssets'), ive: h('chartIncomeVsExp'), rate: h('chartSavingsRate') };
     });
-    eq(assets.grow, '180px', 'высота «Рост накоплений»');
+    eq(assets.grow, '180px', 'высота «Рост активов»');
     eq(assets.ive, '180px', 'высота «Доходы vs Расходы»');
     eq(assets.rate, '160px', 'высота «Норма накопления»');
   });
@@ -1685,12 +1685,66 @@ const FX_CACHE = JSON.stringify({ date: '2026-08-21', fetchedAt: 1, rates: { USD
 // и «скрыть» было тупиком — вернуться можно было только из консоли. Заменено
 // сегмент-переключателем ₽ $ € ¥ (v1.58.0): выключенное состояние видимо и
 // обратимо, а сам переключатель существует, даже когда пересчёта нет.
+suite(390, 'Активы — сравнение снимков', () => {
+  check('месяц, предыдущий снимок, год и пропуск даты', async p => {
+    const got=await p.evaluate(()=>{
+      DB.banks=['А']; DB.creditBanks=[]; DB.credits=[]; DB.deposits=[]; DB.investments=[];
+      DB.assets=[['2023-03-16',0],['2024-02-13',100],['2024-02-17',200],['2024-03-16',125.25]]
+        .map(([date,amount])=>({bankName:'А',date,amount}));
+      DB.assets.push({bankName:'А',date:'2024-02-16',amount:250,_deleted:true});
+      localStorage.setItem('assetsChartScale','year');
+      showPage('assets',document.getElementById('nav-assets'));
+      const el=id=>document.getElementById(id);
+      const change=()=>el('asset-change').textContent;
+      const month=change();
+      el('ap-prev').click();
+      const prev=change();
+      el('ap-year').click();
+      renderAssets();
+      const year=change();
+      const history=el('assets-history-wrap');
+      const closed=!history.open && !history.hidden;
+      history.querySelector('summary').click();
+      const visible=el('assets-history-table').offsetHeight>0;
+      const credit=el('credits-sec-hdr').hidden && el('credit-actions').querySelector('button').offsetWidth>0;
+      const fx=el('total-fx');
+      window.fetch=()=>Promise.reject(new Error('offline'));
+      const hidden=!fx.offsetWidth;
+      el('total-val').click();
+      const open=!!fx.offsetWidth;
+      el('total-val').click();
+      return {month,prev,year,closed,visible,credit,fx:hidden && open && !fx.offsetWidth};
+    });
+    eq(got.month.includes('13 фев 2024') && got.month.includes('+25,25₽ · +25,25%'),true,got.month);
+    eq(got.prev.includes('17 фев 2024') && got.prev.includes('-74,75₽'),true,got.prev);
+    eq(got.year.includes('16 мар 2023') && got.year.includes('+125,25₽') && !got.year.includes('%'),true,got.year);
+    eq(got.closed && got.visible && got.credit && got.fx,true,JSON.stringify(got));
+  });
+  check('конец месяца, високосный год и отсутствие базы', async p => {
+    const result=await p.evaluate(()=>{
+      DB.assets=['2023-02-28','2024-02-29','2024-03-31'].map((date,i)=>({bankName:'А',date,amount:100+i}));
+      renderAssets();
+      setAssetPeriod('month');
+      const change=()=>document.getElementById('asset-change').textContent;
+      const month=change();
+      DB.assets.pop(); renderAssets(); setAssetPeriod('year');
+      const year=change();
+      DB.assets.shift(); renderAssets();
+      return [month,year,change()];
+    });
+    eq(result[0].includes('29 фев 2024') && result[1].includes('28 фев 2023'),true,result.join('|'));
+    eq(result[2],'Нет снимка для сравнения','один снимок');
+  });
+});
+
 suite(390, 'активы в другой валюте', () => {
   const openAssets = (p, fx) => p.evaluate((f, cur) => {
     if (f) localStorage.setItem('fxRates', f); else localStorage.removeItem('fxRates');
     if (cur === null) localStorage.removeItem('assetsFxCur'); else localStorage.setItem('assetsFxCur', cur);
     window.fetch = () => Promise.reject(new Error('offline'));
     window.showPage('assets', document.getElementById('nav-assets'));
+    const btn=document.getElementById('total-val');
+    if(btn.getAttribute('aria-expanded')==='false') btn.click();
   }, fx, null);
   const txt = p => p.evaluate(() => document.getElementById('total-fx-txt').textContent);
   const active = p => p.evaluate(() => ['RUB', 'USD', 'EUR', 'CNY']
@@ -4504,7 +4558,7 @@ for(const width of [390,1600]) suite(width, 'архив инвестсчетов
   });
   check('текущие активы и счётчик исключают архив, история доступна из карточки',async p=>{
     await p.evaluate(()=>showPage('assets',document.getElementById('nav-assets')));
-    eq(await p.$eval('#assets-list',el=>el.textContent.includes('Закрытый')),false,'архивных строк в текущих активах нет');
+    eq(await p.$eval('#asset-invest-list',el=>el.textContent.includes('Закрытый')),false,'архивных строк в текущих активах нет');
     eq(await p.$eval('#invest-btn-count',el=>el.textContent.trim()),'· 1','счётчик только текущих');
     await p.evaluate(()=>{showPage('investments');document.querySelector('[data-inv-id="gain"] .inv-archive-open').click();});
     eq(await isVisible(p,'#modal-investment'),true,'история открывается');
@@ -4591,7 +4645,7 @@ suite(390, 'чипы графиков переживают перезапуск'
 
 // Подписи делений оси Y (fmtAxis). fmtShort печатает миллионы всегда с одним
 // знаком, а тысячи — без знаков вовсе, поэтому на узком диапазоне соседние
-// деления читались одинаково: «Рост накоплений» между 1.05М и 1.15М давал два
+// деления читались одинаково: «Рост активов» между 1.05М и 1.15М давал два
 // «1.1М» подряд, а «Расход по дням недели» — «1к 2к 2к 3к 3к».
 suite(390, 'подписи оси Y не повторяются', () => {
   const axis = (p, vals) => p.evaluate(v => v.map(x => fmtAxis(x, v.map(y => ({ value: y })))).join(' '), vals);
@@ -4985,7 +5039,7 @@ suite(390, 'идеи v1.83.0', () => {
     eq(got.saved, 0, 'без подтверждения ничего не сохранено');
     await p.goto(base + '?tab=assets', { waitUntil: 'domcontentloaded' });
     const tab = await p.evaluate(() => ({ active: document.getElementById('nav-assets').classList.contains('active'), modal: !!document.querySelector('.overlay.open'), search: location.search }));
-    eq(tab.active, true, '?tab=assets открывает «Накопления»');
+    eq(tab.active, true, '?tab=assets открывает «Активы»');
     eq(tab.modal, false, 'без add модалки нет');
     eq(tab.search, '', 'query убран и тут');
     const cat = await p.evaluate(() => ({ byId: _deepLinkCat('cat0004'), byIdx: _deepLinkCat('3'), none: _deepLinkCat('нет такой'), lower: _deepLinkCat('ОДЕЖДА') }));
@@ -6063,14 +6117,14 @@ suite(360, 'калькулятор v1.86.3', () => {
       const r1 = currentPage, b1 = back();
       showPage('assets', document.getElementById('nav-assets'));
       const asBtn = [...document.querySelectorAll('#page-assets .btn')].find(e => e.textContent.trim() === 'Калькулятор');
-      const inv = [...document.querySelectorAll('#page-assets .btn')].find(e => e.textContent.includes('Мои инвестиции'));
+      const history = document.getElementById('assets-history-wrap');
       asBtn.click();
       const r2 = currentPage, b2 = back();
-      return { r1, b1, r2, b2, sameGroup: asBtn.parentElement === inv.parentElement };
+      return { r1, b1, r2, b2, afterHistory: history.nextElementSibling.contains(asBtn) };
     });
     eq(got.r1 + '→' + got.b1, 'calc→deposits', 'со вкладов и обратно');
     eq(got.r2 + '→' + got.b2, 'calc→assets', 'из «Активов» и обратно');
-    eq(got.sameGroup, true, 'кнопка стоит рядом с вкладами и инвестициями');
+    eq(got.afterHistory, true, 'калькулятор после истории');
   });
 
   check('переход со вклада ставит срок в днях, даже если до этого стояли годы', async p => {
@@ -6684,7 +6738,7 @@ suite(390, 'календарь — обновление системных ис�
     eq(got.afterSave.list.includes('250') && got.afterSave.total === '250₽', true, 'saveGrace обновил сумму события и итог');
     eq(got.afterSave.credits.includes('250') && got.afterSave.closed, true, 'список кредитов и закрытие формы сохранены');
     eq(got.afterPayoff.list.includes('Нет событий') && got.afterPayoff.total === '0₽', true, 'погашенный грейс исчез из календаря и итога');
-    eq(got.afterPayoff.credits.includes('Нет активных кредитов') && got.afterPayoff.closed && got.afterPayoff.deleted, true, 'прежние tombstone, список кредитов и модалка сохранены');
+    eq(got.afterPayoff.credits==='' && got.afterPayoff.closed && got.afterPayoff.deleted, true, 'прежние tombstone, список кредитов и модалка сохранены');
   });
 
   check('сохранение и закрытие вклада обновляют нейтральное событие без изменения итогов', async p => {

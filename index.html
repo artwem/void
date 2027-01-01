@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.122.0">
+<link rel="stylesheet" href="css/app.css?v=1.123.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -439,15 +439,30 @@ if (navigator.serviceWorker) {
 <!-- PAGE: ASSETS -->
 <div id="page-assets" class="page">
   <!-- Бейдж проверки — сразу за заголовком, а не у правого края: там фиксированный #sync-widget и перекрывал его (v1.77.2) -->
-  <div class="hdr" style="display:flex;align-items:center;justify-content:flex-start;gap:10px"><h1>Накопления</h1><button id="assets-audit-badge" onclick="openDataAudit()" style="display:none;align-items:center;gap:5px;background:var(--amber-bg);border:none;border-radius:20px;color:var(--amber);font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;font-family:inherit"><svg class="ico"><use href="#i-warn"/></svg> <span id="assets-audit-badge-n"></span></button></div>
-  <div class="total-bar"><span class="total-lbl">Всего активов<span id="total-date" style="font-weight:400;color:var(--muted)"></span></span><span class="total-val" id="total-val">0 ₽</span></div>
-  <div id="total-with-deps" style="display:none;text-align:right;font-size:12px;color:var(--muted);padding:0 16px;margin:-2px 0 10px">счета <span id="total-banks-val"></span><span id="total-deps-wrap"> · вклады <span id="total-deps-val"></span></span><span id="total-inv-wrap"> · инвест <span id="total-inv-val"></span></span></div>
-  <div id="total-fx" style="display:none;align-items:center;justify-content:flex-end;gap:8px;font-size:12px;color:var(--muted);padding:0 16px;margin:-4px 0 10px"><span id="total-fx-txt"></span><span id="total-fx-seg" class="seg" style="flex-shrink:0"><button type="button" id="fxc-RUB" onclick="setAssetsFxCur('RUB')">₽</button><button type="button" id="fxc-USD" onclick="setAssetsFxCur('USD')">$</button><button type="button" id="fxc-EUR" onclick="setAssetsFxCur('EUR')">€</button><button type="button" id="fxc-CNY" onclick="setAssetsFxCur('CNY')">¥</button></span></div>
+  <div class="hdr" style="display:flex;align-items:center;justify-content:flex-start;gap:10px"><h1>Активы</h1><button id="assets-audit-badge" onclick="openDataAudit()" style="display:none;align-items:center;gap:5px;background:var(--amber-bg);border:none;border-radius:20px;color:var(--amber);font-size:12px;font-weight:600;padding:5px 11px;cursor:pointer;font-family:inherit"><svg class="ico"><use href="#i-warn"/></svg> <span id="assets-audit-badge-n"></span></button></div>
+  <section id="asset-summary">
+    <div class="asset-head">
+      <span>Всего на <span id="total-date"></span></span>
+      <button type="button" class="total-val" id="total-val" aria-controls="total-fx" aria-expanded="false" title="Пересчёт в валюту" onclick="toggleAssetFx()">0 ₽</button>
+    </div>
+    <div id="total-fx" style="display:none;align-items:center;justify-content:flex-end;gap:8px;font-size:12px;color:var(--muted);flex-wrap:wrap"><span id="total-fx-txt"></span><span id="total-fx-seg" class="seg" style="flex-shrink:0"><button type="button" id="fxc-RUB" onclick="setAssetsFxCur('RUB')">₽</button><button type="button" id="fxc-USD" onclick="setAssetsFxCur('USD')">$</button><button type="button" id="fxc-EUR" onclick="setAssetsFxCur('EUR')">€</button><button type="button" id="fxc-CNY" onclick="setAssetsFxCur('CNY')">¥</button></span></div>
+    <div id="total-with-deps">
+      <div>Счета<strong id="total-banks-val"></strong></div>
+      <div>Вклады<strong id="total-deps-val"></strong></div>
+      <div>Инвестиции<strong id="total-inv-val"></strong></div>
+    </div>
+    <div class="seg seg-12" id="asset-period" role="group" aria-label="С чем сравнить активы">
+      <button type="button" id="ap-month" onclick="setAssetPeriod('month')">Месяц назад</button>
+      <button type="button" id="ap-prev" onclick="setAssetPeriod('prev')">Пред. снимок</button>
+      <button type="button" id="ap-year" onclick="setAssetPeriod('year')">Год назад</button>
+    </div>
+    <div id="asset-change" aria-live="polite"></div>
+  </section>
   <div id="assets-charts">
   <div class="chart-wrap">
     <div class="chart-card">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
-        <div class="chart-title">Рост накоплений</div>
+        <div class="chart-title">Рост активов</div>
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
           <div id="assets-chart-scale-toggle" class="seg" style="display:none">
             <button type="button" id="acs-raw" onclick="setAssetsChartScale('raw')">снимки</button><button type="button" id="acs-month" onclick="setAssetsChartScale('month')">месяц</button><button type="button" id="acs-year" onclick="setAssetsChartScale('year')">год</button>
@@ -457,28 +472,38 @@ if (navigator.serviceWorker) {
           </div>
         </div>
       </div>
-      <div class="chart-box h180"><canvas id="chartAssets" role="img" aria-label="Рост накоплений">График накоплений</canvas></div>
+      <div class="chart-box h180"><canvas id="chartAssets" role="img" aria-label="Рост активов">График активов</canvas></div>
     </div>
-  </div>
-  <div id="assets-history-wrap" style="display:none;overflow-x:auto;padding:0 16px 8px">
-    <div class="sub-h" style="padding:8px 0 6px">История</div>
-    <table id="assets-history-table" style="width:100%;border-collapse:collapse;font-size:12px"></table>
   </div>
   </div>
   <div id="assets-lists">
-  <div id="accounts-head" class="sec-hdr"><span class="sec-title">Текущие счета</span><span style="display:flex;gap:14px"><span class="sec-action" onclick="openAssetSnapshot()">+ Внести</span><span class="sec-action" onclick="openBankManager()">Управлять</span></span></div>
+  <div id="accounts-head" class="sec-hdr"><span class="sec-title">Счета</span><button type="button" class="sec-action" onclick="openAssetSnapshot()">Внести остатки</button><button type="button" class="sec-action" onclick="openBankManager()">Управлять</button></div>
   <div class="settings-list" id="assets-list"></div>
-  <div class="sec-hdr" id="credits-sec-hdr" style="margin-top:8px"><span class="sec-title">Кредиты</span><span style="display:flex;gap:14px"><span class="sec-action" onclick="openGraceModal()">+ Грейс</span><span class="sec-action" onclick="openSplitModal()">+ Сплит</span></span></div>
-  <div id="credits-list" style="padding:0 16px 8px;display:flex;flex-direction:column;gap:5px"></div>
-  <div style="padding:8px 16px 0;display:flex;flex-direction:column;gap:8px">
+  <div id="asset-deposits">
     <button id="deposits-link" class="btn" style="flex:none;width:100%;display:flex;align-items:center;justify-content:center;gap:8px;border-width:1px" onclick="showPage('deposits')">
       <svg width="18" height="18" viewBox="0 0 22 22" fill="none"><rect x="3" y="5" width="16" height="13" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M3 9h16" stroke="currentColor" stroke-width="1.5"/><path d="M7 14h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
       Мои вклады<span id="deposits-btn-count" style="color:var(--muted);font-weight:400"></span>
     </button>
+    <div class="settings-list" id="asset-deposit-list"></div>
+  </div>
+  <div id="asset-investments">
     <button id="investments-link" class="btn" style="flex:none;width:100%;display:flex;align-items:center;justify-content:center;gap:8px;border-width:1px" onclick="showPage('investments')">
       <svg width="18" height="18" viewBox="0 0 22 22" fill="none"><path d="M3 18L8 12l3 3 7-8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 7h4v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       Мои инвестиции<span id="invest-btn-count" style="color:var(--muted);font-weight:400"></span>
     </button>
+    <div class="settings-list" id="asset-invest-list"></div>
+  </div>
+  <div id="credit-actions" class="sec-hdr">
+    <span class="sec-title" id="credits-sec-hdr">Кредиты</span>
+    <button type="button" class="sec-action" onclick="openGraceModal()">+ Грейс</button>
+    <button type="button" class="sec-action" onclick="openSplitModal()">+ Сплит</button>
+  </div>
+  <div id="credits-list"></div>
+  <details id="assets-history-wrap">
+    <summary>История</summary>
+    <div style="overflow-x:auto"><table id="assets-history-table" style="width:100%;border-collapse:collapse;font-size:12px"></table></div>
+  </details>
+  <div style="padding:8px 16px">
     <button class="btn" style="flex:none;width:100%;display:flex;align-items:center;justify-content:center;gap:8px;border-width:1px" onclick="showPage('calc')">
       <svg width="18" height="18" viewBox="0 0 22 22" fill="none"><path d="M2 17L7 11l4 3 5-6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17" cy="6" r="3" stroke="currentColor" stroke-width="1.5"/><path d="M15.5 7.5l3-3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
       Калькулятор
@@ -1844,7 +1869,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.122.0</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.123.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -2383,7 +2408,7 @@ function fmtCompact(n){
 // Подпись деления оси Y. Единица (к/М) — одна на всю ось, по самому крупному
 // делению; число знаков после запятой — минимальное, при котором ВСЕ подписи
 // оси различаются (до двух). fmtShort печатал миллионы всегда с одним знаком,
-// и на узком диапазоне («Рост накоплений» с шагом 100к) деления 1.05М и
+// и на узком диапазоне («Рост активов» с шагом 100к) деления 1.05М и
 // 1.15М читались одинаковыми «1.1М». Вызывать только из
 // ticks.callback — второй аргумент это массив делений от Chart.js.
 function fmtAxis(v, ticks){
@@ -7236,7 +7261,7 @@ function _stackVisTotals(chart){
 }
 // Индексы месяцев, по которым считается среднее — общие для строки «⌀ в месяц» и
 // для «⌀» у каждого ряда в легенде.
-// Текущий месяц неполный — в среднее не берём (как на «Накоплениях»).
+// Текущий месяц неполный — в среднее не берём.
 // _voidTracked (у графика трат) — маска месяцев с учётом трат: до первой траты не нули, а «не вносились»
 function _stackDoneIdx(chart){
   const n = chart.data.labels.length, mask = chart._voidTracked, idx = [];
@@ -8303,11 +8328,8 @@ function renderCredits(){
     .sort((a,b)=>(a.graceEnd||'').localeCompare(b.graceEnd||''));
   const splits = (DB.credits||[]).filter(c=>!c._deleted && c.kind==='split')
     .sort((a,b)=>{ const pa=_splitNextPayment(a), pb=_splitNextPayment(b); return (pa?pa.date:'9999').localeCompare(pb?pb.date:'9999'); });
-  if(!graces.length && !splits.length){
-    wrap.innerHTML = '<div style="font-size:12px;color:var(--hint);padding:4px 0">Нет активных кредитов</div>';
-    return;
-  }
   const td = today();
+  document.getElementById('credits-sec-hdr').hidden = !graces.length && !splits.length;
   graces.forEach(g => {
     const dl = _graceDaysLeft(g);
     const col = dl <= 3 ? 'var(--red)' : dl <= 7 ? 'var(--amber)' : 'var(--muted)';
@@ -8435,7 +8457,7 @@ let _assetsHistoryRows = [];
 // Показ нулевых счетов в списке — настройка устройства (uiGet/uiSet)
 let _showZeroBanks = uiGet('showZeroBanks', '0') === '1';
 
-// Части линии «Рост накоплений»: банки / вклады / инвестиции — три независимых
+// Части линии «Рост активов»: банки / вклады / инвестиции — три независимых
 // чипа (настройка устройства, localStorage.assetsChartParts = 'banks,deps,inv').
 // По умолчанию включены все; последний включённый выключить нельзя — иначе
 // линия превращается в ноль и непонятно, что вообще нарисовано.
@@ -8541,8 +8563,10 @@ function _renderFxTotal(totalRub){
   if(typeof totalRub === 'number') _fxTotalRub = totalRub;
   const el = document.getElementById('total-fx');
   if(!el) return;
-  // Нет активов — пересчитывать нечего, прячем и переключатель.
-  if(!(_fxTotalRub > 0)){ el.style.display = 'none'; return; }
+  if(document.getElementById('total-val').getAttribute('aria-expanded')!=='true'){
+    el.style.display='none';
+    return;
+  }
   el.style.display = 'flex';
   const cur = _assetsFxCur();
   _segActive(['RUB', ...FX_CURS].map(c => ['fxc-' + c, c === (cur || 'RUB')]));
@@ -8561,15 +8585,53 @@ function _renderFxTotal(totalRub){
   };
   const c = _fxCached();
   draw(c);
-  _fxRates().then(fx => { if(fx !== c) draw(fx); });
+  if(cur) _fxRates().then(fx => { if(fx !== c && cur===_assetsFxCur()) draw(fx); });
+}
+
+function toggleAssetFx(){
+  const btn=document.getElementById('total-val');
+  btn.setAttribute('aria-expanded',btn.getAttribute('aria-expanded')!=='true');
+  _renderFxTotal();
+}
+
+function setAssetPeriod(mode){
+  uiSet('assetPeriod',mode);
+  renderAssetChange();
+}
+
+function renderAssetChange(){
+  const modes=['month','prev','year'];
+  const saved=uiGet('assetPeriod');
+  const mode=modes.includes(saved)?saved:'month';
+  _segActive(modes.map(m=>['ap-'+m,m===mode]));
+  const out=document.getElementById('asset-change');
+  const latest=_assetsHistoryRows[0];
+  const target=latest && mode!=='prev' && wiShift(latest.date,mode==='year'?-12:-1);
+  // Строки идут от новых к старым. Более поздний снимок не заменяет пропущенный.
+  const base=mode==='prev'?_assetsHistoryRows[1]:_assetsHistoryRows.find(r=>r.date<=target);
+  if(!base){
+    out.textContent=latest?'Нет снимка для сравнения':'Пока нет снимков';
+    return;
+  }
+  const diff=parseMoney(latest.total-base.total);
+  const sign=diff>0?'+':'';
+  const pct=base.total ? sign+(100*diff/Math.abs(base.total)).toLocaleString('ru-RU',{maximumFractionDigits:2})+'%' : 'было 0 ₽';
+  const color=diff>0?'green':diff<0?'red':'text';
+  out.innerHTML='<span>С '+fmtDate(base.date,{year:true})+'</span><strong class="prv" style="color:var(--'+color+')">'+sign+fmt(diff)+' · '+pct+'</strong>';
+}
+
+function assetRows(series){
+  return series.dates.map((date,i)=>{
+    const banks=series.bankSeries[i], deps=series.depSeries[i], inv=series.invSeries[i];
+    return {date,banks,deps,inv,total:parseMoney(banks+deps+inv)};
+  }).reverse();
 }
 
 function renderAssets(){
   const allBanks = getAllBanks();
-  const noAssets=!['assets','deposits','investments','credits'].some(key=>DB[key]?.some(x=>!x._deleted));
+  const noAssets=!['assets','deposits','investments'].some(key=>DB[key]?.some(x=>!x._deleted));
   const assetsPage=document.getElementById('page-assets');
   assetsPage.classList.toggle('no-assets',noAssets);
-  assetsPage.classList.toggle('no-charts',noAssets && !DB.incomes.some(i=>!i._deleted) && !DB.expenses.some(e=>!e._deleted));
   pagePrompt('assets',allBanks.length || !noAssets?'':emptyCard('Счетов пока нет','Добавьте счёт и укажите остаток на сегодня. Следующие записи покажут, как он меняется.','Добавить счёт','openBankManager()'));
   const allEntries = DB.assets.filter(a=>!a._deleted);
   // Последняя запись КАЖДОГО банка независимо от даты — банк, не обновлённый
@@ -8580,52 +8642,18 @@ function renderAssets(){
     const cur = byBank[bname];
     if(!cur || a.date > cur.date) byBank[bname]={latest:a.amount,date:a.date};
   });
-  // Total = sum of each bank's latest value (debit - credit)
-  let total=0;
-  Object.entries(byBank).forEach(([name,data])=>{
-    total += isCredit(name) ? -data.latest : data.latest;
-  });
-  // «Всего активов» = счета + вклады + инвестиции (все три видны в списке
-  // счетов и в колонке «Всего» истории — шапка должна сходиться с ними).
-  // Не путать с _banksTotal(): та считает только счета.
-  {
-    // Итог и разбивка — на дату последнего снимка счетов, не на сегодня:
-    // шапка сходится с последней строкой истории. Вклад, открытый позже
-    // снимка, в итог не входит (как и в истории). Вклад, закрытый ПОСЛЕ
-    // снимка, всё ещё входит — на дату снимка он был жив (см. _depDelDay,
-    // та же логика что в _buildAssetSeries).
-    const lastSnapDate = allEntries.reduce((m,a)=>a.date>m?a.date:m,'');
-    const snapD = lastSnapDate || today();
-    // Переводы в инвестсчёт между записью банка и датой снимка — как в истории
-    Object.entries(byBank).forEach(([name,data])=>{ total += _bankPending(name, data.date, snapD); });
-    const liveDeps = (DB.deposits||[]).filter(d=>{
-      if(!d._deleted) return true;
-      const delDay = _depDelDay(d);
-      return delDay && snapD < delDay;
-    });
-    const liveInvs = (DB.investments||[]).filter(v=>{
-      if(!v._deleted) return true;
-      const delDay = _depDelDay(v);
-      return delDay && snapD < delDay;
-    });
-    const depSumNow = liveDeps.reduce((s,d)=>s + (d.openDate && d.openDate > snapD ? 0 : depositValueAt(d,snapD)),0);
-    const invSumNow = liveInvs.reduce((s,v)=>s+invValueAt(v,snapD),0);
-    document.getElementById('total-val').innerHTML = fmtH(total + depSumNow + invSumNow);
-    _renderFxTotal(total + depSumNow + invSumNow);
-    document.getElementById('total-date').textContent =
-      lastSnapDate ? ' на '+lastSnapDate.slice(8,10)+'.'+lastSnapDate.slice(5,7) : '';
-    const wdEl = document.getElementById('total-with-deps');
-    if(wdEl){
-      if(liveDeps.length || liveInvs.length || lastSnapDate){
-        document.getElementById('total-banks-val').innerHTML = fmtH(total);
-        document.getElementById('total-deps-val').innerHTML = fmtH(depSumNow);
-        document.getElementById('total-inv-val').innerHTML = fmtH(invSumNow);
-        document.getElementById('total-deps-wrap').style.display = liveDeps.length ? '' : 'none';
-        document.getElementById('total-inv-wrap').style.display = liveInvs.length ? '' : 'none';
-        wdEl.style.display = 'block';
-      } else wdEl.style.display = 'none';
-    }
-  }
+  const raw=_buildAssetSeries();
+  _assetsHistoryRows=assetRows(raw);
+  // Без снимков показываем стоимость вкладов сегодня, не добавляя дату в историю.
+  const current=_assetsHistoryRows[0] || assetRows(_buildAssetSeries([today()]))[0];
+  document.getElementById('total-date').textContent=fmtDate(current.date,{year:true});
+  document.getElementById('total-val').innerHTML=fmtH(current.total);
+  document.getElementById('total-banks-val').innerHTML=fmtH(current.banks);
+  document.getElementById('total-deps-val').innerHTML=fmtH(current.deps);
+  document.getElementById('total-inv-val').innerHTML=fmtH(current.inv);
+  _renderFxTotal(current.total);
+  renderAssetChange();
+  assetsPage.classList.toggle('no-charts',!raw.dates.length);
   const depCnt = (DB.deposits||[]).filter(d=>!d._deleted).length;
   const depBtn = document.getElementById('deposits-btn-count');
   if(depBtn) depBtn.textContent = depCnt ? ' · '+depCnt : '';
@@ -8688,6 +8716,9 @@ function renderAssets(){
   } else {
     visBanks.forEach(name => list.appendChild(_buildBankRow(name)));
   }
+  const depList=document.getElementById('asset-deposit-list'), invList=document.getElementById('asset-invest-list');
+  depList.replaceChildren();
+  invList.replaceChildren();
   // Вклады — отдельной группой с пометкой «вклад»; входят в «Всего активов»
   // (разбивка «счета · вклады» под итогом); клик ведёт на страницу вкладов
   {
@@ -8698,7 +8729,7 @@ function renderAssets(){
       const row = document.createElement('div');
       row.className = 'asset-row';
       row.style.cssText = 'gap:8px;cursor:pointer';
-      row.dataset.assetGroup='deposits';
+
       row.addEventListener('click', ()=>showPage('deposits'));
       const namePart = document.createElement('div');
       namePart.style.cssText = 'flex:1;min-width:0';
@@ -8712,7 +8743,7 @@ function renderAssets(){
       amtSpan.innerHTML = fmtH(depositValueAt(d, tdDep));
       row.appendChild(namePart);
       row.appendChild(amtSpan);
-      list.appendChild(row);
+      depList.appendChild(row);
     });
   }
   // Инвестиции — read-only строки с бейджем; клик ведёт на страницу
@@ -8726,7 +8757,7 @@ function renderAssets(){
       const row = document.createElement('div');
       row.className = 'asset-row';
       row.style.cssText = 'gap:8px;cursor:pointer';
-      row.dataset.assetGroup='investments';
+
       row.addEventListener('click', ()=>showPage('investments'));
       const namePart = document.createElement('div');
       namePart.style.cssText = 'flex:1;min-width:0';
@@ -8739,10 +8770,10 @@ function renderAssets(){
       amtSpan.innerHTML = fmtH(val);
       row.appendChild(namePart);
       row.appendChild(amtSpan);
-      list.appendChild(row);
+      invList.appendChild(row);
     });
   }
-  // Нулевые счета — после вкладов, по кнопке
+  // Нулевые счета — в конце списка счетов, по кнопке
   if(zeroBanks.length){
     if(_showZeroBanks) zeroBanks.forEach(name => list.appendChild(_buildBankRow(name)));
     const tglRow = document.createElement('div');
@@ -8753,7 +8784,7 @@ function renderAssets(){
   }
   applyVisibility('assets');
   // Chart — общие серии (carry-forward, вклады до дня закрытия)
-  const {dates: allDates, bankSeries: rawBankSeries, depSeries: rawDepSeries, invSeries: rawInvSeries} = _buildAssetSeries();
+  const {dates: allDates, bankSeries: rawBankSeries, depSeries: rawDepSeries, invSeries: rawInvSeries} = raw;
   // Тумблер «снимки / месяц / год» — влияет только на график, история ниже
   // (allDates/rawBankSeries и т.д.) всегда остаётся по реальным снимкам.
   const chartScale = localStorage.getItem('assetsChartScale') || 'raw';
@@ -8810,19 +8841,10 @@ function renderAssets(){
     }
   }catch(e){ console.error('assets chart:', e); }
 
-  // History table
-  const wrap = document.getElementById('assets-history-wrap');
-  const tbl = document.getElementById('assets-history-table');
-  if(wrap && tbl && allDates.length > 0){
-    wrap.style.display = 'block';
-    // История всегда по реальным снимкам, независимо от тумблеров графика (масштаб/вклады)
-    const rows = allDates.map((date, idx) => ({date, banks: rawBankSeries[idx], deps: rawDepSeries[idx], inv: rawInvSeries[idx], total: rawBankSeries[idx] + rawDepSeries[idx] + rawInvSeries[idx]}))
-                         .sort((a,b) => b.date.localeCompare(a.date));
-    _assetsHistoryRows = rows;
-    renderAssetsHistory(rows, false);
-  } else if(wrap){
-    wrap.style.display = 'none';
-  }
+  const history=document.getElementById('assets-history-wrap');
+  history.hidden=!allDates.length;
+  if(history.hidden) history.open=false;
+  renderAssetsHistory(_assetsHistoryRows,false);
   renderCredits();
   // Бейдж проблем данных (призраки/дубли/невидимые вклады/старый снимок) — тап открывает аудит
   {
@@ -9361,14 +9383,14 @@ function _buildAssetSeries(customDates){
       // жила бы сразу и в банке, и в инвестициях
       total += _bankPending(bname, lastDate[bname], date);
     });
-    bankSeries.push(Math.round(total));
+    bankSeries.push(parseMoney(total));
     depSeries.push(Math.round(histDeps.reduce((s,d)=>{
       if(d.openDate > date) return s;
       const delDay = _depDelDay(d);
       if(d._deleted && (!delDay || date >= delDay)) return s;
       return s + depositValueAt(d, date);
     },0)));
-    invSeries.push(Math.round(histInvs.reduce((s,v)=>{
+    invSeries.push(parseMoney(histInvs.reduce((s,v)=>{
       const delDay = _depDelDay(v);
       if(v._deleted && (!delDay || date >= delDay)) return s;
       return s + invValueAt(v, date);
@@ -10905,12 +10927,12 @@ const screenCatalog={
     tags:['Доходы по тегам','#income-tags-chart-wrap'],
     cushion:['Финансовая подушка','#cw-cushion']
   }},
-  assets:{name:'Накопления',blocks:{
-    charts:['Динамика накоплений','#assets-charts'],
-    accounts:['Счета','#assets-list > :not([data-asset-group])'],
-    credits:['Кредиты','#credits-sec-hdr,#credits-list'],
-    deposits:['Вклады','#deposits-link,[data-asset-group="deposits"]'],
-    investments:['Инвестиции','#investments-link,[data-asset-group="investments"]']
+  assets:{name:'Активы',blocks:{
+    charts:['Рост активов','#assets-charts'],
+    accounts:['Счета','#assets-list'],
+    credits:['Кредиты','#credit-actions,#credits-list'],
+    deposits:['Вклады','#asset-deposits'],
+    investments:['Инвестиции','#asset-investments']
   }},
   calendar:{name:'Планы',blocks:{
     forecast:['Прогноз','#calendar-forecast'],
