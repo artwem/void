@@ -168,7 +168,7 @@ Each tab has a `render*()` function called after any data change:
 | Forecast | `═══ calc.js ═══` | Compound interest / savings forecast calculator |
 | Settings | `═══ settings.js ═══` | Category/bank CRUD, sync, backup/restore, Excel, notifications, data audit |
 
-**Sub-pages without a navbar tab** (open via buttons, highlight the parent tab's nav button in `showPage`): `page-calc` and `page-deposits` from Assets. `page-report` (annual report: year selector, summary cards, per-month table, expenses-by-category, income-by-tag; `renderReport()` in stats.js section) is the exception since v1.55.0 — on desktop it has its own sidebar button `#nav-report` (`.dt-only`, shown only in the ≥1000 px block), and the mobile entry points (the «Отчёт» button in the Аналитика summary card, the «‹» back button in the report header) are hidden there by `.dt-hide`; `showPage('report')` highlights `#nav-report` when it is visible and falls back to `#nav-stats` on mobile. The report body splits into `#rep-col-a` (assets, «Из чего накоплено», per-month table) and `#rep-col-b` (categories, groups, tags) — two columns on desktop, plain unstyled blocks on mobile, with `#rep-summary` spanning the full width as 4 cards in a row.
+**Sub-pages without a navbar tab** (open via buttons, highlight the parent tab's nav button in `showPage`): `page-calc` and `page-deposits` from Assets. `page-report` (annual report: year selector, summary cards, per-month table, expenses-by-category, income-by-tag; `renderReport()` in stats.js section) is the exception since v1.55.0 — on desktop it has its own sidebar button `#nav-report` (`.dt-only`, shown only in the ≥1000 px block), and the «Отчёт» button in the Analytics header is available at every width. The report back button is mobile-only. `showPage('report')` highlights `#nav-report` when it is visible and falls back to `#nav-stats` on mobile. The report body splits into `#rep-col-a` (assets, «Из чего накоплено», per-month table) and `#rep-col-b` (categories, groups, tags) — two columns on desktop, plain unstyled blocks on mobile, with `#rep-summary` spanning the full width as 4 cards in a row.
 
 **Month-end spend forecast — one engine, two consumers (since v1.49.0).** `_monthForecast(y, m)` (in `═══ stats.js ═══`, right before `function renderStats(){`) is the single source for both the «Прогноз» line/total on «День за днём» and the «прогноз» chip in the Budget header; `_budgetFree(y, m, …, fc)` takes the same `fc`. Formulas, the mean×frequency reserve, what was tried and rejected — skill `void-forecast` (`.claude/skills/void-forecast/SKILL.md`). **Инварианты, которые нельзя нарушать без чтения скилла:** не ослаблять фильтр «≥2 месяцев истории» в `_specialForecastByCat` (смещение переворачивается с −10.7% на +11%); печатаемая сумма прогноза всегда полная (`fc.total`), режим `dayExpenseMode` влияет только на нарисованную линию; `noOneoff` сохраняет резерв обязательных.
 
@@ -310,7 +310,7 @@ Cache-first for assets, network-first for HTML. The `V` constant controls cache 
 - **Mono sums get `word-spacing:-.38em`.** `fmt` separates thousands with NBSP, and in JetBrains Mono an NBSP is a full digit cell — «1 616 330₽» read as three numbers. `word-spacing` applies to U+00A0 per CSS Text 3, so the rule lives next to `font-family:var(--font-num)` in `css/app.css` (one shared block: `.money,.s-val,.cat-spent,.total-val,.day-total,.day-env-val,.km-*`). Any new mono money class goes into that block, not a copy.
 - **Theme variables are 6-digit hex.** `_chartColors()` derives `rgba()` from `--muted/--green/--red/--blue` by slicing two chars at a time; `--muted:#888` in the dark theme produced `NaN` and black bars/grid. The parser now expands short hex defensively, but keep the themes 6-digit anyway.
 - **`CAT_COLORS` is 11 colours in a fixed order, validated with the dataviz skill's `validate_palette.js`** (light `#ffffff` and dark `#1e1e1c`, adjacent CVD ΔE ≥ 12.7, all-pairs normal ΔE ≥ 11.6, contrast ≥ 3:1). Do not append or reorder — re-run the validator instead. `INCOME_TAG_COLORS` and `DEFAULT_COLORS` draw from the same list. Existing `catColors` in user bases are untouched (keyed by `catId`).
-- **Colour is a state, not an article — with one named exception.** «Расходы» in headline cards, the Analytics summary, the report cards and the monthly table are printed in text ink; «Доходы vs Расходы» uses blue (`cc.blue`) vs grey (`cc.mutedMid`). Red/green remain for sign and limit states only (`.s-val.ok/.over`, negative «Накоплено», over-limit badges, Δ columns). **Since v1.86.2 «Доход(ы)» is blue** (`.s-val.inc-val`, the Analytics top card, the report card, the Income tab card): the author found income and expenses in the same ink indistinguishable above the coloured tag bar. Blue is the income series colour on the chart, not a sign — do not bring green back.
+- **Colour is a state, not an article — with one named exception.** «Расходы» in headline cards, the Analytics summary, the report cards and the monthly table are printed in text ink; «Доходы и расходы» uses blue (`cc.blue`) vs grey (`cc.mutedMid`). Red/green remain for sign and limit states only (`.s-val.ok/.over`, negative «Накоплено», over-limit badges, Δ columns). **Since v1.86.2 «Доход(ы)» is blue** (`.s-val.inc-val`, the Analytics top card, the report card, the Income tab card): the author found income and expenses in the same ink indistinguishable above the coloured tag bar. Blue is the income series colour on the chart, not a sign — do not bring green back.
 - **Budget header = hero pair + three cards.** `#budget-days-row.bh` holds two `.bh-cell` (day envelope from `_dayEnvelopeFrom`, month forecast `fc.total` vs limit) and sits *above* `.summary-grid`. The envelope suite reads `row.firstElementChild.textContent` and expects «слово → число» in the first cell — keep that order.
 - **Lists are flat rows inside one card.** `.entry-list`, `.settings-list` (also `#assets-list`, `#income-list`) are the bordered container; rows inside (`.entry-row`, `.setting-row`, `.asset-row`) have no border/radius and a hairline `border-top` between them. `.empty` on the container drops the frame for empty states (`renderDay` toggles it; `:empty` covers the rest). A `.setting-row`/`.asset-row` *outside* such a container is still a standalone card (modals rely on this).
 - **Desktop input tabs are capped at 760 px** (`#page-day/#page-budget/#page-income/#page-settings`), left-aligned to the sidebar; the FAB follows the column edge (`left:calc(sidebar + 760px − 66px)`). Analytics, Assets and Report keep the full width.
@@ -328,7 +328,7 @@ Cache-first for assets, network-first for HTML. The `V` constant controls cache 
 - **`fmtDate(ds, {weekday, year})`** (db.js, next to `fmtH`) is the one date formatter for UI: «17 окт» in the current year, «17 окт 2025» otherwise, lowercase month. `_fmtDateRu` is now an alias. ISO strings stay in exports, inputs and data. Income list, asset history, bank «обновлено», audit lists and the Day header use it.
 - **Axis ticks carry no unit** — `fmtAxis(v,t)` without `'₽'`, cushion ticks are bare numbers; the card title/subtitle names the unit once. Tooltips keep units.
 - **Desktop chart height follows width:** `#page-stats/#page-assets/#page-calc .chart-box{aspect-ratio:2.4;min-height:200px;max-height:360px;overflow:hidden}` (overflow is what lets an aspect-ratio box shrink).
-- **Analytics summary lists collapse on mobile:** `_ssListHtml(rows, key)` marks rows from the 4th with `.ss-more` and adds `.ss-toggle` («ещё N»/«свернуть») when ≥ 2 rows would hide; state per list in `uiGet('ssOpen_'+key)` (`sav`/`exp`/`inc`), `.ss-col.open` shows all. Desktop (≥ 1000 px) never hides. The report passes no key and gets plain lists.
+- **Analytics summary lists collapse at all widths:** `_ssListHtml(rows, key)` marks rows from the 4th with `.ss-more` and adds `.ss-toggle` («ещё N»/«свернуть») when at least one row would hide; state per list in `uiGet('ssOpen_'+key)` (`sav`/`exp`/`inc`), `.ss-col.open` shows all. The report passes no key and gets plain lists.
 - **Deposits page list is `#deposits-list.dep-list`** with `.dep-row` rows; row actions are text buttons in `.dep-actions` (closed deposit keeps the «Перенести в банк» pill).
 - **Day rows open the editor on tap** (`row.onclick = () => editExpense(id)`), no pencil button; swipe-to-delete stays. Income rows and the Day search list keep their pencil.
 - Settings rows have no emoji; «Очистить все данные» sits alone in `#danger-zone` at the bottom. Quick-add placeholder is «Сумма».
@@ -374,17 +374,13 @@ Cache-first for assets, network-first for HTML. The `V` constant controls cache 
 `[3,6,12].includes(...)` молча сбрасывали бы свой период на умолчание при каждом старте.
 
 Ключи (все — `uiGet`/`uiSet`, кроме отдельно помеченных):
-- `expViewMode` (`'cats'`|`'groups'`), `pieViewMode` — breakdown views in Аналитика
-- `statsPeriod` — период графиков Аналитики. Хранится РЕЖИМ (`'6'`|`'12'`|`'24'`|`'all'`|любое `'N'` 1..240) в
+- `expViewMode` (`'cats'`|`'groups'`) — breakdown view in Аналитика
+- `statsPeriod` — период графиков Аналитики. Хранится РЕЖИМ (`'1'`|`'3'`|`'6'`|`'12'`|`'all'`|любое `'N'` 1..240) в
   `statsPeriodMode`; `statsPeriod` — производное число месяцев, пересчитывается `_periodMonths()`
   в начале `renderStats()` (для `'all'` — `_dataMonthsSpan()`: от самой ранней траты/дохода до
   текущего месяца, потолок 240). Присваивать `statsPeriod` напрямую нельзя — только
-  `setStatsPeriod(6|12|24|'all')`
-- `savingsPeriod` (device-local, по умолчанию `'6'`) — период графиков «Доходы vs
-  Расходы» и «Норма накопления» на «Накоплениях» (`savingsPeriodMode`, `setSavingsPeriod()`, те же
-  четыре режима). До v1.65.0 эти два графика молча жили на `statsPeriod` с «Аналитики», где
-  переключателя из «Активов» не видно. Чипов два ряда (у каждого графика свой), период у них один —
-  `renderSavingsCharts()` подсвечивает оба ряда (`svp-*` и `svp2-*`)
+  `setStatsPeriod(n)`. С v1.122.0 сравнение доходов и расходов и норма накопления используют тот же ряд месяцев в аналитике. Старые `savingsPeriod` и `statsTab` игнорируются.
+- `statsOpen_<id>` — локальное раскрытие каждого графика. Изначально открыты `daily-fold` и `comparison-fold`.
 - `groupedInclOneoff` (`'0'`|`'1'`, default `'0'`) — тогл «Все / Без разовых» у «Расходов по группам»
 - `dayExpenseMode` (`'all'`|`'daily'`|`'noOneoff'`, default `'all'`) — состав трат на «Дне за днём»: все / только повседневные (`!_isSpec`) / без разовых (`!_isOneoff`). Применяется к выбранному и прошлому месяцам, среднему, сравнительным суммам и рисуемому прогнозу; печатаемый «Прогноз на конец месяца» всегда полный. `setDayExpenseMode()` нормализует неизвестные значения в `'all'`; при отсутствии нового ключа старый `dayInclSpecial='0'` мигрирует в `'daily'`, остальные значения — в `'all'`
 - `dayAvgMonths` (`3`|`6`|`12`|свой 1..36, default 6) — depth of the average line in «День за днём» (`setDayAvgMonths`)
@@ -401,7 +397,7 @@ Cache-first for assets, network-first for HTML. The `V` constant controls cache 
   `localStorage` со своими миграциями (см. `_assetsChartParts`), а не через `uiGet`
 - `limitAvgMonths` (`3`|`6`|`12`|свой 1..36, default 3) — depth of «⌀ подставить» hints in the limit editor (`setLimitAvgMonths`); header shows the sum of suggested averages + «подставить все» (`applyAllLimitAvgs`). **Единственный оставшийся на `sessionStorage`** — это «Бюджет», а не «Аналитика»/«Накопления»
 
-**Средние за месяц (v1.65.0).** Под «Доходы vs Расходы» (`#inc-exp-avg`), «Расходы по группам»
+**Средние за месяц (v1.65.0).** Под «Доходы и расходы» (`#inc-exp-avg`), «Расходы по группам»
 (`#grouped-avg`) и «Доходы по тегам» (`#income-tags-avg`) печатается «⌀ в месяц». Везде считается
 по ЗАВЕРШЁННЫМ месяцам — текущий отбрасывается (`lastN.slice(0,-1)`), иначе неполный месяц занижает
 цифру; то же правило теперь у «Норма сб.». Для стэк-графиков суммы берёт `_stackVisTotals(chart)` —
@@ -414,7 +410,7 @@ Cache-first for assets, network-first for HTML. The `V` constant controls cache 
 расходов никто не записывал: без границы такой месяц читался как «0 расходов, норма 100%» и тянул
 средние. Правило: до границы месяц **не входит** в средний расход, норму, «Накоплено» и «Из чего
 накоплено», а его доход виден как есть. Где это живёт: у `lastN` в `renderSavingsCharts`/`renderStats`
-флаг `tracked`; на «Доходы vs Расходы» вместо расхода штриховка `_hatchPattern` высотой в ⌀ расход
+флаг `tracked`; на «Доходы и расходы» вместо расхода штриховка `_hatchPattern` высотой в ⌀ расход
 (тултип «Расходы не вносились»), у нормы столбца нет; `expN` — в режиме «всё» «Расходы по группам» и
 подушка начинаются с первой траты; маска `charts.grouped._voidTracked` для `_renderStackAvg`; сводка
 Аналитики — общей строкой по центру под плашкой («Расходы учитываются с марта 2026 — …», `.ss-note`;

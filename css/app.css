@@ -831,17 +831,8 @@ body.privacy-mode .prv *{color:transparent!important}
 .ss-stack{margin-bottom:10px}
 .ss-cols .ss-stack{margin-bottom:4px}
 .ss-comp{display:none}
-/* Сводка на телефоне (v1.86.0): по три строки в списке, остальные за «ещё N» —
-   три полных списка текста занимали почти два экрана до первого графика.
-   Строка .ss-row — display:contents, поэтому прячутся её ячейки. На десктопе
-   списки стоят колонками и раскрыты всегда. */
-.ss-toggle{grid-column:1/-1;font-size:12px;color:var(--blue);cursor:pointer;padding:2px 0 6px}
-@media (max-width:999px){
-  .ss-col:not(.open) .ss-row.ss-more>*{display:none}
-}
-@media (min-width:1000px){
-  .ss-toggle{display:none}
-}
+.ss-toggle{grid-column:1/-1;font-size:12px;color:var(--blue);cursor:pointer;padding:2px 0 6px;background:none;border:none;text-align:left;min-height:34px}
+.ss-col:not(.open) .ss-row.ss-more>*{display:none}
 
 /* Десктоп: три списка сводки — три колонки рядом, у каждой своя сетка.
    Полоска-состав .ss-comp есть у всех трёх, как у «Из чего накоплено», и
@@ -1018,7 +1009,7 @@ body.privacy-mode .prv *{color:transparent!important}
 #quick-entry{position:sticky;top:var(--tg-content-top,0px);z-index:45;background:var(--bg);padding-top:4px;margin:0 16px}
 #quick-entry>div{padding-inline:0!important}
 #quick-entry :is(input,select,button){height:46px;border-radius:var(--r)!important}
-#qa-save,#stats-tabs button[aria-pressed=true]{background:var(--text)!important;color:var(--card)!important}
+#qa-save{background:var(--text)!important;color:var(--card)!important}
 #qa-save{width:48px;font:500 22px var(--font-text);border:0;cursor:pointer}
 #quick-entry #qa-amount{width:36%!important;text-align:left!important;font-weight:400!important}
 #day-envelope{flex:1.35}
@@ -1060,16 +1051,16 @@ body.privacy-mode .prv *{color:transparent!important}
 @media(max-width:370px){#page-day .sync-text{display:none}}
 .day-caption{font-size:14px;margin:17px 16px 8px}
 #template-chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 16px}
-#template-chips button,#stats-tabs{background:var(--card);border:1px solid var(--border);border-radius:var(--r);color:var(--text)}
+#template-chips button{background:var(--card);border:1px solid var(--border);border-radius:var(--r);color:var(--text)}
 #template-chips button{font:500 13px var(--font-text);padding:6px 3px;min-height:56px;cursor:pointer;overflow-wrap:anywhere}
 #template-chips small{display:block;color:var(--muted);margin-top:3px}
 .stat-fold>summary:after{content:'›';float:right;color:var(--muted)}
 .stat-fold[open]>summary:after{transform:rotate(90deg)}
 #stats-controls,#stats-panels{grid-column:1/-1;min-width:0}
 #stats-controls{max-width:572px;padding:4px 16px 12px;width:100%}
-#stats-tabs{padding:3px;font-size:clamp(12px,3.55vw,14px)}
+#stats-report{margin-left:auto;background:none;border:0;color:var(--blue);font-size:14px;min-height:40px;cursor:pointer}
 #stats-controls button{flex:1;padding:0 2px;border:0;border-radius:9px;min-height:36px;color:var(--text)}
-#stats-period{margin-top:12px;border:0;font-size:12px}
+#stats-period{border:0;font-size:12px}
 #stats-period button{min-height:32px}
 #stats-period button[aria-pressed=true]{background:var(--card)!important;border:1px solid var(--border)}
 #stats-period #sp-c{flex:0 0 auto;min-width:30px}
@@ -1084,11 +1075,8 @@ body.privacy-mode .prv *{color:transparent!important}
 .stat-pair>div+div{padding-left:12px;border-left:1px solid var(--border);color:var(--green)}
 .stat-fold summary{list-style:none;cursor:pointer;font-size:14px}
 .stat-fold summary::-webkit-details-marker{display:none}
-.stat-more>summary{display:flex;align-items:center;min-height:44px;color:var(--blue);font-weight:500}
-.stat-more:not([open])>summary span:last-child,.stat-more[open]>summary span:first-child{display:none}
 .stat-fold[open]>summary{margin-bottom:16px}
 .stat-fold>summary:after{position:absolute;top:0;right:0}
-.stat-more>summary:after{position:static;margin-left:8px;font-size:20px}
 .stat-fold>summary{position:relative;padding-right:15px}
 #stats-forecast small,.stat-fold small,.stat-pair small,.stat-line small{font-size:12px;color:var(--muted)}
 #stats-forecast>strong,.stat-fold summary>strong,.stat-pair strong{display:block;font-size:20px;margin-top:4px}
@@ -1104,8 +1092,6 @@ body.privacy-mode .prv *{color:transparent!important}
 #income-trend .stat-bars i{flex:none;width:80%;max-width:60px;background:var(--green);opacity:.7}
 #income-trend .stat-bars button[aria-pressed=true] i{background:var(--blue);opacity:1;min-height:3px}
 .privacy-mode :is(.stat-bars,.money-meter){visibility:hidden}
-#stats-kinds{margin-bottom:10px}
-:is(#income-sources,#stats-categories,#stats-kinds) .stat-line{margin-top:16px}
 @media(min-width:1000px){
   #page-stats{width:100%;max-width:1050px;margin-inline:auto}
   #stats-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;padding:0 7px}
@@ -1200,3 +1186,14 @@ html:is(.dark,.forest,.ocean,.gruvbox,.dracula,.solarized,.neon){--guide-accent:
   html:not(.light,.sepia,.sakura){--guide-accent:color-mix(in srgb,var(--blue) 55%,var(--text))}
 }
 .guide-link,.guide-row:not(.done) i,#modal-transfer .purchase-action{color:var(--guide-accent,var(--blue))}
+
+#stats-totals>div:first-child>div{min-width:0;overflow-wrap:anywhere}
+#stats-panels .ss-h{gap:4px;flex-wrap:wrap}
+#income-tags-chart-wrap{margin-top:16px}
+#stats-panels>div:has(+div[hidden]),#stats-panels>div[hidden]+div{grid-column:1/-1}
+#stats-panels .stat-fold>summary{min-height:24px}
+#stats-categories .seg button{min-height:30px}
+#stats-panels .ss-name{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:360px){
+  #stats-panels .ss-cols{grid-template-columns:8px minmax(0,1fr) 32px auto 36px;column-gap:5px}
+}

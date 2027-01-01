@@ -39,10 +39,7 @@ for(const width of [390,1440]) suite(width,'Первый запуск v1.112.0',
         await p.evaluate(k=>closeModal('modal-'+k),modal);
       }
       await p.evaluate(()=>showPage('stats'));
-      for(const tab of ['overview','income','expenses']){
-        await p.evaluate(k=>setStatsTab(k),tab);
-        eq(await isVisible(p,'#page-stats .guide-empty'),true,tab);
-      }
+      eq(await isVisible(p,'#page-stats .guide-empty'),true,'пустая аналитика');
       await click('#page-stats .guide-empty button');
       eq(await p.evaluate(()=>document.activeElement.id),'qa-amount','переход к расходу');
       await p.type('#qa-amount','150,25');
@@ -149,26 +146,25 @@ for(const width of [390,1440]) suite(width,'Настройки v1.109.0',()=>{
 
 for(const width of [320,390,1440]) suite(width,'Списки аналитики',()=>{
   for(const [tab,selector] of [['income','#income-sources'],['expenses','#stats-categories']]){
-    check(tab+' · пять крупнейших, раскрытие и сворачивание',async p=>{
+    check(tab+' · три крупнейших, раскрытие и сворачивание',async p=>{
       await p.evaluate(tab=>{
         const date=today();
         DB.incomes=DB.categories.map((source,i)=>({id:'i'+i,source,date,amount:i+1}));
         DB.expenses=DB.categories.map((_,cat)=>({id:'e'+cat,cat,catId:DB.catIds[cat],date,amount:cat+1}));
-        showPage('stats');setStatsTab(tab);
+        showPage('stats');
       },tab);
-      const values=()=>p.$$eval(selector+' .stat-line',rows=>rows.filter(r=>r.checkVisibility()).map(r=>r.querySelector('b').textContent).join());
-      const toggle=selector+' summary';
-      eq(await values(),'7₽,6₽,5₽,4₽,3₽','первые пять');
-      eq(await p.$eval(selector+' .money-meter i',el=>el.style.width),'25%','доля от всех семи');
-      eq(await p.$eval(toggle,el=>el.innerText.trim()),'Показать ещё 2','счётчик');
-      await p.$eval(toggle,el=>el.scrollIntoView({block:'center'}));
+      const values=()=>p.$$eval(selector+' .ss-sum',rows=>rows.filter(r=>r.offsetWidth).map(r=>r.textContent).join());
+      const toggle=selector+' .ss-toggle';
+      eq(await values(),'7₽,6₽,5₽','первые три');
+      eq(await p.$eval(toggle,el=>el.textContent),'ещё 4','счётчик');
       await p.click(toggle);
       eq(await values(),'7₽,6₽,5₽,4₽,3₽,2₽,1₽','весь список');
-      eq(await p.$eval(toggle,el=>el.innerText.trim()),'Свернуть','подпись');
       await p.click(toggle);
-      eq(await values(),'7₽,6₽,5₽,4₽,3₽','повторное сворачивание');
-      await p.evaluate(()=>{DB.incomes.length=5;DB.expenses.length=5;renderStats()});
-      eq(await p.$(toggle),null,'при пяти строках раскрытие не требуется');
+      eq(await values(),'7₽,6₽,5₽','сворачивание');
+      await p.evaluate(()=>{DB.incomes.length=4;DB.expenses.length=4;renderStats()});
+      eq(await p.$eval(toggle,el=>el.textContent),'ещё 1','четвёртая строка');
+      await p.evaluate(()=>{DB.incomes.length=3;DB.expenses.length=3;renderStats()});
+      eq(await p.$(toggle),null,'три строки');
     });
   }
 });
@@ -180,7 +176,7 @@ for(const width of [320,390,1440]) suite(width,'Динамика доходов'
       const date=_calDateStr(d);
       DB.incomes=[{date,amount:1234.56,source:'А'},{date,amount:10.01,source:'Б'},
         {date,amount:100,_deleted:true},{date:today(),amount:9000,source:'В'}];
-      showPage('stats');setStatsTab('income');setStatsPeriod(6);
+      showPage('stats');document.getElementById('income-fold').open=true;setStatsPeriod(6);
       return MONTHS_RU[d.getMonth()]+' '+d.getFullYear()+fmt(1244.57);
     });
     const read=()=>p.$eval('.income-picker [aria-live]',el=>el.textContent);
@@ -218,26 +214,41 @@ for(const width of [320,390,1440]) suite(width,'День и аналитика v
     eq(await p.evaluate(()=>{const e=DB.expenses.at(-1);return e.amount===12.34 && e.comment==='Тест' && e.catId===DB.catIds[0]}),true,'быстрый ввод');
     eq(await p.$$eval('#template-chips button',els=>els.length),5,'все шаблоны сразу');
   });
-  check('Вкладки, ленивые графики, период и скрытые блоки',async p=>{
+  check('Единая страница, открытые графики, период и скрытые блоки',async p=>{
     const checks=await p.evaluate(()=>{
       showPage('stats');
-      const out=[!!charts.dayCompare && !charts.grouped && !charts.incomeTags && !charts.weekday];
+      const out=[!document.querySelector('#stats-tabs,#chartPie,#page-assets #chartIncomeVsExp')];
+      out.push([...document.querySelectorAll('#stats-panels details[open]')].map(e=>e.id).join()==='daily-fold,comparison-fold');
       setStatsPeriod(36);
-      setStatsTab('expenses');
-      out.push(!!charts.grouped && !!charts.weekday && !charts.incomeTags && !document.querySelector('#pie-month-sel').textContent.includes('undefined'));
-      out.push(!!document.querySelector('#stats-kinds .money-meter'));
-      setStatsTab('income');
+      out.push(!!charts.grouped && !!charts.weekday && charts.incVsExp.data.labels.length===36);
       out.push(!!charts.incomeTags && document.querySelectorAll('#income-trend i').length===36 && !document.querySelector('#income-trend').innerHTML.includes('undefined'));
       showPage('day');showPage('stats');
-      out.push(uiGet('statsTab')==='income' && uiGet('statsPeriod')==='36' && !('statsTab' in buildPayload()));
+      out.push(uiGet('statsPeriod')==='36' && !('statsPeriod' in buildPayload()));
       screenSaved.stats.find(r=>r.id==='tags').on=false;
       renderStats();
-      out.push(document.querySelector('#income-tags-chart-wrap').hidden && document.querySelector('#cw-sources').offsetWidth>0);
-      document.querySelector('#stats-tabs button:last-child').click();
-      out.push(currentPage==='report' && uiGet('statsTab')==='income');
+      out.push(document.querySelector('#income-tags-chart-wrap').hidden && document.querySelector('#income-sources .ss-sum').offsetWidth>0);
+      document.querySelector('#stats-report').click();
+      out.push(currentPage==='report');
       return out;
     });
     eq(checks.join(','),'true,true,true,true,true,true,true','переключения');
+  });
+  check('Период и графики восстанавливаются при загрузке',async p=>{
+    await p.evaluate(()=>{
+      showPage('stats');
+      document.querySelector('#daily-fold summary').click();
+      document.querySelector('#weekday-fold summary').click();
+    });
+    await p.waitForFunction(()=>uiGet('statsOpen_daily-fold')==='0' && uiGet('statsOpen_weekday-fold')==='1' && charts.weekday.width>0);
+    const prefs=await p.evaluate(()=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>k.startsWith('stats'))));
+    const seed=await p.evaluateOnNewDocument(data=>Object.assign(localStorage,data),prefs);
+    await p.reload();
+    await p.removeScriptToEvaluateOnNewDocument(seed.identifier);
+    await p.evaluate(()=>showPage('stats'));
+    eq(await p.$eval('#chartDayCompare',el=>el.checkVisibility()),false,'дневной график закрыт');
+    eq(await p.$eval('#chartWeekday',el=>el.checkVisibility()),true,'дни недели открыты');
+    eq(await p.evaluate(()=>charts.incVsExp.data.labels.length),36,'свой период');
+    eq(await p.evaluate(()=>Object.keys(buildPayload()).some(k=>k.startsWith('statsOpen_'))),false,'выбор локальный');
   });
 },{demo:true});
 
@@ -296,10 +307,7 @@ for(const width of [390,1440]) suite(width,'Настройка экранов',(
           const root=document.getElementById('page-'+page);
           results.push([page,!!root.querySelector(selector)?.offsetWidth && root.scrollWidth<=root.clientWidth+1]);
           if(page==='stats'){
-            for(const tab of Object.keys(statsSections)){
-              setStatsTab(tab);
-              results.push([tab,document.querySelector('#stats-empty').hidden===on]);
-            }
+            results.push([page,document.querySelector('#stats-empty').hidden===on]);
           }else for(const [id,[,sel]] of Object.entries(screenCatalog[page].blocks)){
             results.push([page+' '+id,[...root.querySelectorAll(sel)].every(el=>el.classList.contains('block-off')!==on && (on || !el.offsetWidth))]);
           }
@@ -327,7 +335,7 @@ for(const width of [390,1440]) suite(width,'Прогноз расходов',()=
       const value=el=>el.textContent.replace(/\s/g,'');
       const total=fmt(fc.total).replace(/\s/g,'');
       ok.push(value(document.querySelector('#budget-forecast')).includes(total));
-      showPage('stats'); setStatsTab('overview');
+      showPage('stats'); renderStats();
       const card=document.querySelector('#stats-forecast');
       ok.push(card.offsetWidth>0,value(card.querySelector('strong')).includes(total),
         card.textContent.includes('лимита'),!card.closest('details'),
@@ -1016,22 +1024,21 @@ suite(1600, 'на экране только активная страница', 
 });
 
 suite(1600, 'раскладка «Аналитики»', () => {
-  check('сводка и динамика слева, прогноз справа', async p => {
+  check('сводка слева, динамика справа', async p => {
     await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
     const cols = (await cssOf(p, '#page-stats', 'gridTemplateColumns')).trim().split(/\s+/);
     eq(cols.length, 2, `число колонок сетки (${cols.join(' ')})`);
     const full = await rect(p, '#cw-daycompare');
     const half = await rect(p, '#cw-summary');
-    const other = await rect(p, '#cw-forecast');
-    near(full.width,half.width,'ширина карточек слева',2);
-    near(full.x,half.x,'левая колонка',2);
+    const other = await rect(p,'#cw-comparison');
+    near(full.width,half.width,'ширина карточек',2);
     // Две половинчатые карточки обязаны стоять рядом, а не одна под другой
-    near(half.y, other.y, 'верх соседних карточек', 2);
+    near(half.y, full.y, 'верх соседних карточек', 2);
     if (other.x <= half.x) throw new Error('карточки не разложились по колонкам');
   });
   check('холст на широкой карточке выше мобильного', async p => {
     // v1.86.0: высота от ширины (2.4:1, потолок 360), а не фиксированные 300 px
-    await p.evaluate(()=>setStatsTab('expenses'));
+    await p.evaluate(()=>{document.getElementById('grouped-fold').open=true});
     const g = await p.evaluate(() => {
       const r = document.getElementById('chartGrouped').parentElement.getBoundingClientRect();
       return { w: r.width, h: r.height };
@@ -1317,7 +1324,7 @@ suite(390, 'годовой отчёт на мобиле не изменился'
   check('прямой вход из аналитики, сайдбарной кнопки нет, один столбец', async p => {
     await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
     eq(await isVisible(p, '#nav-report'), false, 'кнопка «Отчёт» в навбаре');
-    await p.click('#stats-tabs button:last-child');
+    await p.click('#stats-report');
     eq(await isVisible(p, '#page-report .dt-hide'), true, 'кнопка «назад» в шапке отчёта');
     eq(await p.evaluate(() => document.getElementById('nav-stats').classList.contains('active')), true,
        'подсветка «Аналитики» при открытом отчёте');
@@ -1899,7 +1906,6 @@ const ssGeom = () => {
 suite(390, 'сводка «Аналитики» колонками', () => {
   check('все три списка делят одни колонки: суммы и названия на одной вертикали', async p => {
     await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
-    await p.click('#stats-summary summary');
     const g = await p.evaluate(ssGeom);
     eq(g.cols, 3, 'списков в сводке');
     eq(g.sumRight.length, 1, 'разных правых краёв сумм ' + g.sumRight.join(','));
@@ -1909,7 +1915,6 @@ suite(390, 'сводка «Аналитики» колонками', () => {
 [1000, 1440].forEach(w => suite(w, 'сводка «Аналитики» колонками', () => {
   check('три списка в одной карточке, названия не обрезаны', async p => {
     await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
-    await p.click('#stats-summary summary');
     const g = await p.evaluate(ssGeom);
     eq(g.cols, 3, 'колонок');
     eq(g.firstRowTop.length, 3, 'разных верхов первой строки ' + g.firstRowTop.join(','));
@@ -2978,19 +2983,18 @@ suite(390, 'средние и период графиков', () => {
   const chartSum = (p, name) => p.evaluate(n =>
     String(Math.round(_stackVisTotals(charts[n]).reduce((s, v) => s + v, 0))), name);
 
-  check('на «Накоплениях» свой период, по умолчанию полгода', async p => {
-    await p.evaluate(() => window.showPage('assets', document.getElementById('nav-assets')));
-    eq(await p.evaluate(() => savingsPeriodMode), '6', 'режим периода по умолчанию');
-    // Ряда чипов два (у обоих графиков), правят они один период — подсветка общая.
-    const on = await p.evaluate(() => ['svp-6','svp2-6','svp-12','svp2-12']
-      .map(id => document.getElementById(id).style.fontWeight));
-    eq(on.join(','), '600,600,,', 'подсвечены оба ряда чипов и только активный период');
+  check('Сравнение и норма накопления используют общий период', async p => {
+    await p.evaluate(()=>showPage('stats'));
+    eq(await p.evaluate(()=>statsPeriodMode),'6','по умолчанию');
+    for(const n of [1,3,12,6]){
+      await p.click('#sp-'+n);
+      eq(await p.evaluate(()=>[charts.incVsExp,charts.savingsRate].map(c=>c.data.labels.length).join()),n+','+n,'период');
+    }
   });
-
   check('среднее считается по завершённым месяцам, текущий не в счёт', async p => {
     // Фикстура: прошлый месяц — 50 000 ₽ расходов и ни рубля дохода,
     // текущий — 88 207 ₽ и 207 550 ₽. «Всё» = два месяца, завершён один.
-    await p.evaluate(() => setSavingsPeriod('all'));
+    await p.evaluate(() => setStatsPeriod('all'));
     eq(await p.evaluate(() => charts.incVsExp.data.labels.length), 2, 'месяцев на графике');
     const txt = await p.evaluate(() => document.getElementById('inc-exp-avg').textContent);
     const bs = await p.evaluate(() => [...document.querySelectorAll('#inc-exp-avg b')]
@@ -3000,7 +3004,7 @@ suite(390, 'средние и период графиков', () => {
 
   check('норма накопления: шкала −100…100%, точный выброс и штриховка текущего', async p => {
     const r = await p.evaluate(() => {
-      const saved = { expenses: DB.expenses, incomes: DB.incomes, period: savingsPeriodMode };
+      const saved = { expenses: DB.expenses, incomes: DB.incomes, period: statsPeriodMode };
       const now = new Date();
       const mk = offset => {
         const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
@@ -3011,8 +3015,9 @@ suite(390, 'средние и период графиков', () => {
       try {
         DB.expenses = [exp(-2, 42000), exp(-1, 75000), exp(0, 74100)];
         DB.incomes = [inc(-2, 100000), inc(-1, 100000), inc(0, 10000)];
-        window.showPage('assets', document.getElementById('nav-assets'));
-        setSavingsPeriod(6);
+        showPage('stats');
+        document.getElementById('rate-fold').open=true;
+        setStatsPeriod(6);
         const c = charts.savingsRate, ds = c.data.datasets[0], last = ds.data.length - 1;
         const plugin = (c.config.plugins || []).find(p => p.id === 'savingsRateOverflowLabels');
         const labels = [];
@@ -3035,7 +3040,7 @@ suite(390, 'средние и период графиков', () => {
         };
       } finally {
         DB.expenses = saved.expenses; DB.incomes = saved.incomes;
-        setSavingsPeriod(saved.period);
+        setStatsPeriod(saved.period);
       }
     });
     eq(r.data.join(','), ',,,58,25,-641', 'исходные нормы не обрезаны');
@@ -3050,7 +3055,7 @@ suite(390, 'средние и период графиков', () => {
 
   check('норма накопления: null без подписи, отсутствие дохода — «Нет данных»', async p => {
     const r = await p.evaluate(() => {
-      const saved = { expenses: DB.expenses, incomes: DB.incomes, period: savingsPeriodMode };
+      const saved = { expenses: DB.expenses, incomes: DB.incomes, period: statsPeriodMode };
       const now = new Date();
       const mk = offset => {
         const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
@@ -3063,8 +3068,9 @@ suite(390, 'средние и период графиков', () => {
           { id: 'srn-old', date: mk(-2) + '-01', source: 'X', amount: 100000, tag: '' },
           { id: 'srn-now', date: mk(0) + '-01', source: 'X', amount: 10000, tag: '' },
         ];
-        window.showPage('assets', document.getElementById('nav-assets'));
-        setSavingsPeriod(6);
+        showPage('stats');
+        document.getElementById('rate-fold').open=true;
+        setStatsPeriod(6);
         const c = charts.savingsRate, ds = c.data.datasets[0], last = ds.data.length - 1;
         const plugin = (c.config.plugins || []).find(p => p.id === 'savingsRateOverflowLabels');
         const labels = [];
@@ -3086,7 +3092,7 @@ suite(390, 'средние и период графиков', () => {
         };
       } finally {
         DB.expenses = saved.expenses; DB.incomes = saved.incomes;
-        setSavingsPeriod(saved.period);
+        setStatsPeriod(saved.period);
       }
     });
     eq(r.untracked, null, 'месяц без учёта трат остаётся null');
@@ -3111,7 +3117,7 @@ suite(390, 'средние и период графиков', () => {
       const y = d.getMonth() < 2 ? d.getFullYear() - 1 : d.getFullYear();
       const ds = y + '-' + String((d.getMonth() + 10) % 12 + 1).padStart(2, '0') + '-15';
       DB.incomes.push({ id: 'feb1', date: ds, source: 'X', amount: 100000, tag: '', updatedAt: 1 }); saveDB();
-      setSavingsPeriod('all');
+      setStatsPeriod('all');
       const out = {
         n: charts.incVsExp.data.labels.length,
         exp0: charts.incVsExp.data.datasets[1].data[0],
@@ -3120,7 +3126,7 @@ suite(390, 'средние и период графиков', () => {
       };
       window.showPage('stats', document.getElementById('nav-stats'));
       setStatsPeriod('all');
-      setStatsTab('expenses');
+      document.getElementById('grouped-fold').open=true;
       out.grouped = charts.grouped.data.labels.length;
       out.note = (document.querySelector('#stats-summary .ss-note') || {}).textContent || '';
       uiSet('reportYear', String(y));
@@ -3144,12 +3150,9 @@ suite(390, 'средние и период графиков', () => {
     eq(r.inCard, false, 'внутри карточек сводки отчёта подписи нет');
   });
 
-  check('период «Накоплений» не трогает период «Аналитики»', async p => {
-    await p.evaluate(() => { setSavingsPeriod(6); setStatsPeriod(24); });
-    eq(await p.evaluate(() => localStorage.getItem('savingsPeriod')), '6', 'период накоплений device-local');
-    eq(await p.evaluate(() => charts.incVsExp.data.labels.length), 6, 'график накоплений остался на 6 мес');
-    await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
-    await p.evaluate(()=>setStatsTab('expenses'));
+  check('Произвольный период общий для всех месячных графиков', async p => {
+    await p.evaluate(()=>setStatsPeriod(24));
+    eq(await p.evaluate(()=>charts.incVsExp.data.labels.length),24,'сравнение');
     eq(await p.evaluate(() => charts.grouped.data.labels.length), 24, 'аналитика на 24 мес');
   });
 
@@ -3157,11 +3160,10 @@ suite(390, 'средние и период графиков', () => {
     await p.evaluate(() => setStatsPeriod(6));
     // Встроенную легенду Chart.js рисует внутри канваса: хитбокс высотой в строку
     // шрифта (~11px). Она должна быть выключена у обоих стэк-графиков.
-    await p.evaluate(()=>setStatsTab('income'));
+    await p.evaluate(()=>document.getElementById('income-fold').open=true);
     eq(await p.evaluate(() => [charts.grouped, charts.incomeTags]
       .map(c => c.options.plugins.legend.display).join(',')), 'false,false', 'встроенная легенда выключена');
     const box = await p.evaluate(() => ['grouped-legend','income-tags-legend'].map(id => {
-      setStatsTab(id==='grouped-legend'?'expenses':'income');
       const chips = [...document.querySelectorAll('#' + id + ' .sl-chip')];
       const rs = chips.map(c => c.getBoundingClientRect());
       return { id, n: chips.length, minH: Math.min(...rs.map(r => r.height)), minW: Math.min(...rs.map(r => r.width)) };
@@ -3177,7 +3179,7 @@ suite(390, 'средние и период графиков', () => {
     await p.evaluate(() => setStatsPeriod(6));
     // Из шести месяцев завершены пять, но траты вносятся только с прошлого (50 000 ₽):
     // четыре месяца до первой траты — «не вносились», а не нули (v1.77.0).
-    await p.evaluate(()=>setStatsTab('expenses'));
+    await p.evaluate(()=>{document.getElementById('grouped-fold').open=true});
     eq(await avgDigits(p, '#grouped-avg'), '50000', 'среднее по всем группам');
     // Сумма — по ВСЕМ столбцам графика, включая текущий неполный месяц (в отличие
     // от среднего), поэтому она строго больше суммы завершённых месяцев.
@@ -3241,7 +3243,7 @@ suite(390, 'средние и период графиков', () => {
       DB.incomes.push({id:'pi2', date: mk + '-06', source:'Вклад', amount:20000, tag:'Проценты', updatedAt:1});
       saveDB(); renderStats();
     });
-    await p.evaluate(()=>setStatsTab('income'));
+    await p.evaluate(()=>document.getElementById('income-fold').open=true);
     eq(await avgDigits(p, '#income-tags-avg'), '16000', 'среднее по всем тегам (80 000 за 5 завершённых мес.)');
     eq(await sumDigits(p, '#income-tags-avg'), await chartSum(p, 'incomeTags'), 'сумма по всем тегам = все столбцы');
     await p.evaluate(() => {
@@ -3275,7 +3277,7 @@ suite(390, 'свой период на чипах «…»', () => {
 
   check('Аналитика: 9 месяцев с «…» — графики на 9 столбцов, чип «9 мес»', async p => {
     await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
-    await p.evaluate(()=>setStatsTab('income'));
+    await p.evaluate(()=>document.getElementById('income-fold').open=true);
     eq(await txt(p, 'sp-c'), '…', 'по умолчанию «…»');
     eq(await typeChip(p, 'sp-c', '9'), 'ok', 'ввод');
     const s = await p.evaluate(() => ({ mode: statsPeriodMode, per: statsPeriod, stored: uiGet('statsPeriod'),
@@ -3308,14 +3310,12 @@ suite(390, 'свой период на чипах «…»', () => {
     await typeChip(p, 'esp-c', '9');
     eq(await p.evaluate(() => _expSearchPeriod()), 9, 'поиск по тратам: 9');
     eq(await txt(p, 'esp-c'), '9', 'подпись в поиске');
-    await p.evaluate(()=>{toggleDaySearch();showPage('stats');setStatsTab('overview')});
+    await p.evaluate(()=>{toggleDaySearch();showPage('stats');renderStats()});
     await p.$eval('#daily-fold',el=>el.open=true);
     await typeChip(p, 'dam-c', '40');
     eq(await p.evaluate(() => uiGet('dayAvgMonths')), '36', 'глубина средней обрезана до 36');
     eq(await txt(p, 'dam-c'), '36', 'подпись глубины');
-    await typeChip(p, 'svp-c', '9');
-    eq(await p.evaluate(() => savingsPeriodMode), '9', 'накопления: 9');
-    eq(await txt(p, 'svp2-c'), '9 мес', 'второй ряд накоплений подписан тоже');
+    await p.evaluate(()=>showPage('assets'));
     await typeChip(p, 'dyp-c', '9');
     eq(await p.evaluate(() => uiGet('depYieldPeriod')), '9', 'доходность вкладов: 9');
     eq(await txt(p, 'dyp-c'), '9 мес', 'подпись доходности');
@@ -3670,7 +3670,7 @@ suite(390, 'демо-набор покрывает всё приложение',
   check('история — 14 месяцев, все периоды графиков наполнены', async p => {
     eq(await p.evaluate(() => _dataMonthsSpan()), 14, 'месяцев в данных');
     await p.evaluate(() => { window.showPage('stats', document.getElementById('nav-stats')); setStatsPeriod(12); });
-    await p.evaluate(()=>setStatsTab('expenses'));
+    await p.evaluate(()=>{document.getElementById('grouped-fold').open=true});
     const empty = await p.evaluate(() => charts.grouped.data.labels
       .filter((_, i) => _stackVisTotals(charts.grouped)[i] === 0).length);
     eq(empty, 0, 'пустых столбцов на 12 месяцах: ' + empty);
@@ -3696,7 +3696,7 @@ suite(390, 'демо-набор покрывает всё приложение',
 
   check('дни недели и подушка живут на «Аналитике»', async p => {
     await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
-    await p.evaluate(()=>setStatsTab('expenses'));
+    await p.evaluate(()=>{document.getElementById('grouped-fold').open=true});
     const got = await p.evaluate(() => ({
       wd: !!charts.weekday, cu: !!charts.cushion,
       now: document.getElementById('cushion-now').textContent,
@@ -3739,7 +3739,7 @@ suite(390, 'демо-набор покрывает всё приложение',
     const nums = s => (s.match(/⌀\s*[\d\s ]+₽/g) || []).map(x => x.replace(/\D/g, ''));
     const a = await p.evaluate(() => {
       window.showPage('stats', document.getElementById('nav-stats'));
-      setStatsTab('expenses');
+      document.getElementById('grouped-fold').open=true;
       setStatsPeriod('all');
       return document.getElementById('weekday-summary').textContent;
     });
@@ -3765,7 +3765,7 @@ suite(390, 'демо-набор покрывает всё приложение',
 suite(390, 'дни недели и подушка', () => {
   check('карточки на «Аналитике» отрисованы на фикстуре', async p => {
     await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
-    await p.evaluate(()=>setStatsTab('expenses'));
+    await p.evaluate(()=>{document.getElementById('grouped-fold').open=true});
     const got = await p.evaluate(() => ({
       wd: !!charts.weekday,
       sum: document.getElementById('weekday-summary').textContent,
@@ -4553,12 +4553,12 @@ suite(390, 'чипы графиков переживают перезапуск'
     await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
     await p.evaluate(() => {
       setStatsPeriod('all'); setDayAvgMonths(12); setDayExpenseMode('noOneoff');
-      setDayCompareMode('full'); setPieViewMode('groups'); setExpSearchPeriod(3);
+      setDayCompareMode('full'); setExpViewMode('groups'); setExpSearchPeriod(3);
     });
     const got = await p.evaluate(() => ['statsPeriod','dayAvgMonths','dayExpenseMode',
-      'dayCompareMode','pieViewMode','expSearchPeriod'].map(k => k + '=' + localStorage.getItem(k)).join(','));
-    eq(got, 'statsPeriod=all,dayAvgMonths=12,dayExpenseMode=noOneoff,dayCompareMode=full,pieViewMode=groups,expSearchPeriod=3', 'все ключи device-local');
-    const leaked = await p.evaluate(() => ['statsPeriod','dayAvgMonths','dayExpenseMode','pieViewMode','expSearchPeriod']
+      'dayCompareMode','expViewMode','expSearchPeriod'].map(k => k + '=' + localStorage.getItem(k)).join(','));
+    eq(got, 'statsPeriod=all,dayAvgMonths=12,dayExpenseMode=noOneoff,dayCompareMode=full,expViewMode=groups,expSearchPeriod=3', 'все ключи device-local');
+    const leaked = await p.evaluate(() => ['statsPeriod','dayAvgMonths','dayExpenseMode','expViewMode','expSearchPeriod']
       .filter(k => sessionStorage.getItem(k) !== null));
     eq(leaked.length, 0, 'в sessionStorage не осталось ничего: ' + leaked.join(','));
   });
@@ -4569,7 +4569,7 @@ suite(390, 'чипы графиков переживают перезапуск'
     eq(await p.evaluate(() => uiGet('statsPeriod', '6')), 'all', 'период аналитики прочитан');
     eq(await p.evaluate(() => uiGet('dayCompareMode', 'today')), 'full', 'режим «Месяц/Сегодня» прочитан');
     eq(await p.evaluate(() => uiGet('нетТакогоКлюча', 'умолчание')), 'умолчание', 'дефолт для отсутствующего ключа');
-    await p.evaluate(() => { setStatsPeriod(6); setDayExpenseMode('all'); setDayCompareMode('today'); setPieViewMode('cats'); });
+    await p.evaluate(() => { setStatsPeriod(6); setDayExpenseMode('all'); setDayCompareMode('today'); setExpViewMode('cats'); });
   });
 
   check('«Показать нулевые счета» запоминается', async p => {
@@ -4618,7 +4618,7 @@ suite(390, 'подписи оси Y не повторяются', () => {
 suite(390, 'на графиках демо все деления оси различаются', () => {
   check('ни у одного видимого графика нет двух одинаковых подписей', async p => {
     await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
-    await p.evaluate(()=>setStatsTab('expenses'));
+    await p.evaluate(()=>{document.getElementById('grouped-fold').open=true});
     const dup = await p.evaluate(() => {
       const bad = [];
       for (const [k, ch] of Object.entries(charts)) {
@@ -5736,7 +5736,7 @@ suite(390, 'дизайн v1.85.0', () => {
   check('заголовки секций строчные, цветом текста', async p => {
     const got = await p.evaluate(() => {
       showPage('stats', document.getElementById('nav-stats'));
-      setStatsTab('expenses');
+      document.getElementById('grouped-fold').open=true;
       const text = getComputedStyle(document.body).color;
       const pick = sel => [...document.querySelectorAll(sel)].filter(e => e.offsetParent).slice(0, 3)
         .map(e => ({ tt: getComputedStyle(e).textTransform, col: getComputedStyle(e).color === text }));
@@ -5920,7 +5920,7 @@ suite(390, 'дизайн v1.86.0', () => {
   check('оси графиков без единицы на каждом делении', async p => {
     const got = await p.evaluate(() => {
       showPage('stats', document.getElementById('nav-stats'));
-      setStatsTab('expenses');
+      document.getElementById('grouped-fold').open=true;
       const lab = k => charts[k] && charts[k].scales && charts[k].scales.y ? charts[k].scales.y.ticks.map(t => String(t.label)).join(' ') : '';
       return { cushion: lab('cushion'), grouped: lab('grouped'), weekday: lab('weekday') };
     });
@@ -5931,7 +5931,6 @@ suite(390, 'дизайн v1.86.0', () => {
   check('сводка «Аналитики» на телефоне: по три строки и «ещё N», состояние помнится', async p => {
     const got = await p.evaluate(() => {
       showPage('stats', document.getElementById('nav-stats'));
-      setStatsTab('overview'); document.querySelector('#stats-summary details').open=true;
       const col = [...document.querySelectorAll('#stats-summary .ss-col')].find(c => c.querySelector('.ss-toggle'));
       if (!col) return { none: true, rows: [...document.querySelectorAll('#stats-summary .ss-list')].map(l => l.querySelectorAll('.ss-row').length) };
       const vis = r => [...r.children].some(ch => ch.offsetParent);
@@ -5991,26 +5990,25 @@ suite(390, 'дизайн v1.86.0', () => {
 });
 
 suite(1600, 'дизайн v1.86.0 — десктоп', () => {
-  check('высота холста от ширины, сводка раскрыта без переключателей, поиск в полуширине', async p => {
+  check('высота холста от ширины, сводка с раскрытием, график в полуширине', async p => {
     const got = await p.evaluate(() => {
       showPage('stats', document.getElementById('nav-stats'));
       document.querySelector('#daily-fold').open=true;
-      document.querySelector('#stats-summary details').open=true;
       const box = document.querySelector('#cw-daycompare .chart-box').getBoundingClientRect();
-      setStatsTab('expenses');
+      document.getElementById('grouped-fold').open=true;
+      document.getElementById('weekday-fold').open=true;
       const wk = document.querySelector('#cw-weekday .chart-box').getBoundingClientRect();
-      const pie = document.getElementById('cw-pie').getBoundingClientRect();
+      const grouped = document.getElementById('cw-grouped').getBoundingClientRect();
       const page = document.getElementById('page-stats').getBoundingClientRect();
-      setStatsTab('overview');
+      renderStats();
       const toggles = [...document.querySelectorAll('#stats-summary .ss-toggle')].filter(t => t.offsetParent).length;
       const hidden = [...document.querySelectorAll('#stats-summary .ss-row.ss-more > *')].filter(e => !e.offsetParent).length;
-      return { boxH: box.height, boxW: box.width, wkH: wk.height, wkW: wk.width, pieW: pie.width, pageW: page.width, toggles, hidden };
+      return { boxH: box.height, boxW: box.width, wkH: wk.height, wkW: wk.width, groupedW: grouped.width, pageW: page.width, toggles, hidden };
     });
     eq(got.boxH >= 200 && got.boxH <= 360, true, `«День за днём» ${Math.round(got.boxW)}×${Math.round(got.boxH)}`);
     eq(got.wkH===200 || Math.abs(got.wkW / got.wkH - 2.4) < 0.15 || got.wkH === 360, true, `дни недели ${Math.round(got.wkW)}×${Math.round(got.wkH)}`);
-    eq(got.pieW < got.pageW * 0.6, true, `структура ${Math.round(got.pieW)} из ${Math.round(got.pageW)}`);
-    eq(got.toggles, 0, 'переключателей «ещё» на десктопе');
-    eq(got.hidden, 0, 'скрытых строк сводки на десктопе');
+    eq(got.groupedW < got.pageW * 0.6, true, `структура ${Math.round(got.groupedW)} из ${Math.round(got.pageW)}`);
+    eq(got.toggles>0 && got.hidden>0,true,'на компьютере тоже три строки и ещё');
   });
 });
 
@@ -6110,11 +6108,11 @@ suite(390, 'средние без разовых v1.87.0', () => {
     return el ? (el.textContent.match(/\d/g) || []).join('') : null;
   }, sel);
 
-  check('⌀ расход на «Накоплениях» без разовых, столбец полный', async p => {
+  check('⌀ расход в аналитике без разовых, столбец полный', async p => {
     await addOneoff(p);
     const r = await p.evaluate(() => {
-      window.showPage('assets', document.getElementById('nav-assets'));
-      setSavingsPeriod(6);
+      window.showPage('stats', document.getElementById('nav-stats'));
+      setStatsPeriod(6);
       const ds = charts.incVsExp.data.datasets[1].data;
       return {
         bs: [...document.querySelectorAll('#inc-exp-avg b')].map(b => (b.textContent.match(/\d/g) || []).join('')),
@@ -6147,7 +6145,7 @@ suite(390, 'средние без разовых v1.87.0', () => {
 
   check('«Расходы по группам»: по умолчанию без разовых, тогл возвращает', async p => {
     await p.evaluate(() => window.showPage('stats', document.getElementById('nav-stats')));
-    await p.evaluate(()=>setStatsTab('expenses'));
+    await p.evaluate(()=>{document.getElementById('grouped-fold').open=true});
     await p.evaluate(() => setStatsPeriod(6));
     // В фикстуре уже есть разовая (legacy special в необязательной категории) —
     // но в текущем месяце, а среднее берёт только завершённые.
