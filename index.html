@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.114.4">
+<link rel="stylesheet" href="css/app.css?v=1.115.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -335,7 +335,7 @@ if (navigator.serviceWorker) {
       <div id="day-compare-summary" style="margin-top:10px"></div></details>
     </div>
   </div>
-  <div class="chart-wrap" id="cw-accuracy"><details class="chart-card stat-fold" id="forecast-fold"><summary id="stats-forecast"></summary><div id="fc-card"></div></details></div>
+  <div class="chart-wrap" id="cw-forecast"><div class="chart-card" id="stats-forecast"></div></div>
   <div id="ins-stats" class="ins-card"></div>
   <div class="chart-wrap" id="cw-weekday">
     <div class="chart-card">
@@ -1851,7 +1851,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.114.4</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.115.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -2154,12 +2154,12 @@ function saveDB({scenarioOnly=false}={}){
   _dirtyGen++;
   if(currentPage==='settings') settingsStatus();
   if(!scenarioOnly && currentPage==='whatif') queueMicrotask(()=>{ if(currentPage==='whatif') wiRefresh(); });
-  return saveLocal({scenarioOnly});
+  return saveLocal();
 }
 // Записать DB на диск БЕЗ пометки _dirty: для полей, которые buildPayload()
 // вырезает из синка (тема, браузерные уведомления, приватность). Через saveDB() каждая
 // смена темы гнала на Drive полный файл ради поля, которого в нём нет.
-function saveLocal({restoring=false,scenarioOnly=false}={}){
+function saveLocal({restoring=false}={}){
   try {
     const raw = JSON.stringify(DB);
     if(!_diskCurrent()){
@@ -2169,7 +2169,6 @@ function saveLocal({restoring=false,scenarioOnly=false}={}){
     localStorage.setItem('budgetDB_v2', raw);
     _diskDB = raw;
     _saveFailed = false;
-    if(!restoring && !scenarioOnly) recordForecast();
     return true;
   } catch(e) {
     if(restoring) throw e;
@@ -3395,8 +3394,7 @@ function renderBudget(){
           '<div class="bh-lbl">Прогноз на месяц</div>' +
           '<div class="bh-val' + (projOver ? ' over' : '') + '">' + fmtH(fc.total) + '</div>' +
           '<div class="bh-sub">из ' + fmtH(totalLimit) +
-            ' · ' + (projOver ? 'сверх на ' : 'запас ') + fmtH(Math.abs(diff)) + '</div>' + fcReliability() +
-          '<button type="button" class="fc-link" onclick="openAccuracy()">Точность прогноза ›</button></div>';
+            ' · ' + (projOver ? 'сверх на ' : 'запас ') + fmtH(Math.abs(diff)) + '</div></div>';
       } else if(daysGone > 0){
         html += '<div id="budget-forecast" class="bh-cell"><div class="bh-lbl">Факт в день</div>' +
           '<div class="bh-val">' + fmtH(dailySpent) + '</div>' +
@@ -7841,169 +7839,9 @@ function _renderCushionChart(lastN){
   });
 }
 
-// История локальна. Для каждого id бит d−1 означает присутствие в снимке за d-е.
-// Так будущие траты не становятся «новыми», а id не дублируются 31 раз.
-const FC_HISTORY='voidForecastHistory';
-let fcMonth='', fcDay=0, fcWindow=12, fcWriteError=false;
-function fcHistory(date=today()){
-  const [y,m]=date.split('-').map(Number);
-  const start=new Date(y,m-13,1), min=monthKey(start.getFullYear(),start.getMonth());
-  let raw;
-  try{ raw=JSON.parse(uiGet(FC_HISTORY,'{}')); }catch(_){}
-  const result={};
-  for(const [key,row] of Object.entries(raw||{})){
-    if(!/^\d{4}-(0[1-9]|1[012])$/.test(key) || key<min || key>date.slice(0,7) || !row?.days || !row.ids) continue;
-    const days=Object.fromEntries(Object.entries(row.days).filter(([d,s])=>
-      Number.isInteger(+d) && +d>=1 && +d<=31 && Number.isFinite(s?.total) && s.cats && typeof s.cats==='object'));
-    if(Object.keys(days).length) result[key]={days,ids:row.ids};
-  }
-  return result;
-}
-function fcCategories(exps){
-  const cats=Object.create(null);
-  for(const e of exps){
-    const id=e.catId || DB.catIds[e.cat] || '';
-    cats[id]=(cats[id]||0)+Math.round(e.amount*100);
-  }
-  return cats;
-}
-function recordForecast(){
-  if(_saveFailed || _restoring) return;
-  try{
-    if(!_diskCurrent()) return;
-    const date=today(), key=date.slice(0,7), [y,m,d]=date.split('-').map(Number);
-    const fc=_monthForecast(y,m-1);
-    if(!fc || fc.cD!==d) return;
-    const history=fcHistory(date), row=history[key] ||= {days:{},ids:{}};
-    const exps=getMonthExpenses(y,m-1), cats=fcCategories(exps);
-    if(d<fc.daysInMonth) for(const f of fc.forecast){
-      const id=DB.catIds[f.cat];
-      cats[id]=(cats[id]||0)+Math.round(f.unpaid*100);
-    }
-    const bit=1<<(d-1), ids=Object.create(null);
-    for(const [id,mask] of Object.entries(row.ids)) if(mask & ~bit) ids[id]=mask & ~bit;
-    for(const e of exps) if(e.id) ids[e.id]=(ids[e.id]||0)|bit;
-    row.ids=ids;
-    row.days[d]={total:fc.total*100,cats};
-    const raw=JSON.stringify(history);
-    if(raw!==localStorage.getItem(FC_HISTORY)) localStorage.setItem(FC_HISTORY,raw);
-    fcWriteError=false;
-  }catch(_){ fcWriteError=true; } // сбой истории не должен прервать запись DB
-}
-let fcRecordedDate='';
-function refreshForecastDate(force){
-  const date=today(), changed=fcRecordedDate!==date;
-  if(!force && (document.hidden || !changed)) return;
-  if(changed && fcMonth===fcRecordedDate.slice(0,7) && !fcDay) fcMonth='';
-  fcRecordedDate=date;
-  recordForecast();
-  if(changed && currentPage==='stats' && statsTab==='overview' && !document.getElementById('cw-accuracy').hidden) renderAccuracy();
-}
-function fcResults(history,months,date=today()){
-  const [y,m]=date.split('-').map(Number), rows=[];
-  for(let i=1;i<=months;i++){
-    const t=new Date(y,m-1-i,1), key=monthKey(t.getFullYear(),t.getMonth());
-    if(!history[key]) continue;
-    const exps=getMonthExpenses(t.getFullYear(),t.getMonth());
-    const fact=exps.reduce((s,e)=>s+Math.round(e.amount*100),0);
-    rows.push({key,exps,fact,...history[key]});
-  }
-  return rows;
-}
-function fcError(rows,d){
-  const sample=rows.filter(r=>r.days[d] && r.fact>0);
-  return {n:sample.length,pct:sample.length ? sample.reduce((s,r)=>s+100*Math.abs(r.days[d].total-r.fact)/r.fact,0)/sample.length : null};
-}
-function fcPercent(p){ return p.toLocaleString('ru-RU',{maximumFractionDigits:1})+'%'; }
-function fcReliability(){
-  const d=+today().slice(-2), {n,pct}=fcError(fcResults(fcHistory(),12),d);
-  return n<3 ? '' : '<div class="bh-sub prv">Средняя ошибка за '+d+'-е · '+fcPercent(pct)+' ('+n+' мес.)</div>';
-}
-function openAccuracy(){
-  fcMonth=''; fcDay=0;
-  statsTab='overview';
-  uiSet('statsTab',statsTab);
-  document.getElementById('forecast-fold').open=true;
-  showPage('stats',document.getElementById('nav-stats'));
-  const block=document.getElementById('cw-accuracy');
-  if(block.hidden){
-    block.hidden=false;
-    block.parentElement.hidden=false;
-    document.getElementById('stats-empty').hidden=true;
-    document.getElementById('stats-panels').dataset.layout='';
-    renderAccuracy();
-  }
-  requestAnimationFrame(()=>document.getElementById('cw-accuracy').scrollIntoView({block:'start'}));
-}
-function fcSigned(cents){ return '<span class="prv">'+(cents>0?'+':'')+fmtH(cents/100)+'</span>'; }
-function fcBreakdown(row,d){
-  const snap=row.days[d], actual=fcCategories(row.exps);
-  const ids=new Set([...Object.keys(actual),...Object.keys(snap.cats)]);
-  const changes=Array.from(ids,id=>({
-    label:DB.categories[DB.catIds.indexOf(id)] || 'Без категории',
-    delta:(actual[id]||0)-(Object.hasOwn(snap.cats,id)?snap.cats[id]:0)
-  })).filter(c=>c.delta).sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta));
-  const rest=row.fact-snap.total-changes.reduce((s,c)=>s+c.delta,0);
-  const line=(label,value)=>'<div class="fc-row"><span>'+esc(label)+'</span>'+value+'</div>';
-  const added=row.exps.filter(e=>e.id && !(row.ids[e.id] & (1<<(d-1))) && !e.planId && _isOneoff(e))
-    .sort((a,b)=>b.amount-a.amount);
-  return '<details><summary>Из чего сложилось отклонение</summary>'+
-    '<p>Факт минус уже внесённые расходы и бронь на дату снимка. Общий прогноз повседневных трат учитывается отдельно.</p>'+
-    changes.map(c=>line(c.label,fcSigned(c.delta))).join('')+
-    (rest?line('Поправка на темп и округление',fcSigned(rest)):'')+
-    '<p>Разовые покупки без связи с планом, которых не было в снимке. Они уже учтены выше. Намерение покупки по записям определить нельзя.</p>'+
-    (added.map(e=>line(fmtDate(e.date)+' · '+(e.comment || DB.categories[e.cat] || 'Расход'),fmtH(e.amount))).join('') || 'Таких записей нет')+'</details>';
-}
-function renderAccuracy(){
-  const box=document.getElementById('fc-card'), date=today(), current=date.slice(0,7);
-  const history=fcHistory(date), rows=fcResults(history,12,date);
-  const keys=[current,...rows.map(r=>r.key)];
-  if(!keys.includes(fcMonth)) fcMonth=history[current]?current:keys[1]||current;
-  const row=rows.find(r=>r.key===fcMonth), days=history[fcMonth]?.days||{};
-  const dates=Object.keys(days).map(Number);
-  const d=days[fcDay]?fcDay:dates.at(-1), snap=days[d];
-  const [y,m]=fcMonth.split('-').map(Number), count=new Date(y,m,0).getDate();
-  const options=keys.map(k=>'<option value="'+k+'" '+(k===fcMonth?'selected':'')+'>'+MONTHS_RU[+k.slice(-2)-1]+' '+k.slice(0,4)+'</option>').join('');
-  let html='<div class="fc-row"><strong>Точность прогнозов</strong><select aria-label="Месяц прогноза" onchange="fcMonth=this.value;fcDay=0;renderAccuracy()">'+options+'</select></div>';
-  if(fcWriteError) html+='<p>Не удалось сохранить снимок. Проверьте свободное место.</p>';
-  html+='<p>Дней со снимком · '+dates.length+' из '+(row?count:+date.slice(-2))+'. На этом устройстве сохраняется последний прогноз за день работы приложения. Пропуски остаются пустыми.</p>';
-  if(charts.accuracy){ charts.accuracy.destroy(); delete charts.accuracy; }
-  if(snap){
-    html+='<div class="fc-row"><select aria-label="День прогноза" onchange="fcDay=+this.value;renderAccuracy()">'+
-      dates.map(n=>'<option '+(n===d?'selected':'')+' value="'+n+'">На '+n+'-е</option>').join('')+'</select><b>Прогноз '+fmtH(snap.total/100)+'</b></div>';
-    if(row){
-      const diff=row.fact-snap.total;
-      html+='<div class="fc-row"><span>Факт</span>'+fmtH(row.fact/100)+'</div><div class="fc-row"><span>Факт − прогноз</span><span class="prv">'+fcSigned(diff)+
-        (row.fact?' · '+(diff>0?'+':'')+fcPercent(diff*100/row.fact):' · процент не определён')+'</span></div>';
-    }else html+='<p>Сравнение с фактом появится после окончания месяца.</p>';
-    if(!DB.privacyMode) html+='<div class="chart-box h190"><canvas id="fc-chart" aria-label="Прогноз по дням месяца"></canvas></div>';
-    if(row) html+=fcBreakdown(row,d);
-  }else html+='<p>Снимков пока нет. Первый появится, когда за месяц будет хотя бы один расход, включая будущие.</p>';
-  const sample=fcResults(history,fcWindow,date);
-  html+='<div class="fc-row"><strong>Средняя ошибка</strong><div class="seg">'+[6,12].map(n=>'<button type="button" class="p6" id="fc-window-'+n+'" onclick="fcWindow='+n+';renderAccuracy()">'+n+' мес</button>').join('')+'</div></div>'+
-    '<div class="fc-grid">'+[1,10,15,25].map(n=>{
-      const err=fcError(sample,n);
-      return '<div>'+n+'-е<b class="prv">'+(err.n?fcPercent(err.pct):'—')+'</b>'+err.n+' мес.</div>';
-    }).join('')+'</div><p>Среднее абсолютное отклонение от факта за завершённые месяцы. Учитываем только точные даты с ненулевым фактом. У прогноза показываем ошибку с трёх таких месяцев за последний год.</p>';
-  box.innerHTML=html;
-  _segActive([6,12].map(n=>['fc-window-'+n,fcWindow===n]));
-  if(!snap || DB.privacyMode) return;
-  const c=_chartColors(), labels=Array.from({length:count},(_,i)=>i+1);
-  const datasets=[{label:'Прогноз',data:labels.map(n=>days[n]?days[n].total/100:null),borderColor:c.blue,backgroundColor:c.blue,pointRadius:labels.map(n=>n===d?5:2),borderWidth:2}];
-  if(row) datasets.push({label:'Факт',data:labels.map(()=>row.fact/100),borderColor:c.green,borderDash:[4,4],pointRadius:0,borderWidth:2});
-  charts.accuracy=new Chart(document.getElementById('fc-chart'),{type:'line',data:{labels,datasets},
-    options:{animation:false,maintainAspectRatio:false,
-      onClick:(_,points)=>{
-        const hit=points.find(p=>p.datasetIndex===0);
-        if(hit){ fcDay=hit.index+1; renderAccuracy(); }
-      },
-      scales:{x:{ticks:{color:c.muted,maxTicksLimit:8},grid:{display:false}},y:{ticks:{color:c.muted,maxTicksLimit:5,callback:v=>fmt(v)},grid:{color:c.gridLine}}},
-      plugins:{legend:{labels:{color:c.muted,boxWidth:12}},tooltip:{callbacks:{label:ctx=>ctx.dataset.label+' '+fmt(ctx.raw)}}}}});
-}
-
 // Порядок в стандартном виде: левая и правая колонки, на телефоне одна за другой.
 const statsSections={
-  overview:[['summary','daily'],['accuracy','cushion','insights']],
+  overview:[['summary','daily'],['forecast','cushion','insights']],
   expenses:[['search','pie','categories'],['groups','weekday']],
   income:[['trend'],['sources','tags']]
 };
@@ -8169,13 +8007,12 @@ function renderStats(){
     document.getElementById('income-sources').innerHTML=statShares('Источники',
       DB.incomes.filter(i=>!i._deleted && months.has(i.date?.slice(0,7))),i=>i.source||'Без источника',5);
   }
-  if(visible.has('accuracy')){
+  if(visible.has('forecast')){
     const y=now.getFullYear(), m=now.getMonth(), fc=_monthForecast(y,m);
     const limit=getLimits(y,m).reduce((a,b)=>a+b,0);
     document.getElementById('stats-forecast').innerHTML=statMetric('Прогноз расходов на '+MONTHS_RU[m].toLowerCase(),
       fc?fmtH(fc.total):'—',fc && limit?fc.total/limit:null,
       !fc?'Недостаточно данных':limit?(fc.total>limit?'Выше лимита ':'В пределах лимита ')+fmtH(limit):'Лимит не задан');
-    renderAccuracy();
   }
   if(visible.has('daily')){
     document.getElementById('daily-total').innerHTML='Сегодня · '+fmtH(getDayExpenses(today()).reduce((s,e)=>s+e.amount,0));
@@ -8415,7 +8252,6 @@ function renderStats(){
           ? ` — <span style="color:${bCol};font-weight:600">+${fmtH(over)} к бюджету</span>`
           : ` — <span style="color:${bCol};font-weight:600">в рамках бюджета ${fmtH(budget)}</span>`;
       }
-      projHtml += fcReliability();
       html += `<div style="font-size:11px;color:var(--muted);border-top:0.5px solid var(--border);padding-top:6px">${projHtml}</div>`;
     }
     sumEl.innerHTML = html;
@@ -11603,7 +11439,7 @@ const screenCatalog={
   stats:{name:'Аналитика',blocks:{
     summary:['Финансовая сводка','','#cw-summary'],
     daily:['День за днём','','#cw-daycompare'],
-    accuracy:['Прогноз расходов и точность прогноза','','#cw-accuracy'],
+    forecast:['Прогноз расходов','','#cw-forecast'],
     cushion:['Финансовая подушка','','#cw-cushion'],
     insights:['Наблюдения за месяц','','#ins-stats'],
     search:['Поиск по тратам','','#cw-search'],
@@ -11642,7 +11478,8 @@ function readScreens(){
   for(const page of Object.keys(screenCatalog)){
     const remaining=new Set(Object.keys(screenCatalog[page].blocks)), rows=[];
     if(Array.isArray(saved?.[page])) for(const row of saved[page]){
-      if(remaining.delete(row?.id)) rows.push({id:row.id,on:row.on!==false});
+      const id=page==='stats' && row?.id==='accuracy'?'forecast':row?.id;
+      if(remaining.delete(id)) rows.push({id,on:row.on!==false});
     }
     result[page]=rows.concat([...remaining].map(id=>({id,on:true})));
   }
@@ -13053,7 +12890,7 @@ function _applyRestoredData(d, makeAuthoritative){
     _prepareRestoredData(d, makeAuthoritative);
     DB._dirty = true;
     saveLocal({restoring:true});
-    uiSet('voidInsightHistory','[]'); uiSet('voidForecastHistory','{}');
+    uiSet('voidInsightHistory','[]');
   } catch(e){
     DB = previous;
     throw e;
@@ -13205,7 +13042,7 @@ async function _restoreSnapshot(read, title, drive=false){
     toast(applied ? 'Восстановлено локально. Проверьте Drive' :
       e.name === 'QuotaExceededError' ? 'Недостаточно места для восстановления' :
       e instanceof SyntaxError ? 'Неверный формат файла' : 'Не удалось восстановить данные', 'err');
-  } finally { _restoring = false; if(applied) recordForecast(); }
+  } finally { _restoring = false; }
 }
 
 // ─── NOTIFICATIONS ───────────────────────────────────────────────────
@@ -14049,7 +13886,6 @@ function buildDemoDB(now){
 function fillTestData(){
   const hasData = ['expenses','incomes','assets','deposits','investments','templates','plannedEvents','scenarios'].some(k => (DB[k]||[]).length > 0);
   if(hasData){ toast('Сначала очистите данные'); return; }
-  uiSet(FC_HISTORY,'{}');
   Object.assign(DB, buildDemoDB(new Date()));
   _ensureCatIds();
   saveDB();
@@ -14479,7 +14315,7 @@ function startAutoSync(){
 // ── Pull при возврате в приложение — подтянуть правки с других устройств ──
 let _lastVisSync = 0;
 document.addEventListener('visibilitychange', () => {
-  if(!document.hidden){ _queueCalBadge(); refreshForecastDate(true); }
+  if(!document.hidden) _queueCalBadge();
   if(document.hidden || !DB.syncUrl) return;
   if(Date.now() - _lastVisSync < 60000) return; // не чаще раза в минуту
   _lastVisSync = Date.now();
@@ -15331,8 +15167,6 @@ function init(){
   _telegramInit();
   initOverlays();
   loadDB();
-  refreshForecastDate(true);
-  setInterval(()=>refreshForecastDate(false),60000);
   _queueCalBadge();
   applyTheme();
   matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{

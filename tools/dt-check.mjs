@@ -387,70 +387,38 @@ for(const width of [390,1440]) suite(width,'Настройка экранов',(
   });
 },{demo:true});
 
-for(const width of [390,1440]) suite(width,'Точность прогнозов',()=>{
-  check('Снимки, рубеж года, пропуски, факт, выборка и приватность',async p=>{
-    const checks=await p.evaluate(()=>{
-      const RealDate=Date;
-      let clock='2027-01-10';
-      window.Date=class extends RealDate{
-        constructor(...args){ super(...(args.length?args:[clock+'T12:00:00'])); }
-      };
-      DB.categories=['<img src=x>','Б']; DB.catIds=['a','b']; DB.catOblig={}; DB.specPlan={};
-      DB.expenses=[]; DB.limits={'2027-01':{a:500,b:500}};
-      localStorage.removeItem(FC_HISTORY);
-      recordForecast(); renderAccuracy();
-      const box=document.querySelector('#fc-card');
-      const ok=[box.textContent.includes('Снимков пока нет'),!fcReliability()];
-      for(const month of ['2025-12','2026-01','2026-09','2026-11','2026-12']){
-        clock=month+'-10';
-        DB.expenses.push({id:month,amount:100.25,date:month+'-25',catId:'a',cat:0,oneoff:true});
-        recordForecast(); recordForecast();
-        DB.expenses.push({id:month+'b',amount:25.75,date:month+'-12',catId:'b',cat:1,oneoff:true,comment:'<img src=x>новая'},
-          {id:month+'c',amount:5,date:month+'-13',catId:'a',cat:0,oneoff:true,planId:'p',comment:'плановая'},
-          {id:month+'d',amount:50,date:month+'-14',cat:0,_deleted:true});
-      }
-      clock='2027-01-10';
-      DB.expenses.push({id:'now',date:clock,catId:'a',cat:0,amount:20.55});
-      saveDB();
-      const raw=localStorage.getItem(FC_HISTORY);
-      _monthForecast(2027,0,[{date:clock,cat:0,amount:999}]);
-      const h=fcHistory(), rows=fcResults(h,12);
-      ok.push(raw===localStorage.getItem(FC_HISTORY),!h['2025-12'],rows.length===4,fcResults(h,6).length===3,
-        Object.keys(h['2026-12'].days).join()==='10',rows[0].fact===13100,rows[0].days[10].total===10000,
-        fcError(rows,1).n===0,Math.abs(fcError(rows,10).pct-3100/131)<1e-6,!!fcReliability(),
-        !JSON.stringify(buildPayload()).includes(FC_HISTORY));
-      currentMonth={y:2027,m:0}; showPage('budget');
-      document.querySelector('.fc-link').click();
-      ok.push(document.querySelector('#page-stats').classList.contains('active'));
-      fcMonth='2026-12'; renderAccuracy();
-      ok.push(charts.accuracy.data.datasets[0].data[8]===null,charts.accuracy.data.datasets[0].data[9]===100,
-        box.textContent.includes('новая'),!box.textContent.includes('плановая'),!box.querySelector('img'),
-        box.textContent.includes('23,7%'),box.scrollWidth<=box.clientWidth+1);
-      box.querySelector('.seg button').click();
-      ok.push(fcWindow===6);
-      DB.expenses.filter(e=>e.date.startsWith(fcMonth)).forEach(e=>e._deleted=true);
-      renderAccuracy();
-      ok.push(box.textContent.includes('процент не определён'),fcError(fcResults(h,6),10).n===2);
-      DB.privacyMode=true; renderAccuracy();
-      ok.push(!box.querySelector('canvas'),!!box.querySelector('.prv'));
-      DB.catOblig={b:true}; DB.specPlan={'2027-01':{b:42.35}};
-      clock='2027-01-11'; refreshForecastDate(true);
-      const jan=()=>fcHistory()['2027-01'];
-      ok.push(jan().days[11].cats.b===4235,jan().days[11].cats.a===2055);
-      DB.expenses.push({id:'extra',amount:3.14,catId:'a',cat:0,date:clock});
-      saveDB();
-      ok.push(jan().days[11].cats.a===2369,Object.keys(jan().days).join()==='10,11');
-      clock='2027-01-31'; refreshForecastDate(false);
-      ok.push(!jan().days[31].cats.b,jan().days[31].total===2400);
-      clock='2027-02-01'; refreshForecastDate(false);
-      ok.push(!fcHistory()['2027-02'],Object.keys(jan().days).join()==='10,11,31');
+for(const width of [390,1440]) suite(width,'Прогноз расходов',()=>{
+  check('Сводка без статистики ошибок, запуск и сохранение без снимков',async p=>{
+    const key='voidForecastHistory', old='{"2024-01":{"days":{},"ids":{}}}';
+    eq(await p.evaluate(k=>localStorage.getItem(k),key),null,'чистый запуск');
+    const seed=await p.evaluateOnNewDocument((k,v)=>localStorage.setItem(k,v),key,old);
+    await p.reload({waitUntil:'domcontentloaded'});
+    await p.removeScriptToEvaluateOnNewDocument(seed.identifier);
+    const checks=await p.evaluate((k,v)=>{
+      const ok=[localStorage.getItem(k)===v];
+      const now=new Date(), y=now.getFullYear(), m=now.getMonth();
+      showPage('budget');
+      const fc=_monthForecast(y,m);
+      const value=el=>el.textContent.replace(/\s/g,'');
+      const total=fmt(fc.total).replace(/\s/g,'');
+      ok.push(value(document.querySelector('#budget-forecast')).includes(total));
+      showPage('stats'); setStatsTab('overview');
+      const card=document.querySelector('#stats-forecast');
+      ok.push(card.offsetWidth>0,value(card.querySelector('strong')).includes(total),
+        card.textContent.includes('лимита'),!card.closest('details'),
+        !document.querySelector('.fc-link,#fc-chart,#fc-card'),!document.body.textContent.includes('Средняя ошибка'));
+      saveLocal(); saveDB(); document.dispatchEvent(new Event('visibilitychange'));
+      ok.push(localStorage.getItem(k)===v,!JSON.stringify(buildPayload()).includes(k));
+      uiSet(screenStorage(),JSON.stringify({stats:[{id:'accuracy',on:false}]}));
+      const first=readScreens().stats[0];
+      ok.push(first.id==='forecast' && !first.on);
+      DB.expenses=[]; renderStats();
+      ok.push(card.textContent.includes('Недостаточно данных'));
       return ok;
-    });
+    },key,old);
     checks.forEach((v,i)=>eq(v,true,'проверка '+i));
   });
-});
-
-
+},{demo:true});
 
 suite(390,'Наблюдения',()=>{
   check('порог, одинаковые дни, история, фильтры, приватность и настройки',async p=>{
@@ -1056,7 +1024,7 @@ suite(1280, 'оболочка 1280', () => {
     // слово: при body{height:100%} ряд грида равен вьюпорту, содержащий блок
     // совпадает с самим элементом, свободного хода нет и «липкий» сайдбар
     // уезжает вместе со страницей. Проверяем поведение, а не декларацию.
-    const sy = await scrollDown(p, 400);
+    const sy = await scrollDown(p, 250);
     near((await rect(p, 'nav.nav')).y, 0, `верх навбара после прокрутки на ${sy}`, 1);
     await resetScroll(p);
   });
@@ -1165,7 +1133,7 @@ suite(1600, 'раскладка «Аналитики»', () => {
     eq(cols.length, 2, `число колонок сетки (${cols.join(' ')})`);
     const full = await rect(p, '#cw-daycompare');
     const half = await rect(p, '#cw-summary');
-    const other = await rect(p, '#cw-accuracy');
+    const other = await rect(p, '#cw-forecast');
     near(full.width,half.width,'ширина карточек слева',2);
     near(full.x,half.x,'левая колонка',2);
     // Две половинчатые карточки обязаны стоять рядом, а не одна под другой
@@ -1297,7 +1265,7 @@ for(const width of [320,390,1440]) suite(width,'Управление сцена�
   check('Удаление из списка и всех сразу с подтверждением и защитой от старой копии',async p=>{
     const out=await p.evaluate(async()=>{
       const q=s=>document.querySelector(s), old=structuredClone(DB.scenarios);
-      const before=JSON.stringify([DB.incomes,DB.expenses,DB.assets,DB.plannedEvents,localStorage.getItem(FC_HISTORY)]);
+      const before=JSON.stringify([DB.incomes,DB.expenses,DB.assets,DB.plannedEvents,localStorage.getItem('voidForecastHistory')]);
       await wiOpen('s0');
       q('.wi-saved[data-id="s1"] .wi-danger').click();_confirmAnswer(true);await Promise.resolve();
       const ok=[wiSaved.id==='s0',wiLibrary().length===2,DB.scenarios[1]._deleted];
@@ -1307,7 +1275,7 @@ for(const width of [320,390,1440]) suite(width,'Управление сцена�
       const saved=JSON.parse(localStorage.budgetDB_v2);
       ok.push(saved.scenarios.length===3,saved.scenarios.every(s=>s._deleted && s.updatedAt>10 && !s.rules),
         !q('#wi-delete-all'),!q('.wi-saved'),!wiSaved,!wiRules.length,!wiSelected.length,wiChart.data.datasets.length===1,
-        before===JSON.stringify([DB.incomes,DB.expenses,DB.assets,DB.plannedEvents,localStorage.getItem(FC_HISTORY)]));
+        before===JSON.stringify([DB.incomes,DB.expenses,DB.assets,DB.plannedEvents,localStorage.getItem('voidForecastHistory')]));
       mergePullData({scenarios:old});ok.push(!wiLibrary().length);
       DB.assets=[];uiSet('calFix',JSON.stringify({date:'',delta:123}));wiRefresh();
       q('#wi-reset').click();_confirmAnswer(true);await Promise.resolve();
@@ -1634,11 +1602,8 @@ suite(1600, 'инспектор 1600', () => {
     // Геометрия при нулевом скролле ничего не говорит о липкости панели:
     // инлайновый position:relative на .sheet глушил sticky, и панель уезжала
     // вместе со страницей — при scrollY=0 это невидимо.
-    // 400, а не 600: у sticky-панели ход ограничен высотой её содержащего
-    // блока (оверлей-колонка ≈1500 px минус 900 px самой панели), на 600 она
-    // уже упирается в нижнюю границу диапазона и честно отходит на пару
-    // пикселей. Без починки панель уехала бы на все −400.
-    const sy = await scrollDown(p, 400);
+    // После удаления графика точности в обзоре осталось около 340 px прокрутки.
+    const sy = await scrollDown(p, 250);
     const ins2 = await rect(p, '#modal-expense .sheet');
     near(ins2.y, 0, `верх инспектора после прокрутки на ${sy}`, 1);
     near(ins2.x, 1220, 'левый край инспектора после прокрутки', 2);
@@ -1844,6 +1809,8 @@ suite(1280, 'доли печатаются с одним знаком после
     if (bad.length) throw new Error('не в формате #.#%: ' + bad.join(', '));
   });
   check('годовой отчёт: категории, группы, теги доходов', async p => {
+    // В начале января в демо за новый год ещё нет зарплаты.
+    await p.evaluate(()=>uiSet('reportYear','all'));
     await p.evaluate(() => window.showPage('report', document.getElementById('nav-report')));
     const got = await p.evaluate(() => {
       const cards = [...document.querySelectorAll('#report-body .chart-card')]
@@ -5721,7 +5688,7 @@ suite(390, 'дизайн v1.85.0', () => {
       DB.expenses.push(...tmp); renderDay();
       const rows = [...list.querySelectorAll('.entry-row')];
       const d = { rows: rows.length, listBorder: getComputedStyle(list).borderTopStyle,
-        rowRadius: rows.map(r => getComputedStyle(r).borderTopLeftRadius), rowBorder: rows.slice(1).every(r => getComputedStyle(r).borderTopWidth !== '0px') };
+        rowRadius: rows.map(r => getComputedStyle(r).borderTopLeftRadius), rowBorder: rows.some(r => r.matches(".entry-row + .entry-row")) && rows.filter(r => r.matches(".entry-row + .entry-row")).every(r => getComputedStyle(r).borderTopWidth !== '0px') };
       DB.expenses = DB.expenses.filter(e => !tmp.some(t => t.id === e.id)); renderDay();
       showPage('settings', document.getElementById('nav-settings'));
       const sl = document.querySelector('#page-settings .settings-list');
@@ -5830,6 +5797,7 @@ suite(390, 'дизайн v1.86.0', () => {
       return {
         cls: hero.className, cells: hero.querySelectorAll('.bh-cell').length,
         envInHero: env.parentElement === hero,
+        special: DB.expenses.some(e => !e._deleted && e.date===today() && _isSpec(e)),
         lbl: document.getElementById('day-total-lbl').textContent,
         total: t(document.getElementById('day-total').textContent)[0],
         envNums: t(env.textContent),
@@ -5839,7 +5807,7 @@ suite(390, 'дизайн v1.86.0', () => {
     eq(/\bbh\b/.test(got.cls), true, 'класс .bh');
     eq(got.cells, 2, 'ячеек');
     eq(got.envInHero, true, 'конверт — ячейка героя');
-    eq(got.lbl, 'Потрачено', 'подпись суммы дня');
+    eq(got.lbl, got.special?'Всего за день':'Потрачено', 'подпись суммы дня');
     eq(got.hasSpent, false, 'в конверте нет «потрачено»');
     eq(got.envNums.includes(got.total), false, 'сумма дня в конверте не повторяется');
   });
@@ -7584,7 +7552,7 @@ for(const width of [390,1440]) suite(width,'Что если?',()=>{
   });
   check('Покупка, форма, отключение, месяц, приватность и отсутствие записи',async p=>{
     const got=await p.evaluate(()=>{
-      const q=s=>document.querySelector(s), snapshot=()=>JSON.stringify([DB,localStorage.getItem(FC_HISTORY),localStorage.getItem('budgetDB_v2')]);
+      const q=s=>document.querySelector(s), snapshot=()=>JSON.stringify([DB,localStorage.getItem('voidForecastHistory'),localStorage.getItem('budgetDB_v2')]);
       DB.assets=[{date:today(),bankName:'А',amount:200}]; DB.banks=['А']; DB.creditBanks=[];
       DB.expenses=[]; DB.incomes=[]; DB.plannedEvents=[]; DB.deposits=[]; DB.credits=[];
       const before=snapshot();
@@ -7621,7 +7589,7 @@ for(const width of [390,1440]) suite(width,'Сохранённые сценар�
       DB.assets=[{id:'bank',date:today(),bankName:'А',amount:100}]; DB.banks=['А']; DB.creditBanks=[];
       DB.expenses=[]; DB.incomes=[]; DB.plannedEvents=[]; DB.deposits=[]; DB.credits=[]; DB.investments=[];
       showPage('whatif');
-      const history=localStorage.getItem(FC_HISTORY);
+      const history=localStorage.getItem('voidForecastHistory');
       wiName='<img src=x>'; wiRules=[{type:'buy',start:today(),amount:100.01,on:true,freq:'once',term:1}];
       wiSave();
       const first=wiSaved;
@@ -7635,7 +7603,7 @@ for(const width of [390,1440]) suite(width,'Сохранённые сценар�
       ok.push(cells().length===4,wiSelected.length===3,!q('#wi-comparison img'),
         cells()[1].textContent.includes(fmt(.01)),cells()[3].textContent.includes(fmt(wiLoan(wiRules[0],wiShift(today(),3)).debt)),
         cells()[3].textContent.includes(fmt(wiLoan(wiRules[0],today()).interest)),
-        q('#wi-comparison').scrollWidth<=q('#wi-comparison').clientWidth+1,history===localStorage.getItem(FC_HISTORY));
+        q('#wi-comparison').scrollWidth<=q('#wi-comparison').clientWidth+1,history===localStorage.getItem('voidForecastHistory'));
       DB.assets[0].amount=200; saveDB(); await Promise.resolve();
       ok.push(cells()[1].textContent.includes(fmt(99.99)));
       await wiOpen(first.id);

@@ -952,18 +952,8 @@ body.privacy-mode .prv *{color:transparent!important}
 .calendar-event.duplicate .calendar-event-source,.calendar-day.duplicate .calendar-day-number{color:var(--amber);font-weight:700}
 .calendar-day.duplicate.selected .calendar-day-number{color:inherit}
 
-#cw-accuracy{grid-column:1/-1;scroll-margin-top:70px;min-width:0}
-.fc-link{border:0;background:none;color:var(--blue);font:inherit;font-size:12px;padding:5px 0;cursor:pointer}
-#fc-card{font-size:13px;overflow-wrap:anywhere}
-#fc-card p{color:var(--muted);font-size:12px;line-height:1.45;margin:8px 0}
-#fc-card select{width:auto;max-width:100%;appearance:auto;cursor:pointer;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px;font:inherit;padding:5px}
-#fc-card summary{cursor:pointer;color:var(--blue);padding:10px 0}
-.fc-row{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:6px 0}
-.fc-row>.prv{margin-left:auto}
-#fc-card select:focus-visible{outline:2px solid var(--blue)}
-.fc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:center;color:var(--muted);font-size:11px}
-.fc-grid>div{background:var(--bg);border-radius:6px;padding:8px 0;min-width:0}
-.fc-grid b{display:block;color:var(--text);margin:5px 0;font-size:14px}
+#cw-forecast{grid-column:1/-1;min-width:0}
+#stats-forecast{font-size:14px}
 
 /* Что если? */
 .wi-layout,#wi-results{display:grid;gap:12px;align-items:start;grid-template-columns:minmax(0,1fr)}
@@ -1159,8 +1149,8 @@ body.privacy-mode .prv *{color:transparent!important}
 .stat-fold>summary:after{position:absolute;top:0;right:0}
 .stat-more>summary:after{position:static;margin-left:8px;font-size:20px}
 .stat-fold>summary{position:relative;padding-right:15px}
-.stat-fold small,.stat-pair small,.stat-line small{font-size:12px;color:var(--muted)}
-.stat-fold summary>strong,.stat-pair strong{display:block;font-size:20px;margin-top:4px}
+#stats-forecast small,.stat-fold small,.stat-pair small,.stat-line small{font-size:12px;color:var(--muted)}
+#stats-forecast>strong,.stat-fold summary>strong,.stat-pair strong{display:block;font-size:20px;margin-top:4px}
 .stat-bars{height:140px;margin:12px 0 6px;display:flex;gap:1%;align-items:end;background:linear-gradient(var(--border) 1px,transparent 1px) 0 0/100% 25%}
 .stat-bars i{flex:1;background:var(--green);opacity:.7;border-radius:4px 4px 0 0}
 .income-picker{display:grid;grid-template-columns:40px minmax(0,1fr) 40px;align-items:center;text-align:center;gap:8px;overflow-wrap:anywhere}
