@@ -7,8 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { withPage } from './harness.mjs';
 
 const WIDTHS = [390, 1000, 1280, 1440, 1600];
-// Шесть вкладок навбара плюс шесть подстраниц, у которых своей кнопки нет:
-// без них календарь, вклады, инвестиции, отчёт, калькулятор и Telegram-настройки не попадали в съёмку.
+// Пять основных вкладок, настройки и шесть дополнительных экранов.
 const PAGES = ['day', 'budget', 'income', 'stats', 'assets', 'settings',
                'calendar', 'deposits', 'investments', 'report', 'calc', 'telegram-notifs'];
 const OUT = new URL('shots/', import.meta.url);

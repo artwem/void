@@ -36,7 +36,7 @@
   "shortcuts": [
     {
       "name": "Календарь",
-      "short_name": "Планы",
+      "short_name": "Календарь",
       "url": "./?tab=calendar"
     },
     {

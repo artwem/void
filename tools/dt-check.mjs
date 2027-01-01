@@ -7901,6 +7901,9 @@ suite(390, 'календарь — мобильный экран', () => {
     await p.click('#budget-calendar');
     const active=()=>p.evaluate(()=>[currentPage,document.querySelector('.nav-btn.active[aria-current=page]').id].join('/'));
     eq(await active(),'calendar/nav-budget','мобильная вкладка');
+    eq(await p.evaluate(()=>[screenCatalog.calendar.name,document.querySelector('#page-calendar h1').textContent,
+      document.querySelector('#nav-calendar .nav-lbl').textContent].join('/')),
+      'Календарь/Календарь/Календарь','название в настройках, шапке и меню');
     await p.setViewport({width:1280,height:900});
     await p.waitForSelector('#nav-calendar.active',{visible:true});
     eq(await active(),'calendar/nav-calendar','боковое меню');

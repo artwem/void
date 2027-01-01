@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const CHROME = process.env.CHROME_PATH
+export const CHROME = process.env.CHROME_PATH
   || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 
 const MIME = {
@@ -21,14 +21,14 @@ const MIME = {
   '.gs': 'text/plain; charset=utf-8',
 };
 
-function serve() {
+export function serve(readAsset = readFile) {
   return new Promise(resolve => {
     const srv = createServer(async (req, res) => {
       let p = decodeURIComponent(req.url.split('?')[0]);
       if (p === '/') p = '/index.html';
       const file = join(ROOT, normalize(p).replace(/^([/\\])+/, ''));
       try {
-        const buf = await readFile(file);
+        const buf = await readAsset(file);
         res.writeHead(200, { 'Content-Type': MIME[extname(file)] || 'application/octet-stream' });
         res.end(buf);
       } catch {
