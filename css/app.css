@@ -174,16 +174,20 @@ body.privacy-mode #payday-cash{color:transparent;-webkit-text-security:disc;care
 .cat-list{margin:0 16px;background:var(--card);border-radius:var(--r);overflow:hidden}
 .budget-group-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:2px 12px 2px 6px;background:var(--border);font-size:12px;color:var(--muted)}
 .budget-group-head b,.budget-group-head strong{color:var(--text)}
-.budget-group-head input{width:36px;height:36px;padding:6px;border:none;background:none;cursor:pointer;margin-right:auto}
-.budget-group-head input::-webkit-color-swatch-wrapper{padding:4px}
-.budget-group-head input::-webkit-color-swatch{border:0;border-radius:50%}
+.budget-group-head input{width:36px;height:36px;padding:10px;margin-right:auto}
+.cat-color-picker{flex:none;border:none;background:none;cursor:pointer;border-radius:50%;overflow:hidden}
+.cat-color-picker::-webkit-color-swatch-wrapper{padding:0}
+.cat-color-picker::-webkit-color-swatch{border:0;border-radius:50%}
+.cat-color-picker::-moz-color-swatch{border:0;border-radius:50%}
+#cat-manager-list .cat-color-picker{width:26px;height:26px;padding:0}
+#cat-group-summary .cat-color-picker{width:22px;height:22px;padding:0}
 .cat-row{display:block;width:100%;padding:9px 12px;cursor:pointer;border:none;background:none;color:var(--text);font:inherit;text-align:left;overflow-wrap:anywhere}
 .cat-row+.cat-row,.budget-group+.cat-row{border-top:1px solid var(--border)}
 .cat-row:active{background:var(--bg)}
 .cat-row.over{background:var(--red-bg)}
 .cat-row.over :is(.cat-spent,.cat-nums span:last-child),.budget-group-head.over :is(b,strong){color:var(--red)}
 .cat-top{display:flex;align-items:center;gap:8px}
-.cat-top:before{content:'';width:8px;height:8px;flex:none;border-radius:50%;background:var(--cat-color)}
+.cat-top:before{content:'';width:10px;aspect-ratio:1;flex:none;border-radius:50%;background:var(--cat-color)}
 .cat-name{font-size:13px;font-weight:500;flex:1;min-width:0}
 .cat-row .cat-spent{font-size:16px;max-width:60%;text-align:right}
 .cat-row .progress{display:block;background:var(--border);margin:5px 0}

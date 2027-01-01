@@ -1285,6 +1285,9 @@ for(const width of [320,1280]) suite(width,'Бюджет v1.120.0',()=>{
         q('.cat-nums').getBoundingClientRect().top>=q('.cat-row .progress').getBoundingClientRect().bottom,
         document.documentElement.scrollWidth<=innerWidth];
       const input=group.querySelector('input');
+      const dot=getComputedStyle(q('.cat-top'),'::before');
+      ok.push(dot.width===dot.height && dot.width==='10px' && dot.borderRadius==='50%',
+        input.offsetWidth===36 && input.offsetHeight===36 && getComputedStyle(input).borderRadius==='50%');
       input.value=CAT_COLORS[2]; input.dispatchEvent(new Event('change'));
       ok.push(getCatColor(0)===getCatColor(2),q('.budget-group-head input').value===CAT_COLORS[2].toLowerCase());
       return ok;

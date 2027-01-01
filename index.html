@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=2.0.0">
+<link rel="stylesheet" href="css/app.css?v=2.0.1">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -1870,7 +1870,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v2.0.0</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v2.0.1</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -3310,7 +3310,7 @@ function renderBudget(){
       wrapper.className = 'budget-group';
       const hdr = document.createElement('div');
       hdr.className = 'budget-group-head'+(groupOver?' over':'');
-      hdr.innerHTML = '<input type="color" aria-label="Изменить цвет группы">'+
+      hdr.innerHTML = '<input class="cat-color-picker" type="color" aria-label="Изменить цвет группы">'+
         '<b>'+fmtH(groupSpent)+'</b> / '+fmtH(groupLimit)+'<strong class="prv">'+groupPct.toFixed(0)+'%</strong>';
       const picker = hdr.querySelector('input');
       picker.value = color;
@@ -11215,8 +11215,7 @@ function renderCatManager(){
       : '';
     return '<div class="setting-row" style="cursor:default;gap:6px;flex-wrap:nowrap'
       + (grpStart && pos > 0 ? ';margin-top:8px' : '') + '" id="cat-row-'+i+'">'
-      + '<input type="color" value="'+color+'"'
-      + ' style="width:26px;height:26px;border:none;padding:0;border-radius:50%;cursor:pointer;flex-shrink:0;background:none"'
+      + '<input class="cat-color-picker" type="color" value="'+color+'"'
       + ' onchange="setCatColor('+i+',this.value)" title="Цвет. Одинаковый цвет = одна группа"/>'
       + '<span class="setting-label" style="flex:1;cursor:pointer" onclick="startEditCat('+i+')">'+esc(c)+groupDot+'</span>'
       + '<button class="btn small icon-btn" onclick="startEditCat('+i+')" title="Переименовать"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M11.5 2.5a1.5 1.5 0 012.1 2.1L5.5 13.1 2 14l.9-3.5L11.5 2.5z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="9.5" y1="4.5" x2="11.5" y2="6.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>'
@@ -11233,8 +11232,7 @@ function renderCatManager(){
       grpEl.innerHTML = '<div class="sub-h" style="padding:12px 0 6px">Группы</div>'
         + groups.map(g =>
             '<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:0.5px solid var(--border)">'
-            + '<input type="color" value="'+esc(g.color)+'" onchange="setGroupColor('+jsArg(g.color)+',this.value)"'
-            + ' style="width:22px;height:22px;border:none;padding:0;border-radius:50%;cursor:pointer;flex-shrink:0;background:none"/>'
+            + '<input class="cat-color-picker" type="color" value="'+esc(g.color)+'" onchange="setGroupColor('+jsArg(g.color)+',this.value)"/>'
             + '<div style="display:flex;flex-wrap:wrap;gap:5px;flex:1">'            + g.names.map(n => '<span style="font-size:12px;padding:3px 10px;border-radius:20px;background:'+g.color+'22;color:'+g.color+';border:1px solid '+g.color+'44;white-space:nowrap">'+esc(n)+'</span>').join('')            + '</div>'            + '</div>'
           ).join('');
     } else {
