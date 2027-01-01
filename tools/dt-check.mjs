@@ -1183,7 +1183,8 @@ suite(390,'Быстрые действия дня',()=>{
     await p.click('#page-day .quick-theme');
     eq(await icons(),'#st-moon,#st-moon,#st-moon','светлая тема');
     eq(await p.evaluate(()=>!!document.querySelector('#day-tools,#modal-payday')),false,'убраны инструменты');
-    await p.click('#nav-calendar');
+    await p.click('#nav-budget');
+    await p.click('#budget-calendar');
     await p.click('.cal-tools button:first-child');
     eq(await p.evaluate(()=>currentPage),'whatif','сценарии');
     await p.click('#wi-new');
@@ -7612,17 +7613,17 @@ suite(390, 'календарь — переключение вкладок и р
       history.replaceState(null,'','?tab=calendar');_handleDeepLink();
       const entry=currentPage==='calendar' && _calendarSelectedDate===today() && _calBalance(today()).cash===null;
       changeCalendarMonth(1);const selected=_calendarSelectedDate;
-      el('nav-day').click(); el('nav-calendar').click();
+      showPage('whatif'); el('whatif-back').click();
       const kept=selected===_calendarSelectedDate;
-      el('nav-calendar').click();
+      el('calendar-back').click(); el('budget-calendar').click();
       const reset=_calendarSelectedDate===today();
       document.querySelector('.cal-tiles button').click();
       el('cal-cash').value='120,55';saveCalSettings();
       openCalSettings();el('cal-cushion').value=150;el('cal-rate').value=200;saveCalSettings();
-      const low=el('nav-calendar').dataset.risk;
+      const low=el('budget-calendar').dataset.risk;
       document.querySelector('.cal-modes button:last-child').click();
       document.querySelector('.cal-tools button:last-child').click();
-      const risk=el('nav-calendar').dataset.risk;
+      const risk=el('budget-calendar').dataset.risk;
       DB.privacyMode=true;document.body.classList.add('privacy-mode');renderCalendar();
       const hidden=getComputedStyle(document.querySelector('.cal-plot svg')).visibility;
       const cell=document.querySelector('.calendar-day.selected.negative .prv');
@@ -7647,12 +7648,31 @@ suite(390, 'календарь — переключение вкладок и р
   });
 });
 
-suite(390, 'календарь — мобильный экран', () => {
-  check('в шапке бюджета нет дублирующей кнопки календаря', async p => {
-    eq(await p.evaluate(() => {
+suite(320,'Навигация без записей',()=>{
+  check('пустой бюджет, календарь и сценарии доступны со статусом синхронизации',async p=>{
+    await p.evaluate(()=>{
+      uiSet('voidFreshStart','1'); DB.limits={};
+      DB.assets=[]; DB.expenses=[]; DB.incomes=[]; DB.plannedEvents=[]; DB.deposits=[]; DB.credits=[];
+      DB.syncUrl='http://sync.test/x';
+      setSyncStatus('ok', new Date(2025,10,28,23,59).toISOString());
       showPage('budget');
-      return document.querySelectorAll('#page-budget .hdr-row button:not(.app-gear)').length;
-    }), 0, 'лишних кнопок нет');
+    });
+    eq(await isVisible(p,'#page-budget .summary-grid'),false,'скрыта пустая сводка');
+    await p.click('#budget-calendar');
+    eq(await isVisible(p,'#calendar-forecast'),false,'скрыт пустой прогноз');
+    await p.click('.cal-tools button:first-child');
+    eq(await p.evaluate(()=>currentPage),'whatif','сценарии');
+    await p.click('#whatif-back');
+    await p.click('#calendar-back');
+    eq(await p.evaluate(()=>currentPage),'budget','возврат');
+  });
+});
+
+suite(390, 'календарь — мобильный экран', () => {
+  check('старт с Дня и пять вкладок в заданном порядке', async p => {
+    eq(await p.evaluate(()=>currentPage),'day','старт');
+    eq(await p.evaluate(()=>[...document.querySelectorAll('.nav-btn')].filter(b=>b.offsetWidth)
+      .map(b=>b.querySelector('.nav-lbl').textContent).join('|')),'День|Бюджет|Доходы|Аналитика|Активы','подписи');
   });
   check('настройки бюджета доступны при расширенном статусе синхронизации', async p => {
     await p.evaluate(() => {
@@ -7671,29 +7691,29 @@ suite(390, 'календарь — мобильный экран', () => {
       eq(hit, true, 'шестерёнка доступна справа от статуса');
       await p.click('#page-budget .app-gear');
       eq(await p.evaluate(() => currentPage), 'settings', 'открыты настройки');
-      await p.click('#nav-calendar');
+      await p.click('#nav-budget');
+      await p.click('#budget-calendar');
       eq(await p.evaluate(() => getComputedStyle(document.getElementById('sync-widget')).position), 'fixed', 'на календаре виджет снова закреплён');
     } finally {
       await p.evaluate(() => { DB.syncUrl = ''; setSyncStatus('none'); });
     }
   });
 
-  check('из бюджета календарь открывается через Планы в нижней панели', async p => {
-    const got = await p.evaluate(() => {
-      showPage('budget', document.getElementById('nav-budget'));
-      currentMonth = { y: 2026, m: 5 };
-      renderBudget();
-      document.getElementById('nav-calendar').click();
-      return {
-        page: currentPage,
-        active: document.querySelector('.page.active').id,
-        calendarNav: document.getElementById('nav-calendar').classList.contains('active'),
-        mobileNav: [...document.querySelectorAll('.nav-btn')].filter(el => el.offsetParent !== null).length,
-      };
-    });
-    eq(got.page + '/' + got.active, 'calendar/page-calendar', 'активная подстраница календаря');
-    eq(got.calendarNav, true, 'подсвечен календарь');
-    eq(got.mobileNav, 6, 'в мобильной навигации осталось шесть пунктов');
+  check('календарь в шапке бюджета и в боковом меню', async p => {
+    await p.click('#nav-budget');
+    await p.click('#budget-calendar');
+    const active=()=>p.evaluate(()=>[currentPage,document.querySelector('.nav-btn.active[aria-current=page]').id].join('/'));
+    eq(await active(),'calendar/nav-budget','мобильная вкладка');
+    await p.setViewport({width:1280,height:900});
+    await p.waitForSelector('#nav-calendar.active',{visible:true});
+    eq(await active(),'calendar/nav-calendar','боковое меню');
+    await p.click('#nav-day');
+    await p.click('#nav-calendar');
+    eq(await active(),'calendar/nav-calendar','вход с компьютера');
+    await p.setViewport({width:390,height:900});
+    await p.waitForSelector('#nav-budget.active',{visible:true});
+    await p.click('#calendar-back');
+    eq(await active(),'budget/nav-budget','возврат');
   });
 
   check('вход берёт currentMonth, стрелки и возврат не меняют месяц бюджета', async p => {
@@ -7704,7 +7724,7 @@ suite(390, 'календарь — мобильный экран', () => {
       changeCalendarMonth(1);
       const next = document.getElementById('calendar-month-label').textContent;
       const afterArrow = { ...currentMonth };
-      document.getElementById('nav-budget').click();
+      document.getElementById('calendar-back').click();
       return { initial, next, afterArrow, page: currentPage, afterBack: { ...currentMonth } };
     });
     eq(got.initial, 'Июнь 2026', 'месяц при входе');
@@ -7862,11 +7882,10 @@ suite(390, 'календарь — мобильный экран', () => {
 });
 
 suite(1280, 'календарь — широкий экран', () => {
-  check('в шапке бюджета нет дублирующей кнопки календаря', async p => {
-    eq(await p.evaluate(() => {
-      showPage('budget');
-      return document.querySelectorAll('#page-budget .hdr-row button:not(.app-gear)').length;
-    }), 0, 'лишних кнопок нет');
+  check('доступ к календарю из бюджета и из сайдбара', async p => {
+    await p.evaluate(()=>showPage('budget'));
+    eq(await isVisible(p,'#budget-calendar'),true,'кнопка в шапке');
+    eq(await isVisible(p,'#nav-calendar'),true,'пункт в сайдбаре');
   });
   check('сетка и список стоят рядом в пределах рабочей области', async p => {
     const got = await p.evaluate(() => {
@@ -8075,14 +8094,14 @@ suite(390, 'цена покупки — экран', () => {
     eq(got.noFacts, true, 'фактические расходы не созданы');
   });
 
-  check('вход из бюджета пустой и не меняет шесть пунктов навигации', async p => {
+  check('вход из бюджета пустой и сохраняет пять пунктов навигации', async p => {
     const got = await p.evaluate(() => {
       showPage('budget'); openPurchasePrice();
       return {amount:document.getElementById('pp-amount').value,name:document.getElementById('pp-name').value,nav:[...document.querySelectorAll('nav.nav .nav-btn')].filter(b => b.offsetParent !== null).length};
     });
     eq(got.amount, '', 'сумма пустая');
     eq(got.name, '', 'название пустое');
-    eq(got.nav, 6, 'нижняя навигация не изменилась');
+    eq(got.nav, 5, 'нижняя навигация не изменилась');
   });
 
   check('live-результат и настройки 3/6/12 и часов переживают повторное открытие', async p => {

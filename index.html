@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.117.0">
+<link rel="stylesheet" href="css/app.css?v=1.118.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -106,15 +106,16 @@ if (navigator.serviceWorker) {
   <div class="hdr">
     <div class="hdr-row">
       <h1>Бюджет</h1>
+      <button type="button" class="cal-icon" id="budget-calendar" onclick="openCalendar()" aria-label="Календарь" title="Календарь"><span class="plans-icon"><svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><use href="#i-calendar"/><path d="M7 17h.01M11 17h.01M15 17h.01"/></svg></span></button>
       <button type="button" class="cal-icon app-gear" onclick="showPage('settings',document.getElementById('nav-settings'))" aria-label="Настройки"><svg class="ico"><use href="#i-gear"/></svg></button>
     </div>
     <div class="month-nav">
-      <button class="mn-btn" onclick="changeMonth(-1)">‹</button>
+      <button type="button" class="mn-btn" onclick="changeMonth(-1)" aria-label="Предыдущий месяц"><svg class="st-icon" aria-hidden="true"><use href="#st-back"/></svg></button>
       <label style="position:relative;flex:1;display:flex;align-items:center;justify-content:center;cursor:pointer" onclick="if(document.getElementById('budget-month-inp').showPicker)event.preventDefault(),document.getElementById('budget-month-inp').showPicker()">
         <span class="mn-label" id="month-label"></span>
         <input type="month" id="budget-month-inp" style="position:absolute;opacity:0;width:100%;height:100%;top:0;left:0;cursor:pointer;z-index:2;font-size:16px" onchange="onBudgetMonthChange(this.value)"/>
       </label>
-      <button class="mn-btn" onclick="changeMonth(1)">›</button>
+      <button type="button" class="mn-btn" onclick="changeMonth(1)" aria-label="Следующий месяц"><svg class="st-icon" aria-hidden="true"><use href="#st-next"/></svg></button>
     </div>
   </div>
   <!-- Две главные цифры месяца (v1.85.0): остаток дня и прогноз. Идут ПЕРЕД
@@ -141,13 +142,14 @@ if (navigator.serviceWorker) {
 <div id="page-calendar" class="page">
   <div class="hdr">
     <div class="hdr-row" style="justify-content:flex-start;gap:10px">
+      <button type="button" id="calendar-back" class="cal-icon page-back" aria-label="Назад к бюджету" onclick="showPage('budget')"><svg class="st-icon" aria-hidden="true"><use href="#st-back"/></svg></button>
       <h1>Календарь</h1>
       <button type="button" id="cal-settings" class="cal-icon" onclick="openCalSettings()" aria-label="Настройки прогноза"><svg viewBox="0 0 22 22" fill="none"><path d="M3 6h2.5M9.5 6h9.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M3 11h10.5M17.5 11h1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M3 16h5.5M12.5 16h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="7" cy="6" r="2" stroke="currentColor" stroke-width="1.5"/><circle cx="15" cy="11" r="2" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="16" r="2" stroke="currentColor" stroke-width="1.5"/></svg></button>
     </div>
     <div class="month-nav">
-      <button type="button" class="mn-btn" onclick="changeCalendarMonth(-1)" aria-label="Предыдущий месяц">‹</button>
+      <button type="button" class="mn-btn" onclick="changeCalendarMonth(-1)" aria-label="Предыдущий месяц"><svg class="st-icon" aria-hidden="true"><use href="#st-back"/></svg></button>
       <span class="mn-label" id="calendar-month-label"></span>
-      <button type="button" class="mn-btn" onclick="changeCalendarMonth(1)" aria-label="Следующий месяц">›</button>
+      <button type="button" class="mn-btn" onclick="changeCalendarMonth(1)" aria-label="Следующий месяц"><svg class="st-icon" aria-hidden="true"><use href="#st-next"/></svg></button>
     </div>
   </div>
   <div id="cal-overview"></div>
@@ -180,14 +182,14 @@ if (navigator.serviceWorker) {
       </div>
     </div>
     <div class="date-nav">
-      <button class="mn-btn" onclick="changeDay(-1)">‹</button>
+      <button type="button" class="mn-btn" onclick="changeDay(-1)" aria-label="Предыдущий день"><svg class="st-icon" aria-hidden="true"><use href="#st-back"/></svg></button>
       <label style="position:relative;flex:1;display:flex;align-items:center;justify-content:center;cursor:pointer" for="day-cal-input" onclick="if(document.getElementById('day-cal-input').showPicker)event.preventDefault(),document.getElementById('day-cal-input').showPicker()">
         <span class="date-label" id="day-label" style="flex:1;text-align:center"></span>
         <input type="date" id="day-cal-input"
           style="position:absolute;opacity:0;width:100%;height:100%;top:0;left:0;cursor:pointer;z-index:2;font-size:16px"
           onchange="onDayCalChange(this.value)"/>
       </label>
-      <button class="mn-btn" onclick="changeDay(1)">›</button>
+      <button type="button" class="mn-btn" onclick="changeDay(1)" aria-label="Следующий день"><svg class="st-icon" aria-hidden="true"><use href="#st-next"/></svg></button>
     </div>
   </div>
   <div class="day-columns">
@@ -217,13 +219,13 @@ if (navigator.serviceWorker) {
   </div>
   </div>
   <div id="day-templates">
-    <h2 class="day-caption">Быстрые шаблоны</h2>
+    <h2 class="day-caption">Шаблоны</h2>
     <div id="template-chips"></div>
   </div>
   </div>
   <div>
   <div id="day-records">
-  <h2 class="day-caption">Расходы за день</h2>
+  <h2 class="day-caption">Расходы</h2>
   <div class="entry-list" id="entry-list"></div>
   <div id="template-hint" hidden></div>
   </div>
@@ -239,23 +241,20 @@ if (navigator.serviceWorker) {
   <div class="hdr">
     <div class="hdr-row"><h1>Доходы</h1></div>
     <div class="month-nav">
-      <button class="mn-btn" onclick="changeIncomeMonth(-1)">‹</button>
+      <button type="button" class="mn-btn" onclick="changeIncomeMonth(-1)" aria-label="Предыдущий месяц"><svg class="st-icon" aria-hidden="true"><use href="#st-back"/></svg></button>
       <label style="position:relative;flex:1;display:flex;align-items:center;justify-content:center;cursor:pointer" onclick="if(document.getElementById('income-month-inp').showPicker)event.preventDefault(),document.getElementById('income-month-inp').showPicker()">
         <span class="mn-label" id="income-month-label"></span>
         <input type="month" id="income-month-inp" style="position:absolute;opacity:0;width:100%;height:100%;top:0;left:0;cursor:pointer;z-index:2;font-size:16px" onchange="onIncomeMonthChange(this.value)"/>
       </label>
-      <button class="mn-btn" onclick="changeIncomeMonth(1)">›</button>
+      <button type="button" class="mn-btn" onclick="changeIncomeMonth(1)" aria-label="Следующий месяц"><svg class="st-icon" aria-hidden="true"><use href="#st-next"/></svg></button>
     </div>
   </div>
-  <!-- Три отдельные карточки, как в шапке «Бюджета»: одна общая карточка с
-       тремя колонками внутри сливалась в строку цифр без границ (v1.84.1) -->
   <div class="summary-grid">
     <div class="s-card"><div class="s-lbl">Доход</div><div class="s-val inc-val" id="income-total">0₽</div></div>
     <div class="s-card"><div class="s-lbl">Расходы</div><div class="s-val" id="income-expenses">0₽</div></div>
     <div class="s-card"><div class="s-lbl">Баланс</div><div class="s-val" id="income-balance">0₽</div></div>
   </div>
   <div style="padding:8px 16px"><button class="btn" style="width:100%" onclick="openAddIncome()">+ Добавить доход</button></div>
-  <div class="sec-hdr"><span class="sec-title">Источники дохода</span></div>
   <div style="padding:0 16px 8px">
     <input id="income-search" type="search" placeholder="🔍 Поиск по доходам..." autocomplete="off"
       style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:var(--r-sm);border:0.5px solid var(--border2);background:var(--card);color:var(--text);font-size:16px;font-family:inherit"
@@ -268,7 +267,10 @@ if (navigator.serviceWorker) {
 
 <!-- PAGE: STATS -->
 <div id="page-whatif" class="page">
-  <div class="hdr"><h1>Что если?</h1></div>
+  <div class="hdr hdr-row">
+    <button type="button" id="whatif-back" class="cal-icon page-back" aria-label="Назад к календарю" onclick="showPage('calendar')"><svg class="st-icon" aria-hidden="true"><use href="#st-back"/></svg></button>
+    <h1>Что если?</h1>
+  </div>
   <div class="wi-layout">
     <div id="wi-side">
       <div class="chart-card" id="wi-balance"></div>
@@ -413,7 +415,7 @@ if (navigator.serviceWorker) {
 <!-- PAGE: REPORT -->
 <div id="page-report" class="page">
   <div class="hdr" style="display:flex;align-items:center;gap:10px">
-    <button onclick="showPage('stats',document.getElementById('nav-stats'))" class="dt-hide" aria-label="Назад к аналитике" style="background:none;border:none;color:var(--text);font-size:24px;line-height:1;cursor:pointer;padding:2px 6px 4px 0;font-family:inherit">‹</button>
+    <button onclick="showPage('stats',document.getElementById('nav-stats'))" aria-label="Назад к аналитике" class="cal-icon page-back dt-hide"><svg class="st-icon" aria-hidden="true"><use href="#st-back"/></svg></button>
     <h1 style="white-space:nowrap">Годовой отчёт</h1>
     <select id="report-year" onchange="renderReport()" style="width:auto;font-size:16px;font-weight:600;border:none;background:transparent;color:var(--text);cursor:pointer;outline:none;flex-shrink:0"></select>
   </div>
@@ -502,7 +504,7 @@ if (navigator.serviceWorker) {
 <!-- PAGE: CALC -->
 <div id="page-calc" class="page">
   <div class="hdr" style="display:flex;align-items:center;gap:10px">
-    <button id="calc-back" onclick="showPage(_calcBack, _calcBack==='assets' ? document.getElementById('nav-assets') : undefined)" aria-label="Назад" style="background:none;border:none;color:var(--text);font-size:24px;line-height:1;cursor:pointer;padding:2px 6px 4px 0;font-family:inherit">‹</button>
+    <button id="calc-back" onclick="showPage(_calcBack, _calcBack==='assets' ? document.getElementById('nav-assets') : undefined)" aria-label="Назад" class="cal-icon page-back"><svg class="st-icon" aria-hidden="true"><use href="#st-back"/></svg></button>
     <div><h1>Калькулятор</h1><div class="hdr-sub">Вклады и накопления</div></div>
   </div>
   <div style="padding:14px 16px 0;display:flex;flex-direction:column;gap:10px">
@@ -595,7 +597,7 @@ if (navigator.serviceWorker) {
 <!-- PAGE: DEPOSITS -->
 <div id="page-deposits" class="page">
   <div class="hdr" style="display:flex;align-items:center;gap:10px">
-    <button onclick="showPage('assets',document.getElementById('nav-assets'))" aria-label="Назад к активам" style="background:none;border:none;color:var(--text);font-size:24px;line-height:1;cursor:pointer;padding:2px 6px 4px 0;font-family:inherit">‹</button>
+    <button onclick="showPage('assets',document.getElementById('nav-assets'))" aria-label="Назад к активам" class="cal-icon page-back"><svg class="st-icon" aria-hidden="true"><use href="#st-back"/></svg></button>
     <div><h1>Вклады</h1><div class="hdr-sub">Проценты и прогноз</div></div>
   </div>
   <div class="total-bar"><span class="total-lbl">На вкладах сейчас</span><span class="total-val" id="deposits-total-now">0 ₽</span></div>
@@ -643,7 +645,7 @@ if (navigator.serviceWorker) {
 <!-- PAGE: INVESTMENTS -->
 <div id="page-investments" class="page">
   <div class="hdr" style="display:flex;align-items:center;gap:10px">
-    <button onclick="showPage('assets',document.getElementById('nav-assets'))" aria-label="Назад к активам" style="background:none;border:none;color:var(--text);font-size:24px;line-height:1;cursor:pointer;padding:2px 6px 4px 0;font-family:inherit">‹</button>
+    <button onclick="showPage('assets',document.getElementById('nav-assets'))" aria-label="Назад к активам" class="cal-icon page-back"><svg class="st-icon" aria-hidden="true"><use href="#st-back"/></svg></button>
     <div><h1>Инвестиции</h1><div class="hdr-sub">Брокер и ИИС</div></div>
   </div>
   <div class="total-bar"><span class="total-lbl">Стоимость сейчас</span><span class="total-val" id="investments-total-now">0 ₽</span></div>
@@ -953,7 +955,7 @@ if (navigator.serviceWorker) {
 
 <div id="page-telegram-notifs" class="page">
   <div class="hdr" style="display:flex;align-items:center;gap:10px">
-    <button type="button" id="telegram-notifs-back" onclick="showPage('settings',document.getElementById('nav-settings'))" aria-label="Назад к настройкам" style="background:none;border:none;color:var(--text);font-size:24px;line-height:1;cursor:pointer;padding:2px 6px 4px 0;font-family:inherit">‹</button>
+    <button type="button" id="telegram-notifs-back" onclick="showPage('settings',document.getElementById('nav-settings'))" aria-label="Назад к настройкам" class="cal-icon page-back"><svg class="st-icon" aria-hidden="true"><use href="#st-back"/></svg></button>
     <div><h1>Telegram</h1><div class="hdr-sub">Уведомления через бота</div></div>
   </div>
   <div class="settings-list">
@@ -981,40 +983,40 @@ if (navigator.serviceWorker) {
     <svg viewBox="0 0 100 100" width="26" height="26"><circle cx="50" cy="50" r="22" fill="currentColor"/><path d="M54.0 12.2A38 38 0 1 1 19.3 72.3" fill="none" stroke="currentColor" stroke-width="13"/><path d="M14.3 63.0A38 38 0 0 1 43.4 12.6" fill="none" stroke="currentColor" stroke-width="13"/></svg>
     <span class="nav-lbl">V.O.I.D.</span>
   </div>
-  <button class="nav-btn active" onclick="showPage('day',this)" id="nav-day" title="День" aria-label="День">
+  <button type="button" class="nav-btn active" onclick="showPage('day',this)" id="nav-day" aria-current="page" title="День" aria-label="День">
     <svg viewBox="0 0 22 22" fill="none"><rect x="3" y="5" width="16" height="14" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M7 3v4M15 3v4M3 10h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><text id="nav-date" x="11" y="17.5" text-anchor="middle" font-size="8" font-weight="700" fill="currentColor"></text></svg>
     <span class="nav-lbl">День</span>
   </button>
-  <button class="nav-btn" onclick="showPage('budget',this)" id="nav-budget" title="Бюджет" aria-label="Бюджет">
+  <button type="button" class="nav-btn" onclick="showPage('budget',this)" id="nav-budget" title="Бюджет" aria-label="Бюджет">
     <svg viewBox="0 0 22 22" fill="none"><path d="M2 19h18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="3" y="10" width="4" height="8" rx="1" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="6" width="4" height="12" rx="1" stroke="currentColor" stroke-width="1.5"/><rect x="15" y="13" width="4" height="5" rx="1" stroke="currentColor" stroke-width="1.5"/></svg>
     <span class="nav-lbl">Бюджет</span>
   </button>
-  <button type="button" class="nav-btn" onclick="showPage('calendar',this)" id="nav-calendar" title="Календарь" aria-label="Планы · Календарь">
+  <button type="button" class="nav-btn dt-only" onclick="showPage('calendar',this)" id="nav-calendar" title="Календарь" aria-label="Календарь">
     <span class="plans-icon"><svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><use href="#i-calendar"/><path d="M7 17h.01M11 17h.01M15 17h.01"/></svg></span>
-    <span class="nav-lbl"><span class="plans-short">Планы</span><span class="plans-long">Календарь</span></span>
+    <span class="nav-lbl">Календарь</span>
   </button>
-  <button class="nav-btn" onclick="showPage('income',this)" id="nav-income" title="Доходы" aria-label="Доходы">
+  <button type="button" class="nav-btn" onclick="showPage('income',this)" id="nav-income" title="Доходы" aria-label="Доходы">
     <svg viewBox="0 0 22 22" fill="none"><path d="M7 16V6M4 9l3-3 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 6v10M12 13l3 3 3-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span class="nav-lbl">Доходы</span>
   </button>
-  <button class="nav-btn" onclick="showPage('stats',this)" id="nav-stats" title="Аналитика" aria-label="Аналитика">
+  <button type="button" class="nav-btn" onclick="showPage('stats',this)" id="nav-stats" title="Аналитика" aria-label="Аналитика">
     <svg viewBox="0 0 22 22" fill="none"><path d="M2 17C5 17 5 8 9 8s5 7 11 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="9" cy="8" r="2" fill="currentColor"/><circle cx="16" cy="11" r="2" fill="currentColor"/></svg>
     <span class="nav-lbl">Аналитика</span>
   </button>
-  <button class="nav-btn dt-only" onclick="showPage('report',this)" id="nav-report" title="Годовой отчёт" aria-label="Годовой отчёт">
+  <button type="button" class="nav-btn dt-only" onclick="showPage('report',this)" id="nav-report" title="Годовой отчёт" aria-label="Годовой отчёт">
     <svg viewBox="0 0 22 22" fill="none"><rect x="3" y="3" width="16" height="16" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M7 15v-3M11 15V7M15 15v-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
     <span class="nav-lbl">Отчёт</span>
   </button>
-  <button class="nav-btn dt-only" onclick="showPage('whatif',this)" id="nav-whatif" title="Что если?" aria-label="Что если?">
+  <button type="button" class="nav-btn dt-only" onclick="showPage('whatif',this)" id="nav-whatif" title="Что если?" aria-label="Что если?">
     <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18L16 5M11 5h5v5M9 12l6 6h4m-3-3 3 3-3 3"/></svg>
     <span class="nav-lbl">Что если?</span>
   </button>
-  <button class="nav-btn" onclick="showPage('assets',this)" id="nav-assets" title="Активы" aria-label="Активы">
+  <button type="button" class="nav-btn" onclick="showPage('assets',this)" id="nav-assets" title="Активы" aria-label="Активы">
     <svg viewBox="0 0 22 22" fill="none"><path d="M4 8V7a3 3 0 013-3h10a3 3 0 013 3v1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="2" y="8" width="18" height="11" rx="2" stroke="currentColor" stroke-width="1.5"/><circle cx="16" cy="13.5" r="1.5" fill="currentColor"/></svg>
     <span class="nav-lbl">Активы</span>
   </button>
-  <button class="nav-btn" onclick="showPage('settings',this)" id="nav-settings" title="Настройки" aria-label="Настройки">
-    <svg viewBox="0 0 22 22" fill="none"><path d="M3 6h2.5M9.5 6h9.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M3 11h10.5M17.5 11h1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M3 16h5.5M12.5 16h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="7" cy="6" r="2" stroke="currentColor" stroke-width="1.5"/><circle cx="15" cy="11" r="2" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="16" r="2" stroke="currentColor" stroke-width="1.5"/></svg>
+  <button type="button" class="nav-btn" onclick="showPage('settings',this)" id="nav-settings" title="Настройки" aria-label="Настройки">
+    <svg class="ico"><use href="#i-gear"/></svg>
     <span class="nav-lbl">Настройки</span>
   </button>
 </nav>
@@ -1826,7 +1828,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.117.0</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.118.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -2786,6 +2788,16 @@ let _calcBack = 'assets';
 // Deep-link в калькулятор: openInCalc({start, rate, days|months|target, cap})
 function openInCalc(p){ _calcPrefill = p || null; showPage('calc'); }
 
+function markNavigation(name){
+  const parents={calc:'assets',deposits:'assets',investments:'assets','telegram-notifs':'settings'};
+  const mobile={calendar:'budget',whatif:'budget',report:'stats'};
+  const id='nav-'+(parents[name] || (!_isWide() && mobile[name]) || name);
+  document.querySelectorAll('.nav-btn').forEach(b=>{
+    b.classList.toggle('active',b.id===id);
+    if(b.id===id) b.setAttribute('aria-current','page');
+    else b.removeAttribute('aria-current');
+  });
+}
 function showPage(name,btn){
   const navs = Array.from(document.querySelectorAll('.nav-btn'));
   const prevIdx = navs.findIndex(b => b.classList.contains('active'));
@@ -2795,21 +2807,11 @@ function showPage(name,btn){
   void document.body.offsetWidth;
   const pageEl = document.getElementById('page-'+name);
   pageEl.classList.add('active');
-  if(btn) btn.classList.add('active');
-  // Прогноз и Вклады открываются из Активов — вкладок в навбаре у них нет, подсвечиваем Активы
-  else if(name==='calc'||name==='deposits'||name==='investments'){ const nb=document.getElementById('nav-assets'); if(nb) nb.classList.add('active'); }
-  else if(name==='calendar'){ const nb=document.getElementById('nav-calendar'); if(nb) nb.classList.add('active'); }
-  else if(name==='telegram-notifs'){ const nb=document.getElementById('nav-settings'); if(nb) nb.classList.add('active'); }
-  // Годовой отчёт открывается из Аналитики
-  else if(name==='report'||name==='whatif'){
-    const rb=document.getElementById('nav-'+name);
-    const nb=(rb && rb.offsetParent) ? rb : document.getElementById(name==='whatif'?'nav-calendar':'nav-stats');
-    if(nb) nb.classList.add('active');
-  }
+  markNavigation(name);
   // Направление въезда страницы = куда шагнули по навбару (правее — въезд справа)
   {
     const newIdx = navs.findIndex(b => b.classList.contains('active'));
-    if(prevIdx >= 0 && newIdx >= 0 && newIdx !== prevIdx)
+    if(btn && prevIdx >= 0 && newIdx >= 0 && newIdx !== prevIdx)
       pageEl.classList.add(newIdx > prevIdx ? 'slide-r' : 'slide-l');
   }
   if(name==='calc' && currentPage!=='calc') _calcBack = currentPage==='deposits' ? 'deposits' : 'assets';
@@ -4098,7 +4100,8 @@ function _calForecast(day=today(),badgeOnly=false,readOnly=false){
 
 function _calBadge(fc=_calForecast(today(),true)){
   const rows = [...fc.days.values()].slice(0,30);
-  document.getElementById('nav-calendar').dataset.risk = rows.some(r=>r.risk==='negative') ? 'negative' : rows.some(r=>r.risk) ? 'low' : '';
+  const risk = rows.some(r=>r.risk==='negative') ? 'negative' : rows.some(r=>r.risk) ? 'low' : '';
+  for(const id of ['nav-calendar','budget-calendar']) document.getElementById(id).dataset.risk=risk;
   document.getElementById('nav-date').textContent = Number(today().slice(-2));
 }
 
@@ -6748,7 +6751,7 @@ const _wideMq = matchMedia('(min-width:1000px)');
 function _isWide(){ return _wideMq.matches; }
 // Опции тиков задаются один раз при сборке графика, поэтому переход через
 // границу требует пересборки — сам Chart.js её не переживёт.
-_wideMq.addEventListener('change', () => { if(currentPage === 'stats') renderStats(); });
+_wideMq.addEventListener('change', () => { markNavigation(currentPage); if(currentPage === 'stats') renderStats(); });
 
 // Savings analytics — lives on Накопления (Активы) page. Built from income/expense
 // history, so it recomputes its own lastN window (statsPeriod) independently of renderStats.
@@ -7589,9 +7592,9 @@ function renderIncomeTrend(months){
   box.innerHTML=statPair('Всего',sum,'В среднем',sum/months.length)+`
     <div class="chart-title">Динамика доходов</div>
     <div class="income-picker">
-      <button type="button" class="mn-btn" aria-label="Предыдущий месяц">‹</button>
+      <button type="button" class="mn-btn" aria-label="Предыдущий месяц"><svg class="st-icon" aria-hidden="true"><use href="#st-back"/></svg></button>
       <div aria-live="polite" aria-atomic="true"></div>
-      <button type="button" class="mn-btn" aria-label="Следующий месяц">›</button>
+      <button type="button" class="mn-btn" aria-label="Следующий месяц"><svg class="st-icon" aria-hidden="true"><use href="#st-next"/></svg></button>
     </div>
     <div class="stat-bars" role="group" aria-label="Доход за месяц">${months.map(x=>
       `<button type="button" aria-label="${label(x)}" aria-pressed="false" tabindex="-1"><i style="height:${100*x.totalInc/max}%"></i></button>`
