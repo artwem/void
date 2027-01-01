@@ -77,10 +77,40 @@ for(const width of [390,1440]) suite(width,'Первый запуск v1.112.0',
 });
 
 
-for(const width of [390,1440]) suite(width,'Настройки v1.109.0',()=>{
+for(const width of [390,1440]) suite(width,'Настройки v1.124.0',()=>{
+  check('Пять групп, отдельная очистка и доступ к сервисам',async p=>{
+    await p.evaluate(()=>showPage('settings'));
+    eq(await p.$$eval('#st-items .st-cap',els=>els.map(e=>e.textContent).join('|')),
+      'Финансы|Интерфейс|Уведомления|Данные|О приложении','заголовки');
+    eq(await p.$eval('#st-items > :last-child .setting-label',e=>e.textContent),'Очистить все данные','внизу');
+    const actions={
+      'Приватность':'#privacy-toggle','Настройка экранов':'[role=switch]',
+      'Браузер':'#notif-toggle-btn','Telegram':'#telegram-notif-settings-row',
+      'Синхронизация':'[onclick^=copyAppsScript]','Резервные копии':'[onclick^=backupDB]',
+      'Экспорт Excel':'[onclick^=exportExcel]','Корзина':'[onclick^=openTrash]',
+      'Проверка данных':'[onclick^=openDataAudit]','Помощь':'#steps-toggle'
+    };
+    for(const [name,selector] of Object.entries(actions)){
+      await p.$$eval('#st-items .setting-label',(labels,n)=>labels.find(l=>l.textContent===n).click(),name);
+      eq(await isVisible(p,'#st-panel section:not([hidden]) '+selector),true,name);
+      if(name==='Приватность'){
+        for(const on of [true,false]){
+          await p.click('#privacy-toggle');
+          eq(await p.evaluate(()=>document.body.classList.contains('privacy-mode')),on,'размытие');
+        }
+      }
+      if(width<1000){
+        await p.click('.st-back');
+        await p.waitForSelector('#st-menu',{visible:true,timeout:2000});
+      }
+    }
+  });
   check('Группы, поиск по синониму, переход к строке и возврат',async p=>{
+    await p.evaluate(()=>showPage('settings'));
+    eq(await isVisible(p,'#st-query'),false,'поиск скрыт');
+    await p.click('#st-find-btn');
+    eq(await p.evaluate(()=>document.activeElement===stQuery),true,'фокус в поиске');
     const counts=await p.evaluate(()=>{
-      showPage('settings');
       DB.syncUrl=''; renderSettings();
       const items=document.querySelector('#st-items');
       const groups=[...items.querySelectorAll('.settings-list')].map(g=>g.children.length);
@@ -125,6 +155,7 @@ for(const width of [390,1440]) suite(width,'Настройки v1.109.0',()=>{
     await p.type('#st-query','<img>');
     eq(await p.$eval('#st-items',e=>e.textContent.includes('Ничего не найдено')),true,'пустая выдача');
     await p.keyboard.press('Escape');
+    eq(await p.$eval('#st-find-btn',b=>b.getAttribute('aria-expanded')),'false','Escape закрывает поиск');
     eq(await p.$$eval('#st-items button',bs=>bs.length),17,'восстановлено меню');
   });
   check('Поиск по изменённому названию категории и экранирование',async p=>{
@@ -1102,9 +1133,10 @@ for(const width of [320,390,1440]) suite(width,'Светлая и тёмная �
       DB.theme='forest';applyTheme();showPage('day');
     });
     const theme=()=>p.evaluate(()=>THEMES.find(t=>document.documentElement.classList.contains(t)));
-    await p.click('#page-day .quick-theme');
+    await p.evaluate(()=>showPage('settings'));
+    await p.click('.st-theme');
     eq(await theme(),'light','светлая по умолчанию');
-    await p.click('#page-day .quick-theme');
+    await p.click('.st-theme');
     eq(await theme(),'forest','возврат к Лесу');
     await p.evaluate(()=>{
       showPage('settings');settingsGo(stSections.findIndex(s=>s.dataset.icon==='moon'),-1);
@@ -1126,8 +1158,7 @@ for(const width of [320,390,1440]) suite(width,'Светлая и тёмная �
     eq(await p.evaluate(()=>DB.theme==='auto' && !JSON.stringify(buildPayload()).includes('themeChoice')),true,'локальный выбор');
     eq(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'без прокрутки по горизонтали');
     await p.evaluate(()=>showPage('stats'));
-    await p.click('#page-stats .quick-theme');
-    eq(await theme(),'forest','из аналитики');
+    eq(await p.$('.quick-theme'),null,'смена темы только в настройках');
   });
 });
 
@@ -1291,14 +1322,9 @@ for(const width of [320,1280]) suite(width,'Бюджет v1.120.0',()=>{
 });
 
 suite(390,'Быстрые действия дня',()=>{
-  check('Тень, тема и переход к сценариям',async p=>{
+  check('Тень и переход к сценариям',async p=>{
     await p.evaluate(()=>showPage('day'));
     eq(await cssOf(p,'#quick-entry','boxShadow'),'none','без ореола');
-    await p.evaluate(()=>setTheme('forest'));
-    const icons=()=>p.evaluate(()=>[...document.querySelectorAll('.quick-theme use,.st-theme use')].map(el=>el.getAttribute('href')).join());
-    eq(await icons(),'#st-sun,#st-sun,#st-sun','тёмная палитра');
-    await p.click('#page-day .quick-theme');
-    eq(await icons(),'#st-moon,#st-moon,#st-moon','светлая тема');
     eq(await p.evaluate(()=>!!document.querySelector('#day-tools,#page-day [onclick*="openPayday"]')),false,'на Дне нет инструментов');
     await p.click('#nav-budget');
     await p.click('#budget-calendar');

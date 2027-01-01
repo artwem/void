@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.123.0">
+<link rel="stylesheet" href="css/app.css?v=1.124.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -180,7 +180,7 @@ if (navigator.serviceWorker) {
     <div class="hdr-row">
       <h1>День</h1>
       <button type="button" class="cal-icon" id="day-find" aria-label="Поиск расходов" aria-controls="day-search" aria-expanded="false" onclick="toggleDaySearch()"><svg class="st-icon" aria-hidden="true"><use href="#st-find"/></svg></button>
-      <button type="button" class="cal-icon quick-theme" aria-label="Сменить тему" onclick="settingsTheme();renderCurrentPage()"><svg class="st-icon" aria-hidden="true"><use href="#st-moon"/></svg></button><button type="button" class="cal-icon app-gear" onclick="showPage('settings',document.getElementById('nav-settings'))" aria-label="Настройки"><svg class="ico"><use href="#i-gear"/></svg></button>
+      <button type="button" class="cal-icon app-gear" onclick="showPage('settings',document.getElementById('nav-settings'))" aria-label="Настройки"><svg class="ico"><use href="#i-gear"/></svg></button>
       <div class="sync-widget" id="sync-widget" onclick="syncWidgetTap()" style="display:none">
         <div class="sync-dot none" id="sync-dot"></div>
         <span class="sync-text" id="sync-text">Синхр.</span>
@@ -305,7 +305,7 @@ if (navigator.serviceWorker) {
   <div class="page-end"></div>
 </div>
 <div id="page-stats" class="page">
-  <div class="hdr hdr-row"><h1>Аналитика</h1><button type="button" id="stats-report" onclick="showPage('report')" aria-label="Годовой отчёт">Отчёт</button><button type="button" class="cal-icon quick-theme" aria-label="Сменить тему" onclick="settingsTheme();renderCurrentPage()"><svg class="st-icon" aria-hidden="true"><use href="#st-moon"/></svg></button><button type="button" class="cal-icon app-gear" onclick="showPage('settings',document.getElementById('nav-settings'))" aria-label="Настройки"><svg class="ico"><use href="#i-gear"/></svg></button></div>
+  <div class="hdr hdr-row"><h1>Аналитика</h1><button type="button" id="stats-report" onclick="showPage('report')" aria-label="Годовой отчёт">Отчёт</button><button type="button" class="cal-icon app-gear" onclick="showPage('settings',document.getElementById('nav-settings'))" aria-label="Настройки"><svg class="ico"><use href="#i-gear"/></svg></button></div>
   <div id="stats-controls">
     <div id="stats-period" class="seg" role="group" aria-label="Период">
       <button type="button" id="sp-1" onclick="setStatsPeriod(1)">1 мес</button>
@@ -674,11 +674,12 @@ if (navigator.serviceWorker) {
 <!-- PAGE: SETTINGS -->
 <div id="page-settings" class="page">
   <div class="hdr hdr-row"><h1>Настройки</h1>
-    <button type="button" class="st-theme" aria-label="Сменить тему" onclick="settingsTheme()"><svg class="st-icon" aria-hidden="true"><use href="#st-moon"/></svg></button>
+    <button type="button" class="cal-icon" id="st-find-btn" aria-label="Поиск по настройкам" aria-controls="st-search" aria-expanded="false" onclick="toggleSettingsSearch()"><svg class="st-icon" aria-hidden="true"><use href="#st-find"/></svg></button>
+    <button type="button" class="cal-icon st-theme" aria-label="Сменить тему" onclick="settingsTheme()"><svg class="st-icon" aria-hidden="true"><use href="#st-moon"/></svg></button>
   </div>
   <div class="st-layout">
     <div id="st-menu">
-      <div class="st-search"><svg class="st-icon" aria-hidden="true"><use href="#st-find"/></svg>
+      <div id="st-search" class="st-search" hidden><svg class="st-icon" aria-hidden="true"><use href="#st-find"/></svg>
         <input id="st-query" placeholder="Поиск по настройкам" aria-label="Поиск по настройкам" autocomplete="off" oninput="settingsMenu()" onkeydown="settingsKey(event)">
         <button type="button" id="st-clear" aria-label="Очистить поиск" onclick="settingsClear()" hidden><svg class="ico"><use href="#i-close"/></svg></button>
       </div>
@@ -1869,7 +1870,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.123.0</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v1.124.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -2866,7 +2867,7 @@ function showPage(name,btn){
   if(['day','budget','stats'].includes(name)) pageEl.querySelector('.hdr-row').append(widget);
   else if(['day','budget','stats'].includes(currentPage)) document.querySelector('nav.nav').after(widget);
   if(name==='settings' && currentPage!=='telegram-notifs'){
-    stQuery.value='';
+    toggleSettingsSearch(false);
     stScroll=0;
     settingsHome();
   }
@@ -6430,7 +6431,7 @@ function applyTheme(){
   if(mode!=='auto' && themeChoice(mode)!==DB.theme) uiSet('themeChoice-'+mode,DB.theme);
   document.documentElement.classList.remove(...THEMES, 'hellokitty', 'nord');
   document.documentElement.classList.add(mode==='auto'?themeChoice(dark?'dark':'light'):DB.theme);
-  for(const btn of document.querySelectorAll('.quick-theme,.st-theme')){
+  for(const btn of document.querySelectorAll('.st-theme')){
     btn.setAttribute('aria-label',dark?'Включить светлую тему':'Включить тёмную тему');
     btn.querySelector('use').setAttribute('href',dark?'#st-sun':'#st-moon');
   }
@@ -10899,7 +10900,7 @@ const stPage=document.getElementById('page-settings');
 const stQuery=document.getElementById('st-query');
 const stSections=[...stPage.querySelectorAll('section')];
 const stWide=matchMedia('(min-width:1000px)');
-const stGroups=['Финансы','Персонализация','Уведомления','Данные','О приложении','Очистка'];
+const stGroups=['Финансы','Интерфейс','Уведомления','Данные','О приложении','Очистка'];
 let stActive=stPage.querySelector('#sync-guide').closest('section'), stScroll=0, stSyncState='';
 
 // Настройка экранов. Ключи блоков стабильны, позиции и подписи могут меняться.
@@ -11010,10 +11011,23 @@ function settingsTheme(){
   const dark=Object.keys(THEME_PALETTES.dark).some(name=>document.documentElement.classList.contains(name));
   setTheme(themeChoice(dark?'light':'dark'));
 }
+function toggleSettingsSearch(open=stQuery.parentElement.hidden){
+  stQuery.parentElement.hidden=!open;
+  document.getElementById('st-find-btn').setAttribute('aria-expanded',open);
+  if(open) stQuery.focus();
+  else{
+    stQuery.value='';
+    stPage.querySelector('.st-hit')?.classList.remove('st-hit');
+    if(currentPage==='settings') settingsMenu();
+  }
+}
 function settingsKey(e){
   if(e.isComposing) return;
   if(e.key==='Enter') document.querySelector('#st-items button')?.click();
-  if(e.key==='Escape') settingsClear();
+  if(e.key==='Escape'){
+    toggleSettingsSearch(false);
+    document.getElementById('st-find-btn').focus();
+  }
 }
 function settingsClear(){
   stQuery.value='';
@@ -11070,7 +11084,7 @@ function settingsMenu(){
     });
   });
   document.getElementById('st-items').innerHTML=groups.map((rows,i)=>!rows?'':
-    (i<4||term?'<div class="st-cap">'+stGroups[i]+'</div>':'<div class="spacer"></div>')+
+    (i<5||term?'<div class="st-cap">'+stGroups[i]+'</div>':'<div class="spacer"></div>')+
     '<div class="settings-list" data-group="'+i+'">'+rows+'</div>').join('') ||
     '<div class="st-cap">Ничего не найдено</div><p class="st-note">Попробуйте «бэкап», «тема» или «лимит».</p>';
   settingsStatus();

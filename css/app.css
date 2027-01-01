@@ -420,9 +420,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--text)}
 /* Настройки: меню и содержимое подраздела */
 #page-settings{--st-sub:color-mix(in srgb,var(--text) 45%,var(--muted));--st-good:color-mix(in srgb,var(--green) 80%,var(--text))}
 #page-settings>.hdr{padding:15px 16px}
-#page-settings button:where(.setting-row,.st-back,.st-theme,#st-clear,#sync-pull-row){border:0;background:none;font:inherit;color:inherit;cursor:pointer;text-align:left}
+#page-settings button:where(.setting-row,.st-back,#st-clear,#sync-pull-row){border:0;background:none;font:inherit;color:inherit;cursor:pointer;text-align:left}
 .st-icon{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-#page-settings .st-theme,#page-settings #st-clear:not([hidden]){display:flex;color:var(--st-sub);padding:4px}
+#page-settings h1{flex:1}
+.st-search[hidden]{display:none}
+#page-settings #st-clear:not([hidden]){display:flex;color:var(--st-sub);padding:4px}
 .st-search,#page-settings .setting-row,#sync-help-toggle,.st-back,.st-status,#sync-pull-row{display:flex;align-items:center;gap:11px}
 .st-search{margin:14px 16px 0;padding:0 12px;border-radius:var(--r);border:1px solid var(--border);background:var(--card);height:44px;color:var(--st-sub)}
 .st-search input{min-width:0;flex:1;outline:none;border:none;background:none;color:var(--text);font:inherit;font-size:16px}
@@ -1093,8 +1095,7 @@ body.privacy-mode .prv *{color:transparent!important}
   #stats-panels .ss-cols{grid-template-columns:minmax(0,1fr);gap:12px}
   #stats-panels .ss-col{padding:0;border:none}
 }
-#page-day .app-gear,#page-stats .app-gear,.quick-theme{display:inline-flex;margin:0;align-items:center;justify-content:center}
-.quick-theme{order:2}
+#page-day .app-gear,#page-stats .app-gear{display:inline-flex;margin:0;align-items:center;justify-content:center}
 :is(#page-day,#page-stats) h1{margin-right:auto}
 #page-stats{align-content:start}
 #page-stats .hdr-row{padding-right:16px}
@@ -1102,7 +1103,7 @@ body.privacy-mode .prv *{color:transparent!important}
 #page-day.active~#toast{top:auto;bottom:calc(80px + var(--safe-bottom))}
 @media(max-width:999px){
   .day-columns>div{display:contents}
-  #page-day .app-gear,#page-stats .app-gear,.quick-theme{margin-block:-6px}
+  #page-day .app-gear,#page-stats .app-gear{margin-block:-6px}
 }
 #stats-panels .stat-line>span{min-width:0}
 #stats-panels .stat-line>b{max-width:70%;overflow-wrap:anywhere}
