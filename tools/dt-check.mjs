@@ -1838,6 +1838,10 @@ for(const width of [320,1280]) suite(width,'Быстрый ввод v1.119.0',()
       DB.limits[today().slice(0,7)]={cat0006:20.01};
       return JSON.stringify(DB);
     });
+    eq(await p.$eval('#qa-cat',btn=>{
+      const style=getComputedStyle(btn);
+      return Math.min(parseFloat(style.paddingLeft),parseFloat(style.paddingRight))>=10;
+    }),true,'боковые отступы категории быстрого ввода');
     await p.click('#qa-cat');
     await p.click('#quick-cat-grid button:nth-child(6)');
     eq(await p.evaluate(()=>document.activeElement.id),'qa-amount','фокус суммы');

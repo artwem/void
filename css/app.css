@@ -862,10 +862,11 @@ body.privacy-mode .prv *{color:transparent!important}
 .plans-icon{position:relative;display:flex}
 :is(#nav-calendar,#budget-calendar)[data-risk=negative] .plans-icon:after,:is(#nav-calendar,#budget-calendar)[data-risk=low] .plans-icon:after,.calendar-day.intraday:after{content:'';position:absolute;top:0;right:-2px;background:var(--amber);width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 1px var(--card)}
 :is(#nav-calendar,#budget-calendar)[data-risk=negative] .plans-icon:after{background:var(--red)}
-#nav-settings,.cal-reserve{display:none}
+#nav-settings{display:none}
 #cal-overview{padding:0 16px}
 .cal-tiles{padding:10px 0;gap:5px}
-.cal-tiles button{color:var(--text);font-family:inherit;padding:9px 4px;cursor:pointer}
+.cal-tiles button{display:flex;flex-direction:column;justify-content:flex-end;color:var(--text);font-family:inherit;padding:9px 8px;cursor:pointer}
+.cal-tiles .cal-reserve{display:none}
 .cal-tiles button:disabled{cursor:default}
 .cal-tiles span.s-val,.cal-tiles .s-lbl{display:block}
 .cal-tiles .s-val{font-size:14px}
@@ -903,7 +904,7 @@ body.privacy-mode .prv *{color:transparent!important}
 @media(min-width:1000px){
   #nav-settings{display:flex;margin-top:auto}
   .app-gear{display:none}
-  .cal-reserve{display:block}
+  .cal-tiles .cal-reserve{display:flex}
   .cal-tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:14px 0}
   .cal-tiles .s-val{font-size:19px}
   .calendar-day{min-height:62px}
@@ -1038,7 +1039,7 @@ body.privacy-mode .prv *{color:transparent!important}
   color:var(--text);border:1px solid color-mix(in srgb,var(--tint) 38%,var(--border));
   background:color-mix(in srgb,var(--tint) 15%,var(--card));cursor:pointer
 }
-#qa-cat{flex:1;min-width:0;font:500 14px var(--font-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#qa-cat{flex:1;min-width:0;padding-inline:12px;font:500 14px var(--font-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #quick-cat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #quick-cat-grid button{padding:10px;min-height:52px;font:500 14px var(--font-text);border-radius:var(--r);overflow-wrap:anywhere}
 #quick-cat-grid button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--tint)}
@@ -1050,7 +1051,7 @@ body.privacy-mode .prv *{color:transparent!important}
 .day-caption{font-size:14px;margin:17px 16px 8px}
 #template-chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 16px}
 #template-chips button{background:var(--card);border:1px solid var(--border);border-radius:var(--r);color:var(--text)}
-#template-chips button{font:500 13px var(--font-text);padding:6px 3px;min-height:56px;cursor:pointer;overflow-wrap:anywhere}
+#template-chips button{font:500 13px var(--font-text);padding:6px 7px;min-height:56px;cursor:pointer;overflow-wrap:anywhere}
 #template-chips small{display:block;color:var(--muted);margin-top:3px}
 .stat-fold>summary:after{content:'›';float:right;color:var(--muted)}
 .stat-fold[open]>summary:after{transform:rotate(90deg)}
@@ -1200,7 +1201,9 @@ html:is(.dark,.forest,.ocean,.gruvbox,.dracula,.solarized,.neon){--guide-accent:
 .asset-head,#asset-change,#total-with-deps{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
 #total-val{background:none;border:0;color:var(--text);padding:0;cursor:pointer;text-decoration:underline dotted var(--muted) 1px;text-underline-offset:4px}
 #total-with-deps strong{display:block;color:var(--text);font-size:13px;margin-top:3px}
-#asset-period button{padding:7px 3px}
+#asset-period button{padding:7px 8px;white-space:normal}
+.inv-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.inv-actions .btn{flex:1 0 auto;padding:8px;font-size:12px}
 #asset-change strong{font-size:14px}
 #assets-lists .sec-action{border:none;background:none;font-family:inherit}
 #asset-deposits,#asset-investments,#assets-history-wrap{margin:10px 16px}
