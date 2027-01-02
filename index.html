@@ -31,7 +31,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231a1a18'/%3E%3Cg transform='translate(14 14) scale(0.72)'%3E%3Ccircle cx='50' cy='50' r='22' fill='%23f7f6f1'/%3E%3Cpath d='M54.0 12.2A38 38 0 1 1 19.3 72.3' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3Cpath d='M14.3 63.0A38 38 0 0 1 43.4 12.6' fill='none' stroke='%23f7f6f1' stroke-width='13'/%3E%3C/g%3E%3C/svg%3E" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=2.0.2">
+<link rel="stylesheet" href="css/app.css?v=2.1.0">
 <link rel="preload" href="vendor/golos-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/jetbrains-digits.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Вендорено локально (было cdnjs): офлайн CDN не кэшировался SW и блокирующий
@@ -1602,6 +1602,7 @@ if (navigator.serviceWorker) {
   <div class="sheet">
     <button class="close-btn" onclick="closeModal('modal-cats')"><svg class="ico"><use href="#i-close"/></svg></button>
     <h2>Категории расходов</h2>
+    <p class="order-note">Перетащите за ☰, чтобы изменить порядок во всём приложении.</p>
     <div id="cat-manager-list"></div>
     <div id="cat-group-summary" style="display:none;padding:0 2px"></div>
     <div class="fgrp" style="margin-top:12px">
@@ -1620,6 +1621,11 @@ if (navigator.serviceWorker) {
   <div class="sheet">
     <button class="close-btn" onclick="closeModal('modal-templates')"><svg class="ico"><use href="#i-close"/></svg></button>
     <h2>Шаблоны трат</h2>
+    <div class="seg seg-12" role="group" aria-label="Порядок шаблонов">
+      <button type="button" id="tmpl-auto" aria-pressed="true" onclick="setTemplateManual(false)">По частоте</button>
+      <button type="button" id="tmpl-manual" aria-pressed="false" onclick="setTemplateManual(true)">Вручную</button>
+    </div>
+    <p class="order-note" id="tmpl-order-note"></p>
     <div id="templates-settings-list"></div>
     <div class="btn-row" style="margin-top:8px">
       <button class="btn" onclick="openTemplateModal(null)">+ Добавить</button>
@@ -1870,7 +1876,7 @@ if (navigator.serviceWorker) {
       <div>
         <div style="font-size:20px;font-weight:600;letter-spacing:2px;color:var(--text)">V.O.I.D.</div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px">Visual Overview of Income &amp; Debt</div>
-        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v2.0.2</div>
+        <div id="app-version" style="font-size:11px;color:var(--hint);margin-top:2px">v2.1.0</div>
       </div>
     </div>
     <p style="font-size:14px;color:var(--muted);line-height:1.6;font-style:italic;margin-bottom:12px">Личный финансовый трекер для тех, кто хочет видеть куда уходят деньги.</p>
@@ -2461,7 +2467,7 @@ function getLimits(y,m){
   // Лимиты уже есть, но все позже этого месяца: тогда он был до начала учёта,
   // и честный ответ — нули, а не DEFAULT_LIMITS под чужими категориями.
   if(Object.keys(DB.limits).length || uiGet('voidFreshStart','0')==='1') return DB.categories.map(() => 0);
-  return DB.categories.map((_,i) => DEFAULT_LIMITS[i] || 3000);
+  return DB.categories.map((_,i) => DB.catDefaultLimits?.[ids[i]] ?? (DEFAULT_LIMITS[i] || 3000));
 }
 
 function getCatColor(i){
@@ -3291,15 +3297,15 @@ function renderBudget(){
     colorGroups[c].push(i);
   });
 
-  const rendered = new Set();
+  const rendered = new Set(), splitSummaries=[];
 
   DB.categories.forEach((_,i) => {
     if(rendered.has(i)) return;
     const color = getCatColor(i);
     const groupIndices = colorGroups[color];
 
-    if(groupIndices.length > 1){
-      groupIndices.forEach(idx => rendered.add(idx));
+    const split=groupIndices.at(-1)-groupIndices[0]+1!==groupIndices.length;
+    if(groupIndices.length > 1 && i===groupIndices[0]){
 
       const groupSpent = parseMoney(groupIndices.reduce((s,idx) => s + spentArr[idx], 0));
       const groupLimit = parseMoney(groupIndices.reduce((s,idx) => s + (limits[idx]||0), 0));
@@ -3316,13 +3322,27 @@ function renderBudget(){
       picker.value = color;
       picker.onchange = () => { setGroupColor(color,picker.value); renderBudget(); };
       wrapper.appendChild(hdr);
-      groupIndices.forEach(idx => wrapper.appendChild(makeCatRow(idx, spentArr[idx], limits[idx]||0)));
+      // Разнесённые вручную категории остаются на месте, общий итог — под списком.
+      if(split){
+        const names=document.createElement('span');
+        names.style.cssText='flex-basis:100%;overflow-wrap:anywhere;padding:0 6px 6px';
+        names.textContent=groupIndices.map(idx=>DB.categories[idx]).join(' · ');
+        hdr.appendChild(names);
+        splitSummaries.push(wrapper);
+        list.appendChild(makeCatRow(i,spentArr[i],limits[i]||0));
+        return;
+      }
+      groupIndices.forEach(idx => {
+        rendered.add(idx);
+        wrapper.appendChild(makeCatRow(idx, spentArr[idx], limits[idx]||0));
+      });
       list.appendChild(wrapper);
     } else {
       rendered.add(i);
       list.appendChild(makeCatRow(i, spentArr[i], limits[i]||0));
     }
   });
+  list.append(...splitSummaries);
   const left = parseMoney(totalLimit - totalSpent);
   document.getElementById('sum-spent').innerHTML = fmtH(totalSpent);
   document.getElementById('sum-limit').innerHTML = hasLimits ? fmtH(totalLimit) : '—';
@@ -5808,18 +5828,15 @@ function _renderTemplateColorPicker(){ renderColorPicker('tmpl-color-picker', TE
 function selectTemplateColor(c){ _selectedTemplateColor=c; _renderTemplateColorPicker(); }
 
 function templateNote(t){ return t.comment?t.name+': '+t.comment:t.name; }
-function renderTemplateChips(){
-  const wrap = document.getElementById('template-chips');
-  if(!wrap) return;
-  const tmpls = (DB.templates||[]).filter(t=>!t._deleted);
-  if(!tmpls.length){
-    // Дискаверабилити: без шаблонов фича была невидима (пустой display:none),
-    // управление закопано в Настройках — даём ненавязчивый CTA прямо тут
-    wrap.style.display='flex';
-    wrap.innerHTML = `<button onclick="openTemplatesManager()" style="display:flex;align-items:center;gap:5px;padding:5px 11px;border-radius:20px;border:1px dashed var(--border2);background:none;color:var(--muted);font-size:12px;cursor:pointer;font-family:inherit">+ шаблоны быстрых трат</button>`;
-    return;
-  }
-  wrap.style.display='';
+function manualTemplates(items){
+  const rank=new Map((DB.templateOrder||[]).map((id,i)=>[id,i]));
+  return items.slice().sort((a,b)=>(rank.get(a.id)??rank.size)-(rank.get(b.id)??rank.size));
+}
+
+function orderedTemplates(){
+  const tmpls=(DB.templates||[]).filter(t=>!t._deleted);
+  if(DB.templateManual) return manualTemplates(tmpls);
+  if(tmpls.length<2) return tmpls;
   // Старые расходы не содержат id шаблона. Сопоставляем с фактической записью.
   const key=(id,amount,note)=>JSON.stringify([id,amount,note]);
   const counts=new Map(), date=today();
@@ -5829,7 +5846,21 @@ function renderTemplateChips(){
     counts.set(k,(counts.get(k)||0)+1);
   }
   const uses=t=>counts.get(key(t.catId,t.amount,templateNote(t)))||0;
-  tmpls.sort((a,b)=>uses(b)-uses(a));
+  return tmpls.sort((a,b)=>uses(b)-uses(a));
+}
+
+function renderTemplateChips(){
+  const wrap = document.getElementById('template-chips');
+  if(!wrap) return;
+  const tmpls = orderedTemplates();
+  if(!tmpls.length){
+    // Дискаверабилити: без шаблонов фича была невидима (пустой display:none),
+    // управление закопано в Настройках — даём ненавязчивый CTA прямо тут
+    wrap.style.display='flex';
+    wrap.innerHTML = `<button onclick="openTemplatesManager()" style="display:flex;align-items:center;gap:5px;padding:5px 11px;border-radius:20px;border:1px dashed var(--border2);background:none;color:var(--muted);font-size:12px;cursor:pointer;font-family:inherit">+ шаблоны быстрых трат</button>`;
+    return;
+  }
+  wrap.style.display='';
   wrap.innerHTML=tmpls.map(t=>
     `<button type="button" class="template-btn" style="--tint:${esc(t.color||getCatColor(t.cat))}" onclick="addFromTemplate(${jsArg(t.id)},this)"><span>${esc(t.name)}${_isOneoff(t)?' '+SPEC_BADGE:''}</span><small>${fmtH(t.amount)}</small></button>`
   ).join('');
@@ -5923,10 +5954,25 @@ function deleteTemplate(){
   toast('Шаблон удалён');
 }
 
+function setTemplateManual(manual, order){
+  DB.templateOrder=order || manualTemplates((DB.templates||[]).filter(t=>!t._deleted)).map(t=>t.id);
+  DB.templateManual=manual;
+  touchList('templateOrder');
+  saveDB();
+  renderTemplateSettings();
+  settingsLists();
+  if(currentPage==='day') renderTemplateChips();
+}
+
 function renderTemplateSettings(){
   const list = document.getElementById('templates-settings-list');
   if(!list) return;
-  const tmpls = (DB.templates||[]).filter(t=>!t._deleted);
+  const manual=!!DB.templateManual;
+  _segActive([['tmpl-auto',!manual],['tmpl-manual',manual]]);
+  document.getElementById('tmpl-order-note').textContent=manual
+    ? 'Перетащите шаблон за ☰. Порядок сохранится при смене режима.'
+    : 'Сначала показаны самые частые траты за всё время.';
+  const tmpls=orderedTemplates();
   if(!tmpls.length){
     list.innerHTML='<div style="padding:10px 16px;font-size:13px;color:var(--muted)">Нет шаблонов</div>';
     return;
@@ -5934,7 +5980,8 @@ function renderTemplateSettings(){
   list.innerHTML = tmpls.map(t => {
     const catName = DB.categories[t.cat]||'';
     const color = t.color || getCatColor(t.cat);
-    return `<div class="setting-row" style="cursor:default">
+    return `<div class="setting-row order-row" data-id="${esc(t.id)}" style="cursor:default">
+      ${manual?orderHandle(t.name):''}
       <span style="width:10px;height:10px;border-radius:50%;background:${color};flex-shrink:0;margin-right:4px"></span>
       <div style="flex:1;min-width:0">
         <div style="font-size:14px">${esc(t.name)}</div>
@@ -5943,6 +5990,10 @@ function renderTemplateSettings(){
       <button class="btn small icon-btn" onclick="openTemplateModal(${jsArg(t.id)})"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M11.5 2.5a1.5 1.5 0 012.1 2.1L5.5 13.1 2 14l.9-3.5L11.5 2.5z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="9.5" y1="4.5" x2="11.5" y2="6.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
     </div>`;
   }).join('');
+  if(manual) wireOrder(list, ids=>{
+    if(DB.templateManual && sameOrderItems(ids,orderedTemplates().map(t=>t.id))) setTemplateManual(true,ids);
+    else renderTemplateSettings();
+  });
 }
 
 
@@ -11129,7 +11180,7 @@ function settingsLists(){
   const line=(name,action,value='')=>`<button type="button" class="setting-row" onclick="${action}"><span class="setting-label">${esc(name)}</span>${value}<span class="setting-chevron">›</span></button>`;
   document.getElementById('st-cats').innerHTML=DB.categories.map((name,i)=>
     line(name,`openCatManager();startEditCat(${i})`)).join('');
-  document.getElementById('st-templates').innerHTML=(DB.templates||[]).filter(t=>!t._deleted).map(t=>
+  document.getElementById('st-templates').innerHTML=orderedTemplates().map(t=>
     line(t.name,`openTemplateModal(${jsArg(t.id)})`,'<span class="setting-value">'+fmtH(t.amount)+'</span>')).join('');
   document.getElementById('st-version').textContent=document.getElementById('app-version').textContent;
   document.getElementById('st-size').textContent=_fmtKB(_dbSizeInfo().dbBytes);
@@ -11186,6 +11237,75 @@ function openTemplatesManager(){
   openModal('modal-templates');
 }
 
+function orderHandle(name){
+  return '<button type="button" class="order-handle" aria-label="Переместить '+esc(name)+'" title="Перетащите или используйте стрелки вверх и вниз">☰</button>';
+}
+
+function sameOrderItems(ids,current){
+  const known=new Set(current);
+  return ids.length===current.length && new Set(ids).size===ids.length && ids.every(id=>known.has(id));
+}
+
+// Захват на списке сохраняется при перестановке его дочерних строк на touch-экране.
+function wireOrder(list,save){
+  const sheet=list.closest('.sheet');
+  const rows=()=>Array.from(list.children);
+  const ids=()=>rows().map(row=>row.dataset.id);
+  const initial=ids();
+  const editing=()=>list.querySelector('input[type=text],input:not([type])');
+  for(const handle of list.querySelectorAll('.order-handle')){
+    const row=handle.parentElement;
+    handle.onkeydown=e=>{
+      if(!['ArrowUp','ArrowDown'].includes(e.key) || editing()) return;
+      e.preventDefault();
+      const up=e.key==='ArrowUp';
+      const other=up?row.previousElementSibling:row.nextElementSibling;
+      if(!other) return;
+      list.insertBefore(row,up?other:other.nextElementSibling);
+      save(ids());
+      rows().find(r=>r.dataset.id===row.dataset.id)?.querySelector('.order-handle')?.focus();
+    };
+    handle.onpointerdown=e=>{
+      if(!e.isPrimary || e.button!==0 || editing()) return;
+      e.preventDefault();
+      const pointer=e.pointerId, offset=e.clientY-row.getBoundingClientRect().top;
+      let y=e.clientY, frame;
+      list.setPointerCapture(pointer);
+      row.classList.add('ordering');
+      function move(){
+        if(row.parentElement!==list) return;
+        const bounds=sheet.getBoundingClientRect();
+        const speed=y<bounds.top+36?-8:y>bounds.bottom-36?8:0;
+        if(speed) sheet.scrollTop+=speed;
+        row.style.transform='';
+        const top=y-offset, mid=top+row.offsetHeight/2;
+        const before=rows().find(r=>r!==row && mid<r.getBoundingClientRect().top+r.offsetHeight/2);
+        if(row.nextElementSibling!==(before||null)) list.insertBefore(row,before||null);
+        row.style.transform='translateY('+(top-row.getBoundingClientRect().top)+'px)';
+        if(speed) frame=requestAnimationFrame(move);
+      }
+      list.onpointermove=ev=>{
+        if(ev.pointerId!==pointer) return;
+        y=ev.clientY;
+        cancelAnimationFrame(frame);
+        move();
+      };
+      list.onpointerup=list.onpointercancel=list.onlostpointercapture=ev=>{
+        if(ev.pointerId!==pointer) return;
+        cancelAnimationFrame(frame);
+        list.onpointermove=list.onpointerup=list.onpointercancel=list.onlostpointercapture=null;
+        row.classList.remove('ordering');
+        row.style.transform='';
+        if(row.parentElement!==list) return;
+        if(ev.type!=='pointerup'){
+          const byId=new Map(rows().map(r=>[r.dataset.id,r]));
+          list.replaceChildren(...initial.map(id=>byId.get(id)));
+        }else if(ids().some((id,i)=>id!==initial[i])) save(ids());
+      };
+    };
+  }
+}
+
 function renderCatManager(){
   // Build color → [indices] map to show group badges
   const colorCount = {};
@@ -11194,27 +11314,18 @@ function renderCatManager(){
     colorCount[c] = (colorCount[c]||0) + 1;
   });
 
-  // Порядок вывода: категории одного цвета идут подряд. Порядок групп — по первому
-  // появлению цвета в DB.categories, внутри группы — исходный порядок. Только отображение,
-  // DB.categories не трогаем (индексы i в onclick остаются настоящими).
-  const _colorFirst = {};
-  DB.categories.forEach((_,i) => { const c = getCatColor(i); if(_colorFirst[c] === undefined) _colorFirst[c] = i; });
-  const order = DB.categories.map((_,i) => i)
-    .sort((a,b) => (_colorFirst[getCatColor(a)] - _colorFirst[getCatColor(b)]) || (a - b));
-
-  document.getElementById('cat-manager-list').innerHTML = order.map((i, pos) => {
-    const c = DB.categories[i];
+  const list=document.getElementById('cat-manager-list');
+  list.innerHTML = DB.categories.map((c,i) => {
     const color = getCatColor(i);
     const inGroup = colorCount[color] > 1;
-    const grpStart = inGroup && (pos === 0 || getCatColor(order[pos-1]) !== color);
     const delBtn = DB.categories.length > 1
       ? '<button class="btn danger small" onclick="removeCategory('+i+')"><svg class="ico"><use href="#i-close"/></svg></button>'
       : '';
     const groupDot = inGroup
       ? '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:'+color+';margin-left:5px;vertical-align:middle" title="В группе"></span>'
       : '';
-    return '<div class="setting-row" style="cursor:default;gap:6px;flex-wrap:nowrap'
-      + (grpStart && pos > 0 ? ';margin-top:8px' : '') + '" id="cat-row-'+i+'">'
+    return '<div class="setting-row order-row" data-id="'+esc(DB.catIds[i])+'" style="cursor:default;gap:6px" id="cat-row-'+i+'">'
+      + orderHandle(c)
       + '<input class="cat-color-picker" type="color" value="'+color+'"'
       + ' onchange="setCatColor('+i+',this.value)" title="Цвет. Одинаковый цвет = одна группа"/>'
       + '<span class="setting-label" style="flex:1;cursor:pointer" onclick="startEditCat('+i+')">'+esc(c)+groupDot+'</span>'
@@ -11222,6 +11333,26 @@ function renderCatManager(){
       + delBtn
       + '</div>';
   }).join('');
+
+  wireOrder(list, ids=>{
+    if(sameOrderItems(ids,DB.catIds)){
+      const names=new Map(DB.catIds.map((id,i)=>[id,DB.categories[i]]));
+      // На старых установках без сохранённых месяцев лимиты тоже позиционные.
+      if(!Object.keys(DB.limits).length && uiGet('voidFreshStart','0')!=='1'){
+        const defaults=getLimits(currentMonth.y,currentMonth.m);
+        DB.catDefaultLimits=Object.fromEntries(DB.catIds.map((id,i)=>[id,defaults[i]]));
+      }
+      // Зафиксировать цвета палитры до смены позиционных индексов.
+      DB.catIds.forEach((id,i)=>{ DB.catColors[id]=getCatColor(i); });
+      DB.categories=ids.map(id=>names.get(id));
+      DB.catIds=ids;
+      _reindexCats();
+      touchList('categories');
+      saveDB();
+      settingsLists();
+    }
+    renderCatManager();
+  });
 
   // Show group summary below list
   const groups = buildGroupSummary();
@@ -12170,12 +12301,13 @@ function _prepareRestoredData(d, makeAuthoritative){
   const curNotifs = DB.notifsEnabled, curThresh = DB.notifThreshold;
   const curTheme = DB.theme, curPrivacy = DB.privacyMode;
   ['expenses','incomes','assets','templates','deposits','investments','credits','plannedEvents',
-    'categories','catIds','banks','creditBanks','incomeTags','incomeTagOrder'].forEach(k => {
+    'categories','catIds','banks','creditBanks','incomeTags','incomeTagOrder','templateOrder'].forEach(k => {
     DB[k] = Array.isArray(d[k]) ? d[k] : [];
   });
-  ['catColors','incomeTagColors','limits','specPlan','listsMeta'].forEach(k => {
+  ['catColors','catDefaultLimits','incomeTagColors','limits','specPlan','listsMeta'].forEach(k => {
     DB[k] = d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) ? d[k] : {};
   });
+  DB.templateManual=d.templateManual===true;
   if(Array.isArray(d.scenarios)) DB.scenarios = d.scenarios;
   if(d.catOblig && typeof d.catOblig === 'object' && !Array.isArray(d.catOblig)) DB.catOblig = d.catOblig;
   else delete DB.catOblig; // бэкап до v1.79.0 — пусть миграция разметит его данные
@@ -12198,7 +12330,7 @@ function _prepareRestoredData(d, makeAuthoritative){
       if(k==='scenarios' && !Array.isArray(d.scenarios)) return;
       (DB[k]||[]).forEach(it => { if(it) it.updatedAt = now; });
     });
-    ['categories','banks','creditBanks','incomeTags','incomeTagOrder','catOblig','oneoffThreshold'].forEach(l => touchList(l));
+    ['categories','banks','creditBanks','incomeTags','incomeTagOrder','templateOrder','catOblig','oneoffThreshold'].forEach(l => touchList(l));
     DB._lastSyncedLimits = {};
     DB._lastSyncedSpecPlan = {};
   }
@@ -12216,11 +12348,11 @@ function _validBackup(d){
   if(!obj(d) || (d.backupVersion !== undefined && d.backupVersion !== 1)) return false;
   // Старые копии без версии, catIds, планов и Telegram по-прежнему читаются.
   if(!['categories','expenses','incomes','assets','banks'].every(k => Array.isArray(d[k])) || !obj(d.limits)) return false;
-  for(const k of ['categories','catIds','banks','creditBanks','incomeTags','incomeTagOrder']){
+  for(const k of ['categories','catIds','banks','creditBanks','incomeTags','incomeTagOrder','templateOrder']){
     if(k in d && (!Array.isArray(d[k]) || d[k].some(v => typeof v !== 'string'))) return false;
   }
   if(d.catIds && (d.catIds.length !== d.categories.length || new Set(d.catIds).size !== d.catIds.length || d.catIds.some(id=>!id))) return false;
-  for(const k of ['catColors','catOblig','incomeTagColors','specPlan','listsMeta','telegramNotifs','insightPrefs']){
+  for(const k of ['catColors','catDefaultLimits','catOblig','incomeTagColors','specPlan','listsMeta','telegramNotifs','insightPrefs']){
     if(k in d && !obj(d[k])) return false;
   }
   for(const k of Object.keys(_backupGroups)){
@@ -13168,6 +13300,7 @@ function doClearData(){
   DB.categories  = [...DEFAULT_CATS];
   DB.catColors   = {...DEFAULT_COLORS};
   DB.catIds      = [];
+  delete DB.catDefaultLimits;
   delete DB.catOblig;          // undefined = миграция разметит заново, когда появятся траты
   delete DB.oneoffThreshold;
   DB.banks       = [];
@@ -13175,6 +13308,8 @@ function doClearData(){
   DB.incomeTags  = ['Оплата труда','Продажи','Проценты','Кешбек'];
   DB.incomeTagColors = {};
   DB.incomeTagOrder  = [];
+  DB.templateOrder = [];
+  DB.templateManual = false;
   DB.listsMeta   = {};
   DB.telegramNotifs = _defaultTelegramNotifs();
   DB.syncUrl     = '';
@@ -14620,6 +14755,8 @@ async function _syncCycleRun(opts){
 function buildPayload(){
   // Send full DB to Drive — exclude device-local fields
   const payload = {...DB};
+  // Бот читает шаблоны прямо из массива, включая записи новых устройств.
+  if(DB.templateManual) payload.templates=manualTemplates(DB.templates||[]);
   delete payload.syncUrl;
   delete payload.syncToken;
   delete payload.notifsEnabled;
@@ -14680,7 +14817,10 @@ function mergePullData(d){
   // Списки: LWW по listsMeta; если меток нет с обеих сторон (старые клиенты) —
   // прежнее правило «длиннее выигрывает» (добавления с другого устройства)
   const catRemoteWon = _mergeList(d, 'categories', 'catColors');
-  if(catRemoteWon && d.catIds) DB.catIds = d.catIds; // catIds следуют за categories
+  if(catRemoteWon && d.catIds){
+    DB.catIds=d.catIds;
+    DB.catDefaultLimits=d.catDefaultLimits||{};
+  }
   if(_mergeKinds(d)) changed = true;
   const listsChanged = catRemoteWon
     | _mergeList(d, 'banks', null)
@@ -14688,6 +14828,10 @@ function mergePullData(d){
     | _mergeList(d, 'incomeTags', 'incomeTagColors')
     | _mergeList(d, 'incomeTagOrder', null);
   if(listsChanged) changed = true;
+  if(Array.isArray(d.templateOrder) && _mergeList(d,'templateOrder',null)){
+    DB.templateManual=d.templateManual===true;
+    changed=true;
+  }
   if(d.insightPrefs && (+d.insightPrefs.updatedAt||0)>(+DB.insightPrefs?.updatedAt||0)){
     DB.insightPrefs=d.insightPrefs;
     changed=true;

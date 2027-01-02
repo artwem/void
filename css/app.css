@@ -179,6 +179,11 @@ body.privacy-mode #payday-cash{color:transparent;-webkit-text-security:disc;care
 .cat-color-picker::-webkit-color-swatch-wrapper{padding:0}
 .cat-color-picker::-webkit-color-swatch{border:0;border-radius:50%}
 .cat-color-picker::-moz-color-swatch{border:0;border-radius:50%}
+.order-note{font-size:12px;line-height:1.45;color:var(--muted);margin:10px 0}
+.setting-row.order-row{overflow-wrap:anywhere;padding-inline:6px 10px}
+.order-row .setting-label{min-width:0}
+.order-handle{background:none;border:0;color:var(--muted);font-size:17px;flex:0 0 34px;height:40px;margin:-6px 2px -6px 0;cursor:grab;touch-action:none;user-select:none;-webkit-touch-callout:none}
+.order-row.ordering{position:relative;z-index:2;border-color:var(--blue);transition:none;pointer-events:none}
 #cat-manager-list .cat-color-picker{width:26px;height:26px;padding:0}
 #cat-group-summary .cat-color-picker{width:22px;height:22px;padding:0}
 .cat-row{display:block;width:100%;padding:9px 12px;cursor:pointer;border:none;background:none;color:var(--text);font:inherit;text-align:left;overflow-wrap:anywhere}

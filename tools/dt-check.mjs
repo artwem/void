@@ -228,6 +228,81 @@ for(const width of [320,390,1440]) suite(width,'Динамика доходов'
   });
 });
 
+for(const width of [320,1440]) suite(width,'Порядок категорий и шаблонов',()=>{
+  async function dragFirst(p,id){
+    await p.waitForSelector(id+' .order-handle',{visible:true});
+    await p.evaluate(()=>new Promise(r=>setTimeout(r,350)));
+    const [a,b]=await p.$$eval(id+' .order-handle',els=>els.slice(0,2).map(el=>{
+      const r=el.getBoundingClientRect();
+      return [r.x+r.width/2,r.y+r.height/2];
+    }));
+    await p.mouse.move(...a);
+    await p.mouse.down();
+    await p.mouse.move(b[0],b[1]+8,{steps:10});
+    await p.mouse.up();
+    eq(await p.$eval(id,el=>el.scrollWidth<=el.clientWidth),true,'ширина списка');
+  }
+  check('Перенос сохраняет цвет, лимит и связи по catId',async p=>{
+    const before=await p.evaluate(()=>{
+      DB.templates=['А','Б','В'].map((name,i)=>({name,id:'t'+i,amount:i+1,cat:0,catId:DB.catIds[0],updatedAt:1}));
+      addFromTemplate('t2');
+      showPage('settings');
+      openCatManager();
+      return [DB.catIds[0],getCatColor(0),getLimits(new Date().getFullYear(),new Date().getMonth())[0]];
+    });
+    await dragFirst(p,'#cat-manager-list');
+    const after=await p.evaluate(()=>{
+      closeModal('modal-cats');
+      return [DB.catIds[1],getCatColor(1),getLimits(new Date().getFullYear(),new Date().getMonth())[1],
+        DB.templates[0].cat,DB.expenses.at(-1).cat,!!DB.listsMeta.categories];
+    });
+    eq(JSON.stringify(after),JSON.stringify([...before,1,1,true]),'связи');
+  });
+  check('Старые лимиты без сохранённых месяцев следуют за catId при синхронизации',async p=>{
+    const ok=await p.evaluate(()=>{
+      DB.limits={};
+      const prior=structuredClone(DB);
+      const limits=()=>getLimits(currentMonth.y,currentMonth.m);
+      const id=DB.catIds[0], amount=limits()[0];
+      openCatManager();
+      document.querySelector('#cat-manager-list .order-handle').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown'}));
+      closeModal('modal-cats');
+      const data=structuredClone(buildPayload());
+      DB=prior;
+      mergePullData(data);
+      return DB.catIds[1]===id && limits()[1]===amount && !Object.keys(DB.limits).length;
+    });
+    eq(ok,true,'старые лимиты');
+  });
+  check('Ручной порядок, частота, синхронизация и копия',async p=>{
+    await p.evaluate(()=>openTemplatesManager());
+    await p.click('#tmpl-manual');
+    await dragFirst(p,'#templates-settings-list');
+    const names=()=>p.evaluate(()=>orderedTemplates().map(t=>t.name).join(''));
+    eq(await names(),'БАВ','мышь');
+    await p.focus('#templates-settings-list .order-handle');
+    await p.keyboard.press('ArrowDown');
+    eq(await names(),'АБВ','клавиатура');
+    await p.keyboard.press('ArrowDown');
+    await p.click('#tmpl-auto');
+    eq(await names(),'ВАБ','частота');
+    await p.click('#tmpl-manual');
+    eq(await names(),'АВБ','порядок сохранён');
+    const result=await p.evaluate(()=>{
+      const data=structuredClone(buildPayload());
+      DB.templateManual=false; DB.templateOrder=[]; DB.listsMeta.templateOrder=0;
+      mergePullData(structuredClone(data));
+      const first=orderedTemplates().map(t=>t.name).join('');
+      DB.templates.push({id:'extra',name:'Г',cat:1,catId:DB.catIds[1],amount:1});
+      const extra=orderedTemplates().map(t=>t.name).join('');
+      _applyRestoredData(data,true);
+      renderTemplateChips();
+      return [first,extra,[...document.querySelectorAll('#template-chips button > span')].map(e=>e.textContent).join('')];
+    });
+    eq(result.join(','),'АВБ,АВБГ,АВБ','синхронизация, новый шаблон и восстановление');
+  });
+});
+
 for(const width of [320,390,1440]) suite(width,'День и аналитика v1.111.0',()=>{
   check('Частые шаблоны, закрепление, копейки и комментарий',async p=>{
     await p.evaluate(()=>{
@@ -1278,7 +1353,7 @@ for(const width of [320,1280]) suite(width,'Бюджет v1.120.0',()=>{
       showPage('budget');
       const q=sel=>document.querySelector(sel);
       const group=q('.budget-group-head');
-      const ok=[[...document.querySelectorAll('.cat-name')].map(e=>e.textContent).join()==='А,В,Б',
+      const ok=[[...document.querySelectorAll('.cat-name')].map(e=>e.textContent).join()==='А,Б,В',
         group.textContent.includes(fmt(130.01)) && group.textContent.includes(fmt(120)),
         q('.cat-row.over .cat-spent').textContent===fmt(-30.01),
         q('#sum-left.over').textContent===fmt(0.01),q('#budget-label').textContent.includes('Перерасход'),
